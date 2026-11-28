@@ -17,6 +17,7 @@
       try {
         await OneSignal.init({
           appId: "72e22f54-652f-4d74-9ae3-fdd2cf750a2f",
+          allowLocalhostAsOrigin: true
         });
         if (typeof checkAndSyncPushStatus === "function") {
           await checkAndSyncPushStatus(OneSignal);
@@ -5196,6 +5197,7 @@
         if (window.OneSignalDeferred) {
           window.OneSignalDeferred.push(async function(OneSignal) {
             try {
+              await syncOneSignalProfileIdentity(OneSignal);
               if (OneSignal.Notifications && typeof OneSignal.Notifications.requestPermission === "function") {
                 await OneSignal.Notifications.requestPermission();
               }
@@ -5289,9 +5291,61 @@
       syncTop6FromServer().catch(() => {});
     });
 
+    async function syncOneSignalProfileIdentity(oneSignalInstance) {
+      try {
+        if (!oneSignalInstance) return;
+        const activeUser = typeof loggedInUser !== "undefined" ? String(loggedInUser || "").trim() : "";
+        const isFounder = typeof isFounderAccount === "function"
+          ? isFounderAccount(activeUser)
+          : (activeUser.toLowerCase() === "2friend founder");
+
+        let externalId = "";
+        let profileRole = "user";
+
+        if (isFounder) {
+          externalId = "2friend_founder";
+          profileRole = "2friend founder";
+        } else if (activeUser && activeUser.toLowerCase() !== "user") {
+          const slug = activeUser.toLowerCase().replace(/[^a-z0-9_\-]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+          externalId = "user_" + (slug || "member");
+          profileRole = "user";
+        } else {
+          let guestId = "";
+          try {
+            guestId = localStorage.getItem("tf_onesignal_guest_id") || "";
+            if (!guestId) {
+              guestId = "guest_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+              localStorage.setItem("tf_onesignal_guest_id", guestId);
+            }
+          } catch (e) {
+            guestId = "guest_visitor";
+          }
+          externalId = guestId;
+          profileRole = "user";
+        }
+
+        if (typeof oneSignalInstance.login === "function" && externalId) {
+          await oneSignalInstance.login(externalId);
+        }
+
+        if (oneSignalInstance.User && typeof oneSignalInstance.User.addTags === "function") {
+          await oneSignalInstance.User.addTags({
+            profile_role: profileRole,
+            profile_id: externalId,
+            broadcast_group: "all_2friend_users"
+          });
+        }
+      } catch (err) {
+        console.log("OneSignal profile sync error:", err);
+      }
+    }
+
     async function checkAndSyncPushStatus(oneSignalInstance) {
       try {
-        if (!("Notification" in window) || !oneSignalInstance) return;
+        if (!oneSignalInstance) return;
+        await syncOneSignalProfileIdentity(oneSignalInstance);
+
+        if (!("Notification" in window)) return;
 
         if (Notification.permission === "granted") {
           const btn = document.getElementById("profileNotifToggleBtn");
