@@ -1273,6 +1273,57 @@
       color: #9ca3af;
     }
 
+    
+    /* सिर्फ़ 2friend founder प्रोफ़ाइल के लिए लाइव ऑनलाइन और एक्टिव यूज़र पैनल */
+    .founder-live-stats-box {
+      width: 100%;
+      max-width: 400px;
+      display: none;
+      margin-top: 10px;
+      background: linear-gradient(145deg, #0c1914, #111827);
+      border: 1px solid #10b981;
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .live-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .live-stat-tile {
+      background: #0a1016;
+      border: 1px solid #1f2d3a;
+      border-radius: 9px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .live-stat-tile strong {
+      display: block;
+      font-size: 20px;
+      font-weight: 900;
+      color: #4ade80;
+    }
+    .live-stat-tile span {
+      font-size: 11px;
+      color: #9ca3af;
+    }
+    .live-users-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .live-user-pill {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
     /* सिर्फ़ 2friend founder प्रोफ़ाइल के लिए स्क्रीन-टाइम इनाम पैनल */
     .founder-rewards-box {
       width: 100%;
@@ -2258,6 +2309,27 @@
           </div>
         </div>
 
+        
+        <!-- सिर्फ़ 2friend founder प्रोफ़ाइल के लिए: लाइव ऑनलाइन व कुल एक्टिव यूज़र गिनती -->
+        <div class="founder-live-stats-box" id="founderLiveUsersPanel">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:13px; color:#4ade80;">🟢 लाइव ऑनलाइन और एक्टिव यूज़र</strong>
+            <button type="button" onclick="refreshFounderLiveUsersCount(true)" style="background:#14532d; border:1px solid #4ade80; color:#fff; font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:6px; cursor:pointer;">↻ रिफ्रेश</button>
+          </div>
+          <div class="live-stats-grid">
+            <div class="live-stat-tile">
+              <strong id="founderOnlineNowCount">1</strong>
+              <span>🟢 अभी ऑनलाइन (Live)</span>
+            </div>
+            <div class="live-stat-tile">
+              <strong id="founderTotalActiveCount">1</strong>
+              <span>👥 कुल एक्टिव यूज़र (24h)</span>
+            </div>
+          </div>
+          <div id="founderOnlineUsersList" class="live-users-chips"></div>
+          <div id="founderLiveSyncHint" style="font-size:10px; color:#9ca3af; margin-top:6px;">हर 60 सेकंड में ऑटो-अपडेट • सिर्फ़ 2friend founder को दिखता है</div>
+        </div>
+
         <!-- सिर्फ़ 2friend founder प्रोफाइल के लिए: स्क्रीन-टाइम इनाम नियंत्रण पैनल -->
         <div class="founder-rewards-box" id="founderRewardsPanel">
           <div class="founder-rewards-header">
@@ -2986,6 +3058,8 @@
       if (feed) feed.scrollTop = 0;
 
       syncFeedPlaybackOnScroll();
+      sendUserPresenceHeartbeat();
+
       syncFeedFromD1AndR2().then(() => {
         applyBlockedAndReportedFilters();
         syncFeedPlaybackOnScroll();
@@ -3011,6 +3085,139 @@
       switchAuthMode("login");
       document.getElementById("auth-screen").style.display = "flex";
     }
+
+    
+    /* --- 60-सेकंड हार्टबीट और 2friend founder के लिए लाइव ऑनलाइन व एक्टिव यूज़र ट्रैकिंग --- */
+    const PRESENCE_STORAGE_KEY = "2friend_device_presence_v1";
+    const PRESENCE_DEVICE_ID_KEY = "2friend_device_uid_v1";
+    const HEARTBEAT_INTERVAL_MS = 60000;
+    const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+    const ACTIVE_24H_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+    function getDevicePresenceId() {
+      try {
+        let uid = localStorage.getItem(PRESENCE_DEVICE_ID_KEY);
+        if (!uid) {
+          uid = "dev_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+          localStorage.setItem(PRESENCE_DEVICE_ID_KEY, uid);
+        }
+        return uid;
+      } catch (e) {
+        return "dev_guest";
+      }
+    }
+
+    function updateLocalPresenceFallback(userName) {
+      try {
+        const raw = localStorage.getItem(PRESENCE_STORAGE_KEY);
+        const map = raw ? JSON.parse(raw) : {};
+        const key = String(userName || getDevicePresenceId());
+        map[key] = {
+          name: resolvePublicDisplayName(userName || "User"),
+          lastSeen: Date.now()
+        };
+        const cutoff = Date.now() - ACTIVE_24H_WINDOW_MS;
+        Object.keys(map).forEach(k => {
+          if (!map[k] || (map[k].lastSeen || 0) < cutoff) delete map[k];
+        });
+        localStorage.setItem(PRESENCE_STORAGE_KEY, JSON.stringify(map));
+      } catch (e) {}
+    }
+
+    async function sendUserPresenceHeartbeat() {
+      if (document.visibilityState !== "visible") return;
+      const authScreen = document.getElementById("auth-screen");
+      if (authScreen && authScreen.style.display !== "none") return;
+
+      const currentUser = resolvePublicDisplayName(loggedInUser || "User");
+      const deviceId = getDevicePresenceId();
+      updateLocalPresenceFallback(currentUser);
+
+      try {
+        await fetch(`${API_BASE}/api/presence/ping`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user: currentUser,
+            deviceId: deviceId,
+            isFounder: isFounderAccount(currentUser),
+            timestamp: Date.now()
+          })
+        });
+      } catch (e) {}
+
+      if (isFounderAccount(currentUser)) {
+        refreshFounderLiveUsersCount(false);
+      }
+    }
+
+    async function refreshFounderLiveUsersCount(isManual = false) {
+      if (!isFounderAccount(loggedInUser)) return;
+      const onlineEl = document.getElementById("founderOnlineNowCount");
+      const totalEl = document.getElementById("founderTotalActiveCount");
+      const listEl = document.getElementById("founderOnlineUsersList");
+      const hintEl = document.getElementById("founderLiveSyncHint");
+      if (!onlineEl || !totalEl) return;
+
+      let onlineCount = 0;
+      let totalActive24h = 0;
+      let onlineNames = [];
+
+      try {
+        const res = await fetch(`${API_BASE}/api/presence/stats?requester=${encodeURIComponent(FOUNDER_DISPLAY_NAME)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (typeof data.onlineCount === "number") {
+            onlineCount = data.onlineCount;
+            totalActive24h = typeof data.active24hCount === "number" ? data.active24hCount : onlineCount;
+            onlineNames = Array.isArray(data.onlineUsers) ? data.onlineUsers : [];
+          }
+        }
+      } catch (e) {}
+
+      if (onlineCount === 0) {
+        try {
+          const raw = localStorage.getItem(PRESENCE_STORAGE_KEY);
+          const map = raw ? JSON.parse(raw) : {};
+          const now = Date.now();
+          const entries = Object.values(map);
+          const onlineEntries = entries.filter(u => u && (now - (u.lastSeen || 0)) <= ONLINE_WINDOW_MS);
+          const activeEntries = entries.filter(u => u && (now - (u.lastSeen || 0)) <= ACTIVE_24H_WINDOW_MS);
+          onlineCount = Math.max(1, onlineEntries.length);
+          totalActive24h = Math.max(onlineCount, activeEntries.length);
+          onlineNames = onlineEntries.map(u => u.name).filter(Boolean);
+        } catch (e) {
+          onlineCount = 1;
+          totalActive24h = 1;
+        }
+      }
+
+      onlineEl.textContent = String(onlineCount);
+      totalEl.textContent = String(totalActive24h);
+
+      if (listEl) {
+        listEl.innerHTML = "";
+        const uniqueNames = Array.from(new Set(onlineNames)).slice(0, 12);
+        uniqueNames.forEach(name => {
+          const pill = document.createElement("span");
+          pill.className = "live-user-pill";
+          pill.textContent = "🟢 " + resolvePublicDisplayName(name);
+          listEl.appendChild(pill);
+        });
+      }
+
+      if (hintEl && isManual) {
+        const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        hintEl.textContent = `अंतिम अपडेट: ${nowStr} • हर 60 सेकंड में ऑटो-अपडेट`;
+      }
+    }
+
+    setInterval(sendUserPresenceHeartbeat, HEARTBEAT_INTERVAL_MS);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        sendUserPresenceHeartbeat();
+      }
+    });
 
     /* --- प्रोफ़ाइल रेंडरिंग (आम यूज़र बनाम 2friend founder) --- */
     function toggleUserSettingsDrawer() {
@@ -3085,6 +3292,12 @@
       if (regTopBar) regTopBar.style.display = (isOwnProfile && !isFounder) ? "flex" : "none";
       if (regDashboard) regDashboard.style.display = (isOwnProfile && !isFounder) ? "flex" : "none";
       if (settingsDrawer && (!isOwnProfile || isFounder)) settingsDrawer.style.display = "none";
+
+      const livePanel = document.getElementById("founderLiveUsersPanel");
+      if (livePanel) {
+        livePanel.style.display = (isOwnProfile && isFounder) ? "block" : "none";
+        if (isOwnProfile && isFounder) refreshFounderLiveUsersCount(false);
+      }
 
       const rewardsPanel = document.getElementById("founderRewardsPanel");
       if (rewardsPanel) {
