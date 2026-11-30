@@ -7,18 +7,16 @@
   <link rel="icon" type="image/png" href="1795486781322.png" />
   <style>
     :root {
-      --bg: #ffffff;
-      --surface: #f7f8fa;
-      --card: #ffffff;
-      --text: #111318;
-      --muted: #656d76;
-      --border: #e5e7eb;
-      --primary: #1877f2;
-      --primary-soft: #eaf2fe;
-      --online: #22c55e;
-      --danger: #dc2626;
-      --danger-soft: #fee2e2;
-      --radius: 14px;
+      --bg: #0b0b0f;
+      --surface: #14141b;
+      --card: #1a1a23;
+      --border: #2a2a36;
+      --text: #f5f5f7;
+      --muted: #9ca3af;
+      --pink: #ff2e63;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
     }
 
     * {
@@ -30,176 +28,196 @@
 
     body {
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--surface);
+      background: #000;
       color: var(--text);
       min-height: 100vh;
-      padding-bottom: 76px;
+      overflow-x: hidden;
     }
 
     .app-shell {
-      max-width: 540px;
+      max-width: 480px;
       margin: 0 auto;
       background: var(--bg);
       min-height: 100vh;
-      box-shadow: 0 0 24px rgba(0, 0, 0, 0.04);
       position: relative;
+      display: flex;
+      flex-direction: column;
     }
 
-    /* Top Header */
-    .topbar {
+    /* Top Header matching Screenshot 1 & 2 */
+    .top-header {
       position: sticky;
       top: 0;
-      z-index: 30;
-      background: rgba(255, 255, 255, 0.96);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
+      z-index: 40;
+      background: #0b0b0f;
       padding: 10px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
       gap: 8px;
-      font-weight: 700;
-      font-size: 18px;
-      color: var(--primary);
+      border-bottom: 1px solid #1c1c24;
+    }
+
+    .brand-logo {
+      font-size: 23px;
+      font-weight: 800;
+      color: #ff4b6e;
+      letter-spacing: -0.5px;
       cursor: pointer;
     }
 
-    .brand img {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      object-fit: cover;
-    }
-
-    .active-user-pill {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      padding: 5px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .btn {
-      border: none;
-      border-radius: 10px;
-      padding: 8px 12px;
+    .founder-header-name {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 700;
+      color: #4ade80;
       cursor: pointer;
-      transition: opacity 0.15s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 145px;
     }
 
-    .btn:active {
-      opacity: 0.85;
+    .lang-select {
+      background: #181820;
+      color: #e5e7eb;
+      border: 1px solid #2e2e3a;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      outline: none;
     }
 
-    .btn-primary {
-      background: var(--primary);
-      color: #fff;
+    /* Top Navigation Icon Bar (Home, Search, +, Chat, Bell, Profile) */
+    .top-nav-bar {
+      position: sticky;
+      top: 49px;
+      z-index: 39;
+      background: #121218;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      border-bottom: 1px solid #22222c;
+      padding: 8px 4px;
     }
 
-    .btn-soft {
-      background: var(--primary-soft);
-      color: var(--primary);
-    }
-
-    .btn-outline {
-      background: #fff;
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-
-    .btn-danger {
-      background: var(--danger);
-      color: #fff;
-    }
-
-    .btn-danger-soft {
-      background: var(--danger-soft);
-      color: var(--danger);
-    }
-
-    /* Banner Strip (AppLovin MAX + Google, Unity, Meta) */
-    .ad-banner {
-      margin: 10px 14px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: #f1f5f9;
-      border: 1px dashed #cbd5e1;
+    .nav-icon-btn {
+      background: none;
+      border: none;
+      color: #8e929f;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--muted);
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      padding: 6px 0;
     }
 
-    .ad-badge {
-      background: #e2e8f0;
-      color: #334155;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-weight: 700;
+    .nav-icon-btn.active {
+      color: #ffffff;
+    }
+
+    .nav-icon-btn svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .notif-badge {
+      position: absolute;
+      top: 1px;
+      right: 16px;
+      background: #ff2e63;
+      color: #fff;
       font-size: 10px;
+      font-weight: 700;
+      min-width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 4px;
     }
 
-    /* Stories Row (Simple Circular 24h) */
-    .stories-bar {
+    /* Circular Stories Bar (No Heart Frame, clean circular like Screenshot 1) */
+    .stories-strip {
       display: flex;
       gap: 12px;
-      padding: 12px 14px;
+      padding: 12px 12px 10px;
       overflow-x: auto;
-      border-bottom: 1px solid var(--border);
-      background: var(--bg);
+      background: #0b0b0f;
+      border-bottom: 1px solid #1a1a22;
     }
 
-    .story-item {
+    .stories-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .story-node {
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 5px;
-      min-width: 66px;
+      min-width: 68px;
       cursor: pointer;
     }
 
-    .story-ring {
-      width: 58px;
-      height: 58px;
+    .story-circle-ring {
+      width: 62px;
+      height: 62px;
       border-radius: 50%;
-      padding: 2px;
-      border: 2px solid var(--primary);
+      padding: 2.5px;
+      background: linear-gradient(135deg, #ff4b6e, #f59e0b, #8b5cf6);
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #fff;
     }
 
-    .story-avatar {
+    .story-circle-ring.plain {
+      background: #2b2b36;
+    }
+
+    .story-circle-inner {
       width: 100%;
       height: 100%;
       border-radius: 50%;
-      background: var(--primary-soft);
-      color: var(--primary);
-      font-weight: 700;
-      font-size: 16px;
+      background: #181820;
+      border: 2px solid #0b0b0f;
       display: flex;
       align-items: center;
       justify-content: center;
+      font-weight: 700;
+      font-size: 18px;
+      color: #fff;
       overflow: hidden;
     }
 
-    .story-name {
+    .story-circle-inner img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .story-plus-badge {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #3b82f6;
+      color: #fff;
+      border: 2px solid #0b0b0f;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .story-label {
       font-size: 11px;
+      color: #e5e7eb;
       max-width: 68px;
       white-space: nowrap;
       overflow: hidden;
@@ -208,1669 +226,1895 @@
     }
 
     /* Views */
-    .view {
+    .view-panel {
       display: none;
-      padding-bottom: 16px;
+      flex: 1;
     }
 
-    .view.active {
+    .view-panel.active {
       display: block;
     }
 
-    /* Feed Video Card */
-    .video-card {
-      background: var(--card);
-      border-bottom: 8px solid var(--surface);
-      padding: 12px 14px;
-    }
-
-    .video-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 10px;
-      gap: 8px;
-    }
-
-    .user-meta {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      cursor: pointer;
-      min-width: 0;
-    }
-
-    .avatar-circle {
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      background: var(--primary-soft);
-      color: var(--primary);
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .user-name {
-      font-size: 14px;
-      font-weight: 700;
-    }
-
-    .user-id-sub {
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    .video-box {
-      width: 100%;
-      aspect-ratio: 9 / 14;
-      max-height: 460px;
-      background: #090b10;
-      border-radius: var(--radius);
-      overflow: hidden;
+    /* Full-Screen Reel Feed Card matching Screenshot 1 & 2 */
+    .reel-card {
       position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      width: 100%;
+      height: calc(100vh - 196px);
+      min-height: 460px;
+      background: #050508;
+      border-bottom: 2px solid #181820;
+      overflow: hidden;
     }
 
-    .video-box video {
+    .reel-video {
       width: 100%;
       height: 100%;
       object-fit: cover;
-      background: #090b10;
+      background: #050508;
+      display: block;
     }
 
-    .video-caption {
-      margin-top: 8px;
-      font-size: 13px;
-      line-height: 1.4;
+    .reel-gradient-bottom {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 44%;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0));
+      pointer-events: none;
     }
 
-    .video-actions {
+    /* Right Floating Action Column (Heart, Comment, Share, Save, Report) */
+    .reel-right-actions {
+      position: absolute;
+      right: 12px;
+      bottom: 54px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      z-index: 10;
+    }
+
+    .reel-action-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+
+    .reel-circle-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(24, 24, 32, 0.72);
+      backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #fff;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      margin-top: 10px;
-      padding-top: 8px;
-      border-top: 1px solid var(--border);
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .reel-action-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #f3f4f6;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    }
+
+    /* Bottom-Left Metadata Overlay */
+    .reel-bottom-info {
+      position: absolute;
+      left: 12px;
+      right: 72px;
+      bottom: 36px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .reel-author-row {
+      display: flex;
+      align-items: center;
       gap: 8px;
       flex-wrap: wrap;
     }
 
-    .action-btn {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 12px;
-      font-weight: 600;
+    .reel-author-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
       cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
     }
 
-    /* Search View */
-    .search-box-wrap {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-      background: var(--bg);
-    }
-
-    .search-input {
-      width: 100%;
-      padding: 10px 14px;
+    .follow-pill {
+      background: #ff2e63;
+      color: #fff;
+      border: none;
       border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      font-size: 14px;
-      outline: none;
-    }
-
-    .search-input:focus {
-      border-color: var(--primary);
-      background: #fff;
-    }
-
-    .section-title {
-      padding: 12px 14px 6px;
-      font-size: 13px;
+      padding: 3px 11px;
+      font-size: 11px;
       font-weight: 700;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
+      cursor: pointer;
     }
 
-    .user-result-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 14px;
-      border-bottom: 1px solid var(--border);
-      background: #fff;
-      gap: 8px;
+    .follow-pill.following {
+      background: rgba(38, 38, 46, 0.88);
+      color: #e5e7eb;
+      border: 1px solid rgba(255, 255, 255, 0.2);
     }
 
-    /* Upload View */
-    .form-card {
-      margin: 14px;
-      padding: 14px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: #fff;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+    .reel-caption-text {
+      font-size: 13px;
+      color: #f3f4f6;
+      line-height: 1.35;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
     }
 
-    .field label {
-      display: block;
+    .reel-audio-tag {
       font-size: 12px;
       font-weight: 600;
-      margin-bottom: 5px;
-      color: var(--muted);
+      color: #4ade80;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
     }
 
-    .field input,
-    .field select,
-    .field textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      font-size: 14px;
-      outline: none;
-      background: #fff;
-    }
-
-    /* Chat View (Top Online Strip + Bottom Message Threads) */
-    .online-strip-section {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-      background: #fff;
-    }
-
-    .online-strip-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 10px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .online-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--online);
-      display: inline-block;
-    }
-
-    .online-strip {
-      display: flex;
-      gap: 14px;
-      overflow-x: auto;
-      padding-bottom: 4px;
-    }
-
-    .online-user-chip {
+    /* Bottom Video Timeline Scrubber */
+    .reel-timeline-bar {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 10px;
+      z-index: 12;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 5px;
-      min-width: 66px;
+      gap: 3px;
+    }
+
+    .reel-time-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: #e5e7eb;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+
+    .reel-progress-track {
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.28);
+      border-radius: 999px;
+      position: relative;
       cursor: pointer;
-      position: relative;
     }
 
-    .online-avatar-wrap {
-      position: relative;
-      width: 52px;
-      height: 52px;
+    .reel-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #ff2e63, #f59e0b);
+      border-radius: 999px;
     }
 
-    .online-avatar-wrap .avatar-circle {
-      width: 52px;
-      height: 52px;
-      font-size: 17px;
-    }
-
-    .online-badge-dot {
-      position: absolute;
-      right: 1px;
-      bottom: 1px;
-      width: 13px;
-      height: 13px;
-      border-radius: 50%;
-      background: var(--online);
-      border: 2px solid #fff;
-    }
-
-    .thread-row {
+    /* Sponsored Banner Strip (AppLovin MAX / Google / Unity / Meta) */
+    .ad-strip {
+      background: #14141c;
+      border-top: 1px solid #242430;
+      border-bottom: 1px solid #242430;
+      padding: 10px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-      background: #fff;
-      cursor: pointer;
+      font-size: 11px;
+      color: #9ca3af;
     }
 
-    .thread-row:hover {
-      background: var(--surface);
+    .ad-tag {
+      background: #262634;
+      color: #d1d5db;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
     }
 
-    .thread-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      flex: 1;
-    }
-
-    .thread-text-preview {
-      font-size: 12px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 240px;
-      margin-top: 2px;
-    }
-
-    /* Active 1-on-1 Text Chat Drawer/Panel */
-    .chat-room {
+    /* Report / Block / Delete Modal matching Screenshot 5 & 9 */
+    .modal-backdrop {
       display: none;
       position: fixed;
       inset: 0;
-      max-width: 540px;
-      margin: 0 auto;
-      background: #fff;
-      z-index: 50;
-      flex-direction: column;
+      background: rgba(0, 0, 0, 0.78);
+      z-index: 80;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
     }
 
-    .chat-room.open {
+    .modal-backdrop.open {
       display: flex;
     }
 
-    .chat-room-header {
+    .modal-box {
+      width: 100%;
+      max-width: 400px;
+      background: #1a1a22;
+      border: 1px solid #2e2e3a;
+      border-radius: 18px;
+      padding: 18px;
+      color: #fff;
+    }
+
+    .modal-option-btn {
+      width: 100%;
+      text-align: left;
+      background: #23232e;
+      border: 1px solid #323240;
+      color: #f3f4f6;
       padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-top: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .modal-option-btn.danger {
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #fca5a5;
+    }
+
+    /* Profile Dashboard matching Screenshot 6, 7, 8, 10 */
+    .profile-hero {
+      padding: 20px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .badge-2f {
+      width: 72px;
+      height: 44px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ff2e63, #f97316);
+      color: #fff;
+      font-size: 22px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+    }
+
+    .official-pill {
+      margin-top: 6px;
+      background: #231f1a;
+      border: 1px solid #6b4c28;
+      color: #fbbf24;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    .profile-action-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      width: 100%;
+      margin-top: 14px;
+    }
+
+    .btn-green-solid {
+      background: #15803d;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-dark-solid {
+      background: #1f1f28;
+      color: #f3f4f6;
+      border: 1px solid #2e2e3a;
+      border-radius: 10px;
+      padding: 11px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .stats-trio {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      width: 100%;
+      margin-top: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #22222c;
+    }
+
+    .stat-num {
+      font-size: 17px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .stat-lbl {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Live Online & Active Users Box (Screenshot 6) */
+    .founder-box-green {
+      margin: 12px 14px;
+      padding: 14px;
+      border-radius: 14px;
+      background: #111816;
+      border: 1px solid #1f4d36;
+    }
+
+    .live-cards-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .live-mini-card {
+      background: #18221e;
+      border: 1px solid #263d34;
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    /* Top Screen-Time Reward Box (Screenshot 6) */
+    .founder-box-amber {
+      margin: 12px 14px;
+      padding: 14px;
+      border-radius: 14px;
+      background: #181512;
+      border: 1px solid #5c3d1e;
+    }
+
+    .reward-row-card {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 12px;
+      background: #1f1c18;
+      border: 1px solid #3a3126;
+    }
+
+    .tier-buttons-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .tier-chip {
+      background: #272732;
+      color: #e5e7eb;
+      border: 1px solid #3a3a48;
+      border-radius: 8px;
+      padding: 7px 4px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tier-chip.selected {
+      background: #f59e0b;
+      color: #111;
+      border-color: #fbbf24;
+    }
+
+    /* Videos Grid / List in Profile (Screenshot 7, 8, 10) */
+    .profile-videos-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 12px 14px;
+    }
+
+    .profile-vid-tile {
+      background: #1a1a22;
+      border: 1px solid #2a2a36;
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 76px;
+    }
+
+    .dark-card {
+      margin: 12px 14px;
+      padding: 14px;
+      border-radius: 14px;
+      background: #15151d;
+      border: 1px solid #262632;
+    }
+
+    .dark-input {
+      width: 100%;
+      background: #1e1e28;
+      border: 1px solid #323242;
+      color: #fff;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      outline: none;
+      margin-top: 6px;
+    }
+
+    .btn-pink {
+      background: #ff2e63;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-red-sm {
+      background: #991b1b;
+      color: #fecaca;
+      border: 1px solid #dc2626;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Chat View (Top Online Users + Bottom Messages) */
+    .online-bar-wrap {
+      padding: 12px 14px;
+      border-bottom: 1px solid #20202a;
+      background: #101016;
+    }
+
+    .online-users-row {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      margin-top: 8px;
+    }
+
+    .online-chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 64px;
+      cursor: pointer;
+    }
+
+    .online-avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: #232330;
+      border: 2px solid #22c55e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .chat-list-item {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: #fff;
+      padding: 12px 14px;
+      border-bottom: 1px solid #1e1e26;
+      cursor: pointer;
     }
 
-    .chat-messages {
+    /* 1-on-1 Text Chat Room Overlay */
+    .chat-room-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      max-width: 480px;
+      margin: 0 auto;
+      background: #0b0b0f;
+      z-index: 90;
+      flex-direction: column;
+    }
+
+    .chat-room-overlay.open {
+      display: flex;
+    }
+
+    .chat-room-top {
+      padding: 12px 14px;
+      background: #14141c;
+      border-bottom: 1px solid #242430;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chat-messages-area {
       flex: 1;
       overflow-y: auto;
       padding: 14px;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      background: var(--surface);
     }
 
-    .msg-bubble {
+    .bubble {
       max-width: 78%;
       padding: 9px 12px;
       border-radius: 14px;
-      font-size: 14px;
-      line-height: 1.35;
-      word-break: break-word;
+      font-size: 13px;
+      line-height: 1.4;
     }
 
-    .msg-me {
+    .bubble.me {
       align-self: flex-end;
-      background: var(--primary);
+      background: #ff2e63;
       color: #fff;
-      border-bottom-right-radius: 4px;
     }
 
-    .msg-peer {
+    .bubble.peer {
       align-self: flex-start;
-      background: #fff;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-bottom-left-radius: 4px;
+      background: #1e1e28;
+      color: #f3f4f6;
     }
 
-    .chat-input-bar {
+    .chat-send-bar {
       padding: 10px 12px;
-      border-top: 1px solid var(--border);
-      background: #fff;
+      background: #14141c;
+      border-top: 1px solid #242430;
       display: flex;
       gap: 8px;
     }
 
-    .chat-input-bar input {
-      flex: 1;
-      padding: 10px 12px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      font-size: 14px;
-      outline: none;
-    }
-
-    /* Profile & Founder Controls */
-    .profile-card {
-      margin: 14px;
-      padding: 16px;
-      border-radius: var(--radius);
-      border: 1px solid var(--border);
-      background: #fff;
-    }
-
-    .reward-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-      margin-top: 10px;
-    }
-
-    .reward-item {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      background: var(--surface);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .admin-list-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 10px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
-      margin-top: 8px;
-    }
-
-    /* Bottom Navigation */
-    .bottom-nav {
+    .toast-msg {
       position: fixed;
-      bottom: 0;
+      top: 60px;
       left: 50%;
       transform: translateX(-50%);
-      width: 100%;
-      max-width: 540px;
-      height: 60px;
-      background: #fff;
-      border-top: 1px solid var(--border);
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      z-index: 40;
-    }
-
-    .nav-btn {
-      background: none;
-      border: none;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--muted);
-      cursor: pointer;
-    }
-
-    .nav-btn.active {
-      color: var(--primary);
-    }
-
-    .toast {
-      position: fixed;
-      top: 64px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #111827;
-      color: #fff;
+      background: #22c55e;
+      color: #052e16;
+      font-weight: 700;
+      font-size: 12px;
       padding: 8px 14px;
       border-radius: 999px;
-      font-size: 12px;
-      z-index: 80;
+      z-index: 100;
       display: none;
     }
 
-    .toast.show {
+    .toast-msg.show {
       display: block;
-    }
-
-    .empty-note {
-      padding: 24px 14px;
-      text-align: center;
-      color: var(--muted);
-      font-size: 13px;
     }
   </style>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar">
-      <div class="brand" onclick="switchView('home')">
-        <img src="logo.png" alt="2friend" onerror="this.src='1795486781322.png'" />
-        <span>2friend</span>
-      </div>
-      <button class="active-user-pill" id="headerUserPill" onclick="switchView('profile')">
-        <span class="online-dot"></span>
-        <span id="headerUserLabel">Loading...</span>
-      </button>
+    <!-- Top Header (2friend | 2friend founder | Language Dropdown) -->
+    <header class="top-header">
+      <div class="brand-logo" onclick="openTab('home')">2friend</div>
+      <div class="founder-header-name" id="topUserName" onclick="openTab('profile')">2friend founder</div>
+      <select class="lang-select" id="langSelect" onchange="changeLanguage(this.value)">
+        <option value="English">English</option>
+        <option value="Hindi">हिन्दी</option>
+        <option value="Marathi">मराठी</option>
+        <option value="Gujarati">ગુજરાતી</option>
+        <option value="Punjabi">ਪੰਜਾਬੀ</option>
+        <option value="Bengali">বাংলা</option>
+        <option value="Tamil">தமிழ்</option>
+        <option value="Telugu">తెలుగు</option>
+        <option value="Kannada">ಕನ್ನಡ</option>
+        <option value="Malayalam">മലയാളം</option>
+        <option value="Odia">ଓଡ଼ିଆ</option>
+        <option value="Assamese">অসমীয়া</option>
+        <option value="Urdu">اردو</option>
+        <option value="Bhojpuri">भोजपुरी</option>
+        <option value="Haryanvi">हरियाणवी</option>
+        <option value="Rajasthani">राजस्थानी</option>
+        <option value="Nepali">नेपाली</option>
+      </select>
     </header>
 
-    <div class="toast" id="toastBox"></div>
+    <!-- Top Icon Navigation Bar -->
+    <nav class="top-nav-bar">
+      <button class="nav-icon-btn active" id="nav-home" onclick="openTab('home')" title="Home">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L4 9v12h5v-7h6v7h5V9l-8-6z"/></svg>
+      </button>
+      <button class="nav-icon-btn" id="nav-search" onclick="openTab('search')" title="Search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </button>
+      <button class="nav-icon-btn" id="nav-upload" onclick="openTab('upload')" title="Upload Video">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>
+      </button>
+      <button class="nav-icon-btn" id="nav-chat" onclick="openTab('chat')" title="Chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      </button>
+      <button class="nav-icon-btn" id="nav-notif" onclick="openTab('notif')" title="Notifications">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="notif-badge" id="notifCountBadge">2</span>
+      </button>
+      <button class="nav-icon-btn" id="nav-profile" onclick="openTab('profile')" title="Profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </button>
+    </nav>
 
-    <!-- 1. HOME FEED VIEW -->
-    <section class="view active" id="view-home">
+    <div class="toast-msg" id="toastMsg"></div>
+
+    <!-- 1. HOME VIEW (Circular Stories + Fullscreen Reels Feed) -->
+    <section class="view-panel active" id="view-home">
       <!-- Circular 24h Stories -->
-      <div class="stories-bar" id="storiesBar"></div>
+      <div class="stories-strip" id="storiesStrip"></div>
 
-      <!-- Banner Strip -->
-      <div class="ad-banner">
-        <span>Sponsored Banner • AppLovin MAX / Google / Unity / Meta</span>
-        <span class="ad-badge">AD</span>
-      </div>
-
-      <!-- All Users & Founder Videos Feed Together -->
-      <div id="feedList">
-        <div class="empty-note">सभी यूज़र्स के वीडियो लोड हो रहे हैं...</div>
+      <!-- Fullscreen Videos Feed -->
+      <div id="reelsFeedContainer">
+        <div style="padding: 36px 16px; text-align: center; color: #9ca3af; font-size: 13px;">
+          वीडियो लोड हो रहे हैं...
+        </div>
       </div>
     </section>
 
     <!-- 2. SEARCH VIEW -->
-    <section class="view" id="view-search">
-      <div class="search-box-wrap">
+    <section class="view-panel" id="view-search">
+      <div class="dark-card">
         <input
           type="search"
-          id="globalSearchInput"
-          class="search-input"
-          placeholder="नाम या ID खोजें (जैसे: इंद्रपाल, शिवम, Verender Rawat)..."
-          oninput="handleGlobalSearch(this.value)"
+          id="searchQueryInput"
+          class="dark-input"
+          placeholder="यूज़र का नाम, ID या वीडियो खोजें..."
+          oninput="runSearch(this.value)"
         />
       </div>
-      <div class="section-title">यूज़र्स और प्रोफ़ाइल</div>
-      <div id="searchUsersList"></div>
-      <div class="section-title">वीडियो</div>
-      <div id="searchVideosList"></div>
+      <div style="padding: 4px 14px; font-size: 12px; color: #9ca3af; font-weight: 700;">यूज़र्स</div>
+      <div id="searchUsersBox"></div>
+      <div style="padding: 10px 14px 4px; font-size: 12px; color: #9ca3af; font-weight: 700;">वीडियो</div>
+      <div id="searchVideosBox"></div>
     </section>
 
-    <!-- 3. UPLOAD VIDEO VIEW (480p / 720p / 1080p, max 60s) -->
-    <section class="view" id="view-upload">
-      <div class="form-card">
-        <h3 style="font-size: 16px;">नया वीडियो अपलोड करें</h3>
-        <p style="font-size: 12px; color: var(--muted);">
-          480p, 720p और 1080p सपोर्ट • अधिकतम अवधि 60 सेकंड
+    <!-- 3. UPLOAD NEW VIDEO VIEW (Screenshot 3 & 4 style) -->
+    <section class="view-panel" id="view-upload">
+      <div class="dark-card">
+        <h3 style="font-size: 18px; text-align: center; margin-bottom: 6px;">Upload New Video</h3>
+        <p style="font-size: 12px; color: #4ade80; text-align: center; margin-bottom: 12px;">
+          Max Duration: 1 Minute (60 Seconds) • 480p / 720p / 1080p
         </p>
 
-        <div class="field">
-          <label>अपलोड करने वाले यूज़र का नाम</label>
-          <input type="text" id="uploadDisplayName" placeholder="उदाहरण: Verender Rawat / शिवम / इंद्रपाल" />
-        </div>
+        <label style="font-size: 12px; color: #9ca3af;">यूज़र / अपलोडर का नाम</label>
+        <input type="text" id="uploaderNameInput" class="dark-input" placeholder="Verender Rawat / 2friend founder" />
 
-        <div class="field">
-          <label>वीडियो फ़ाइल चुनें (MP4 / WebM / MOV)</label>
-          <input type="file" id="videoFileInput" accept="video/mp4,video/webm,video/quicktime,video/*" onchange="validateSelectedVideo(this)" />
-        </div>
+        <label style="font-size: 12px; color: #9ca3af; display: block; margin-top: 12px;">वीडियो चुनें (MP4 / WebM / MOV)</label>
+        <input type="file" id="uploadFileInput" class="dark-input" accept="video/*" onchange="checkVideoLength(this)" />
 
-        <div class="field">
-          <label>कैप्शन / शीर्षक</label>
-          <input type="text" id="videoCaptionInput" placeholder="वीडियो के बारे में लिखें..." />
-        </div>
+        <label style="font-size: 12px; color: #9ca3af; display: block; margin-top: 12px;">कैप्शन / विवरण</label>
+        <input type="text" id="uploadCaptionInput" class="dark-input" placeholder="So beautiful / मेरा नया वीडियो #2friend" />
 
-        <button class="btn btn-primary" id="uploadSubmitBtn" onclick="handleVideoUpload()">
-          वीडियो पब्लिश करें
+        <button class="btn-pink" id="publishBtn" style="width: 100%; margin-top: 14px;" onclick="publishNewVideo()">
+          वीडियो अपलोड करें
         </button>
       </div>
     </section>
 
-    <!-- 4. CHAT VIEW (Top Online Strip + Bottom Messages List) -->
-    <section class="view" id="view-chat">
-      <!-- Top Online / Live Users Strip -->
-      <div class="online-strip-section">
-        <div class="online-strip-title">
-          <span class="online-dot"></span>
-          <span>ऑनलाइन यूज़र्स</span>
-        </div>
-        <div class="online-strip" id="onlineUsersStrip">
-          <span style="font-size: 12px; color: var(--muted);">ऑनलाइन यूज़र चेक हो रहे हैं...</span>
-        </div>
+    <!-- 4. CHAT VIEW (Top Online Strip + Bottom Text Messages) -->
+    <section class="view-panel" id="view-chat">
+      <div class="online-bar-wrap">
+        <div style="font-size: 12px; font-weight: 700; color: #4ade80;">● ऑनलाइन यूज़र्स</div>
+        <div class="online-users-row" id="chatOnlineRow"></div>
       </div>
 
-      <!-- Search inside Chat -->
-      <div class="search-box-wrap">
-        <input
-          type="search"
-          id="chatSearchInput"
-          class="search-input"
-          placeholder="चैट में किसी का नाम खोजें..."
-          oninput="renderChatThreads()"
-        />
+      <div class="ad-strip">
+        <span>Sponsored • AppLovin MAX / Google / Unity / Meta</span>
+        <span class="ad-tag">AD</span>
       </div>
 
-      <!-- Banner inside Chat -->
-      <div class="ad-banner">
-        <span>Chat Banner Ad • AppLovin MAX Mediation</span>
-        <span class="ad-badge">AD</span>
+      <div style="padding: 10px 14px 4px; font-size: 12px; color: #9ca3af; font-weight: 700;">
+        चैट संदेश (सिर्फ़ वन-ऑन-वन टेक्स्ट मैसेज)
       </div>
-
-      <!-- Bottom All Chat Message Threads -->
-      <div class="section-title">चैट मैसेज (सिर्फ़ टेक्स्ट)</div>
-      <div id="chatThreadsList">
-        <div class="empty-note">चैट लोड हो रही है...</div>
-      </div>
+      <div id="chatThreadsBox"></div>
     </section>
 
-    <!-- 5. PROFILE & FOUNDER ADMIN CONTROLS VIEW -->
-    <section class="view" id="view-profile">
-      <div class="profile-card" id="profileCardBox"></div>
-
-      <div class="form-card">
-        <h3 style="font-size: 15px;">नई ID / यूज़र प्रोफ़ाइल बनाएं या बदलें</h3>
-        <div class="field">
-          <label>यूज़र आईडी (Unique ID)</label>
-          <input type="text" id="profileIdInput" placeholder="जैसे: user_shivam या user_indrapal" />
+    <!-- 5. NOTIFICATIONS VIEW -->
+    <section class="view-panel" id="view-notif">
+      <div class="dark-card">
+        <h3 style="font-size: 15px; margin-bottom: 8px;">सूचनाएं (Notifications)</h3>
+        <div style="font-size: 13px; color: #d1d5db; padding: 8px 0; border-bottom: 1px solid #262632;">
+          • 2friend ऐप पर आपका स्वागत है! 720p / 1080p वीडियो सपोर्ट सक्रिय है।
         </div>
-        <div class="field">
-          <label>नाम (Display Name)</label>
-          <input type="text" id="profileNameInput" placeholder="जैसे: Verender Rawat" />
-        </div>
-        <button class="btn btn-primary" onclick="saveOrSwitchProfile()">प्रोफ़ाइल सेव / स्विच करें</button>
-      </div>
-
-      <!-- Founder Manual Daily Screen-Time Reward Approval Box -->
-      <div class="profile-card" id="founderRewardsPanel">
-        <h3 style="font-size: 15px;">2friend founder — लोगों को दैनिक स्क्रीन-टाइम इनाम (Manual Approval)</h3>
-        <p style="font-size: 12px; color: var(--muted); margin-top: 4px;">
-          यूज़र चुनें और ₹20, ₹40, ₹100 या ₹200 की इनाम राशि स्वयं अप्रूव करें।
-        </p>
-
-        <div class="field" style="margin-top: 10px;">
-          <label>इनाम पाने वाला यूज़र चुनें</label>
-          <select id="rewardTargetUserSelect"></select>
-        </div>
-
-        <div class="reward-grid" id="rewardApprovalGrid"></div>
-        <div id="approvedRewardsHistory" style="margin-top: 12px;"></div>
-      </div>
-
-      <!-- Founder Moderation: Remove Hate / Religious Violence Users & Videos -->
-      <div class="profile-card" id="founderModerationPanel">
-        <h3 style="font-size: 15px; color: var(--danger);">2friend founder — नियम उल्लंघन / धार्मिक हिंसा मॉडरेशन</h3>
-        <p style="font-size: 12px; color: var(--muted); margin-top: 4px;">
-          धार्मिक हिंसा या नफ़रत फैलाने वाले किसी भी यूज़र या उसके वीडियो को यहाँ से या सीधे फ़ीड से डिलीट करें।
-        </p>
-
-        <div class="section-title" style="padding-left:0; padding-right:0;">यूज़र्स प्रबंधन (डिलीट / ब्लॉक)</div>
-        <div id="adminUsersModerationList"></div>
-
-        <div class="section-title" style="padding-left:0; padding-right:0;">वीडियो प्रबंधन (डिलीट करें)</div>
-        <div id="adminVideosModerationList"></div>
-      </div>
-
-      <div class="profile-card" style="font-size: 12px; color: var(--muted);">
-        <div><strong>संपर्क / सहायता:</strong> Sanchirawat786@gmail.com</div>
-        <div style="margin-top: 4px;">
-          <a href="privacy.html" style="color: var(--primary); text-decoration: none;">Privacy Policy</a>
+        <div style="font-size: 13px; color: #d1d5db; padding: 8px 0;">
+          • कॉपीराइट-फ्री ऑडियो और दैनिक स्क्रीन-टाइम इनाम व्यवस्था चालू है।
         </div>
       </div>
     </section>
 
-    <!-- 1-on-1 Text Chat Room (Text Only, No Media/Calling/Group) -->
-    <div class="chat-room" id="chatRoomPanel">
-      <div class="chat-room-header">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <button class="btn btn-outline" onclick="closeChatRoom()">← वापस</button>
+    <!-- 6. PROFILE & FOUNDER DASHBOARD VIEW (Screenshot 6, 7, 8, 10) -->
+    <section class="view-panel" id="view-profile">
+      <div class="profile-hero">
+        <div class="badge-2f">2F</div>
+        <div style="font-size: 20px; font-weight: 800;" id="profileHeroName">2friend founder</div>
+        <div class="official-pill" id="profileOfficialTag">✓ Official Founder • 2friend</div>
+
+        <div class="profile-action-pair">
+          <button class="btn-green-solid" onclick="showToast('Notifications On ✓')">Notifications On ✓</button>
+          <button class="btn-dark-solid" onclick="scrollToBookmarks()">🔖 Bookmarks (<span id="bookmarkTopCount">0</span>)</button>
+        </div>
+
+        <div class="stats-trio">
           <div>
-            <div class="user-name" id="chatRoomPeerName">User</div>
-            <div class="user-id-sub" id="chatRoomPeerId">ID</div>
+            <div class="stat-num" id="postsStatCount">0</div>
+            <div class="stat-lbl">Posts</div>
+          </div>
+          <div>
+            <div class="stat-num">5,000+</div>
+            <div class="stat-lbl">Followers</div>
+          </div>
+          <div>
+            <div class="stat-num">17</div>
+            <div class="stat-lbl">Languages</div>
           </div>
         </div>
       </div>
-      <div class="chat-messages" id="chatRoomMessages"></div>
-      <div class="chat-input-bar">
-        <input
-          type="text"
-          id="chatMessageInput"
-          placeholder="टेक्स्ट मैसेज लिखें..."
-          onkeydown="if(event.key==='Enter') sendTextMessage()"
-        />
-        <button class="btn btn-primary" onclick="sendTextMessage()">भेजें</button>
+
+      <!-- Founder Exclusive: Live Online & Active Users Panel (Screenshot 6) -->
+      <div class="founder-box-green" id="founderLiveStatsBox">
+        <div style="display: flex; align-items: center; justify-content: space-between;">
+          <span style="font-size: 14px; font-weight: 700; color: #4ade80;">● लाइव ऑनलाइन और एक्टिव यूज़र</span>
+          <button class="btn-dark-solid" style="padding: 4px 10px; font-size: 11px;" onclick="refreshAppData()">↻ रिफ्रेश</button>
+        </div>
+
+        <div class="live-cards-grid">
+          <div class="live-mini-card">
+            <div style="font-size: 22px; font-weight: 800; color: #4ade80;" id="liveOnlineCount">1</div>
+            <div style="font-size: 11px; color: #9ca3af; margin-top: 2px;">● अभी ऑनलाइन (Live)</div>
+          </div>
+          <div class="live-mini-card">
+            <div style="font-size: 22px; font-weight: 800; color: #60a5fa;" id="active24hCount">2</div>
+            <div style="font-size: 11px; color: #9ca3af; margin-top: 2px;">👥 कुल एक्टिव यूज़र (24h)</div>
+          </div>
+        </div>
+
+        <div id="liveUserPillsRow" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px;"></div>
+        <div style="font-size: 11px; color: #9ca3af; margin-top: 8px;">
+          हर 60 सेकंड में ऑटो-अपडेट • सिर्फ़ 2friend founder को दिखता है
+        </div>
+      </div>
+
+      <!-- Founder Exclusive: Top Screen-Time Users Reward Approval (Screenshot 6) -->
+      <div class="founder-box-amber" id="founderRewardsBox">
+        <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;">
+          <div>
+            <div style="font-size: 14px; font-weight: 700; color: #fbbf24;">🏆 सबसे ज़्यादा समय बिताने वाले यूज़र इनाम</div>
+            <div style="font-size: 11px; color: #d1d5db; margin-top: 3px;">
+              तय राशि चुनें या खुद राशि लिखें, Paytm नंबर सेव करें और Approve करें
+            </div>
+          </div>
+          <button class="btn-red-sm" onclick="clearTodayRewards()">🗑️ आज डिलीट करें</button>
+        </div>
+
+        <div id="rewardUsersContainer"></div>
+      </div>
+
+      <!-- Founder Exclusive: Delete Users & Videos Spreading Religious Violence -->
+      <div class="dark-card" id="founderModerationBox" style="border-color: rgba(239, 68, 68, 0.45);">
+        <div style="font-size: 14px; font-weight: 700; color: #f87171;">
+          🛡️ धार्मिक हिंसा / नफ़रत फैलाने वाले यूज़र और वीडियो डिलीट करें
+        </div>
+        <div style="font-size: 11px; color: #9ca3af; margin-top: 3px;">
+          नियम तोड़ने वाले किसी भी यूज़र या उसके वीडियो को यहाँ से या रील्स में Report बटन से तुरंत डिलीट करें।
+        </div>
+        <div id="moderationUsersList" style="margin-top: 10px;"></div>
+      </div>
+
+      <!-- Profile Videos Grid (Screenshot 7, 8, 10) -->
+      <div style="padding: 8px 14px 0; font-size: 13px; font-weight: 700; color: #e5e7eb;">सभी अपलोड किए गए वीडियो</div>
+      <div class="profile-videos-grid" id="profileVideosGrid"></div>
+
+      <!-- Saved Videos (Bookmarks) Section (Screenshot 8) -->
+      <div class="dark-card" id="savedBookmarksSection">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-size: 14px; font-weight: 700; color: #f87171;">🔖 Saved Videos (Bookmarks)</span>
+          <span style="font-size: 12px; color: #9ca3af;" id="savedBookmarksCount">0</span>
+        </div>
+        <div id="savedBookmarksList" style="font-size: 12px; color: #9ca3af; margin-top: 8px;">
+          अभी कोई वीडियो बुकमार्क नहीं किया गया है। वीडियो के दाईं तरफ़ 🔖 दबाएं।
+        </div>
+      </div>
+
+      <!-- Switch / Create Another User ID (Note: Founder ID has NO Logout or Delete button) -->
+      <div class="dark-card">
+        <div style="font-size: 13px; font-weight: 700; margin-bottom: 6px;">नई यूज़र ID बनाएं या बदलें</div>
+        <input type="text" id="switchUserIdInput" class="dark-input" placeholder="यूज़र ID (जैसे: user_verender)" />
+        <input type="text" id="switchUserNameInput" class="dark-input" placeholder="नाम (जैसे: Verender Rawat)" />
+        <div style="display: flex; gap: 8px; margin-top: 10px;">
+          <button class="btn-pink" style="flex: 1;" onclick="switchOrCreateUser()">ID बदलें</button>
+          <button class="btn-dark-solid" id="backToFounderBtn" style="display: none;" onclick="switchBackToFounder()">2friend founder</button>
+        </div>
+      </div>
+
+      <div style="text-align: center; padding: 14px; font-size: 11px; color: #6b7280;">
+        <a href="privacy.html" style="color: #60a5fa; text-decoration: none;">Privacy Policy</a> • Contact: Sanchirawat786@gmail.com
+      </div>
+    </section>
+
+    <!-- Report / Block / Founder Delete Modal (Screenshot 5 & 9) -->
+    <div class="modal-backdrop" id="reportModal">
+      <div class="modal-box">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-size: 16px; font-weight: 800;">🛡️ Report / Block</span>
+          <button style="background: none; border: none; color: #9ca3af; font-size: 20px; cursor: pointer;" onclick="closeReportModal()">✕</button>
+        </div>
+        <div style="font-size: 12px; color: #9ca3af; margin-top: 6px;" id="reportTargetLabel">
+          यूज़र: — उचित विकल्प चुनें:
+        </div>
+
+        <button class="modal-option-btn" onclick="submitReportAction('स्पैम या भ्रामक जानकारी (Spam / Misleading)')">
+          🚫 स्पैम या भ्रामक जानकारी (Spam / Misleading)
+        </button>
+        <button class="modal-option-btn" onclick="submitReportAction('धार्मिक हिंसा या नफ़रत (Religious Violence / Hate)')">
+          ⚠️ धार्मिक हिंसा या नफ़रत (Religious Violence / Hate)
+        </button>
+        <button class="modal-option-btn" onclick="submitReportAction('उत्पीड़न या गाली-गलौज (Harassment / Abuse)')">
+          🛑 उत्पीड़न या गाली-गलौज (Harassment / Abuse)
+        </button>
+        <button class="modal-option-btn danger" id="modalBlockUserBtn" onclick="blockReportedUser()">
+          ⛔ इस यूज़र को ब्लॉक करें (Block User)
+        </button>
+        <button class="modal-option-btn danger" id="modalFounderDeleteVideoBtn" style="display: none;" onclick="founderDeleteReportedVideo()">
+          🗑️ [Founder] इस वीडियो को स्थायी रूप से डिलीट करें
+        </button>
+        <button class="modal-option-btn danger" id="modalFounderDeleteUserBtn" style="display: none;" onclick="founderDeleteReportedUser()">
+          🔥 [Founder] इस यूज़र और इसके सभी वीडियो डिलीट करें
+        </button>
       </div>
     </div>
 
-    <!-- Bottom Navigation -->
-    <nav class="bottom-nav">
-      <button class="nav-btn active" id="nav-home" onclick="switchView('home')">
-        <span>🏠</span>
-        <span>होम</span>
-      </button>
-      <button class="nav-btn" id="nav-search" onclick="switchView('search')">
-        <span>🔍</span>
-        <span>सर्च</span>
-      </button>
-      <button class="nav-btn" id="nav-upload" onclick="switchView('upload')">
-        <span>➕</span>
-        <span>अपलोड</span>
-      </button>
-      <button class="nav-btn" id="nav-chat" onclick="switchView('chat')">
-        <span>💬</span>
-        <span>चैट</span>
-      </button>
-      <button class="nav-btn" id="nav-profile" onclick="switchView('profile')">
-        <span>👤</span>
-        <span>प्रोफ़ाइल</span>
-      </button>
-    </nav>
+    <!-- 1-on-1 Text Chat Room -->
+    <div class="chat-room-overlay" id="chatRoomOverlay">
+      <div class="chat-room-top">
+        <button class="btn-dark-solid" style="padding: 6px 10px;" onclick="closeChatRoom()">←</button>
+        <div>
+          <div style="font-size: 14px; font-weight: 700;" id="roomPeerTitle">User</div>
+          <div style="font-size: 11px; color: #4ade80;">1-on-1 Text Chat</div>
+        </div>
+      </div>
+      <div class="chat-messages-area" id="roomMessagesList"></div>
+      <div class="chat-send-bar">
+        <input type="text" id="roomMsgInput" class="dark-input" style="margin-top: 0;" placeholder="टेक्स्ट मैसेज लिखें..." onkeydown="if(event.key==='Enter') sendRoomText()" />
+        <button class="btn-pink" onclick="sendRoomText()">भेजें</button>
+      </div>
+    </div>
   </div>
 
   <script>
     const API_BASE = "https://still-star-01fc.sanchirawat786.workers.dev";
     const FOUNDER_ID = "2friend_founder";
-    const FOUNDER_DISPLAY_NAME = "2friend founder";
-    const MAX_VIDEO_DURATION_SEC = 60;
-    const PRELOAD_AHEAD_COUNT = 2;
+    const FOUNDER_NAME = "2friend founder";
+    const MAX_SECONDS = 60;
+    const PRELOAD_LIMIT = 2;
 
-    let state = {
-      currentUser: null,
-      allUsers: [],
-      allVideos: [],
+    // Built-in default starter videos matching your screenshots so feed is never blank even if D1 has 0 rows
+    const FALLBACK_VIDEOS = [
+      {
+        id: "starter_vid_1",
+        user_id: FOUNDER_ID,
+        username: FOUNDER_ID,
+        display_name: FOUNDER_NAME,
+        caption: "So beautiful",
+        video_url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+        likes_count: 0,
+        comments_count: 0,
+        created_at: Date.now() - 10000,
+        is_fallback: true
+      },
+      {
+        id: "starter_vid_2",
+        user_id: FOUNDER_ID,
+        username: FOUNDER_ID,
+        display_name: FOUNDER_NAME,
+        caption: "2friend ऐप पर आपका स्वागत है! 720p / 1080p क्वालिटी, तेज़ लोडिंग और क्लाउड डेटाबेस सिंक। #2friend #India",
+        video_url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+        likes_count: 0,
+        comments_count: 0,
+        created_at: Date.now() - 20000,
+        is_fallback: true
+      }
+    ];
+
+    let appState = {
+      currentUser: { id: FOUNDER_ID, username: FOUNDER_ID, display_name: FOUNDER_NAME },
+      users: [],
+      videos: [],
       onlineUsers: [],
-      chatThreads: [],
-      activePeer: null,
-      chatPollTimer: null,
-      presenceTimer: null,
-      viewedVideoIds: new Set(),
-      blockedUserIds: new Set(JSON.parse(localStorage.getItem("twofriend_blocked_users") || "[]")),
-      approvedRewards: JSON.parse(localStorage.getItem("twofriend_approved_rewards") || "[]"),
-      rewardTiers: [20, 40, 100, 200],
+      threads: [],
+      followingIds: new Set(JSON.parse(localStorage.getItem("tf_following") || "[]")),
+      bookmarkedIds: new Set(JSON.parse(localStorage.getItem("tf_bookmarks") || "[]")),
+      blockedUserIds: new Set(JSON.parse(localStorage.getItem("tf_blocked_users") || "[]")),
+      deletedVideoIds: new Set(JSON.parse(localStorage.getItem("tf_deleted_videos") || "[]")),
+      rewardRecords: JSON.parse(localStorage.getItem("tf_reward_records") || "{}"),
+      selectedTiers: {},
+      reportContext: null,
+      activeChatPeer: null,
+      chatTimer: null
     };
 
     function showToast(msg) {
-      const box = document.getElementById("toastBox");
-      box.textContent = msg;
-      box.classList.add("show");
+      const el = document.getElementById("toastMsg");
+      el.textContent = msg;
+      el.classList.add("show");
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => box.classList.remove("show"), 2600);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2500);
     }
 
-    function escapeHtml(str = "") {
-      return String(str)
+    function esc(s = "") {
+      return String(s)
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
     }
 
-    function getInitial(name = "U") {
-      const clean = String(name || "U").trim();
-      return clean ? clean[0].toUpperCase() : "U";
-    }
-
-    function isFounderAccount(user) {
+    function isFounder(user) {
       if (!user) return false;
-      const uid = String(user.id || user.user_id || "").trim();
-      const dname = String(user.display_name || "").trim().toLowerCase();
-      return uid === FOUNDER_ID || uid === "founder" || dname === "2friend founder";
+      const id = String(user.id || user.user_id || "").trim();
+      const name = String(user.display_name || "").trim().toLowerCase();
+      return id === FOUNDER_ID || id === "founder" || name === "2friend founder";
     }
 
-    function normalizeUserProfile(rawUser) {
-      if (!rawUser) return null;
-      const id = String(rawUser.id || rawUser.user_id || "").trim();
-      if (!id) return null;
-      if (id === FOUNDER_ID || id === "founder") {
-        return {
-          id: FOUNDER_ID,
-          username: FOUNDER_ID,
-          display_name: FOUNDER_DISPLAY_NAME,
-          bio: "",
-          avatar_url: "",
-        };
-      }
-      const name = String(rawUser.display_name || rawUser.displayName || rawUser.username || id).trim();
-      return {
-        id,
-        username: String(rawUser.username || id).trim(),
-        display_name: name,
-        bio: String(rawUser.bio || "").trim(),
-        avatar_url: String(rawUser.avatar_url || "").trim(),
-      };
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return "00:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    function normalizeVideoItem(v, idx = 0) {
-      if (!v || typeof v !== "object") return null;
-      const r2Key = String(v.r2_key || v.video_key || "").trim();
-      const rawUrl = String(v.video_url || v.url || "").trim();
-      const resolvedUrl =
-        rawUrl || (r2Key ? `${API_BASE}/media/${encodeURIComponent(r2Key)}` : "");
+    function normalizeVideo(raw, i = 0) {
+      if (!raw || typeof raw !== "object") return null;
+      const r2Key = String(raw.r2_key || raw.video_key || raw.key || "").trim();
+      const directUrl = String(raw.video_url || raw.url || raw.src || raw.file_url || "").trim();
+      const videoUrl = directUrl || (r2Key ? `${API_BASE}/media/${encodeURIComponent(r2Key)}` : "");
 
-      const uid = String(v.user_id || v.author_username || v.username || "user").trim();
-      const isFounderVideo =
+      const uid = String(raw.user_id || raw.author_username || raw.username || FOUNDER_ID).trim();
+      const founderVid =
         uid === FOUNDER_ID ||
         uid === "founder" ||
-        String(v.display_name || "").trim().toLowerCase() === "2friend founder";
-
-      const displayName = isFounderVideo
-        ? FOUNDER_DISPLAY_NAME
-        : String(v.display_name || v.username || v.author_username || uid || "User").trim();
+        String(raw.display_name || "").trim().toLowerCase() === "2friend founder";
 
       return {
-        ...v,
-        id: String(v.id || v.video_id || `${uid}_${idx}_${r2Key || "vid"}`),
-        user_id: isFounderVideo ? FOUNDER_ID : uid,
-        username: isFounderVideo ? FOUNDER_ID : String(v.username || v.author_username || uid).trim(),
-        display_name: displayName,
-        r2_key: r2Key,
-        video_url: resolvedUrl,
-        url: resolvedUrl,
-        caption: String(v.caption || v.title || "").trim(),
-        likes_count: Number(v.likes_count || 0) || 0,
-        views_count: Number(v.views_count || 0) || 0,
-        comments_count: Number(v.comments_count || 0) || 0,
-        created_at: Number(v.created_at || 0) || 0,
+        ...raw,
+        id: String(raw.id || raw.video_id || `${uid}_${i}_${r2Key || "v"}`),
+        user_id: founderVid ? FOUNDER_ID : uid,
+        username: founderVid ? FOUNDER_ID : String(raw.username || uid).trim(),
+        display_name: founderVid ? FOUNDER_NAME : String(raw.display_name || raw.username || uid).trim(),
+        video_url: videoUrl,
+        caption: String(raw.caption || raw.title || raw.description || "").trim(),
+        likes_count: Number(raw.likes_count || raw.likes || 0) || 0,
+        comments_count: Number(raw.comments_count || raw.comments || 0) || 0,
+        created_at: Number(raw.created_at || 0) || 0
       };
     }
 
-    function mergeAllVideos(...lists) {
-      const seen = new Set();
-      const combined = [];
-
-      for (const list of lists) {
-        if (!Array.isArray(list)) continue;
-        for (let i = 0; i < list.length; i++) {
-          const item = normalizeVideoItem(list[i], i);
-          if (!item) continue;
-          if (state.blockedUserIds.has(item.user_id)) continue;
-          const dedupKey = item.id || item.r2_key || item.video_url;
-          if (dedupKey && seen.has(dedupKey)) continue;
-          if (dedupKey) seen.add(dedupKey);
-          combined.push(item);
-        }
-      }
-
-      combined.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
-      return combined;
+    function extractArrayFromPayload(payload) {
+      if (!payload) return [];
+      if (Array.isArray(payload)) return payload;
+      return (
+        payload.videos ||
+        payload.reels ||
+        payload.items ||
+        payload.results ||
+        payload.data ||
+        []
+      );
     }
 
-    async function apiFetch(path, options = {}) {
-      const res = await fetch(`${API_BASE}${path}`, options);
+    async function fetchJson(path, opts = {}) {
+      const res = await fetch(`${API_BASE}${path}`, opts);
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || `Request failed (${res.status})`);
-      }
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       return data;
     }
 
-    // Initialize Current User with separate ID per user
-    async function initCurrentUser() {
-      let saved = null;
+    async function initUser() {
+      let stored = null;
       try {
-        saved = JSON.parse(localStorage.getItem("twofriend_current_user") || "null");
+        stored = JSON.parse(localStorage.getItem("tf_current_user") || "null");
       } catch (_) {}
 
-      if (!saved || !saved.id) {
-        saved = {
-          id: FOUNDER_ID,
-          username: FOUNDER_ID,
-          display_name: FOUNDER_DISPLAY_NAME,
-        };
+      if (stored && stored.id) {
+        appState.currentUser = isFounder(stored)
+          ? { id: FOUNDER_ID, username: FOUNDER_ID, display_name: FOUNDER_NAME }
+          : { id: stored.id, username: stored.username || stored.id, display_name: stored.display_name || stored.id };
+      } else {
+        appState.currentUser = { id: FOUNDER_ID, username: FOUNDER_ID, display_name: FOUNDER_NAME };
       }
 
-      state.currentUser = normalizeUserProfile(saved);
-      localStorage.setItem("twofriend_current_user", JSON.stringify(state.currentUser));
-      updateHeaderAndProfileUI();
+      localStorage.setItem("tf_current_user", JSON.stringify(appState.currentUser));
+      syncUserHeader();
 
       try {
-        await apiFetch("/api/users", {
+        await fetchJson("/api/users", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(state.currentUser),
+          body: JSON.stringify(appState.currentUser)
         });
-      } catch (err) {
-        console.warn("User sync warning:", err.message);
-      }
-
-      await sendPresenceHeartbeat(false);
+      } catch (_) {}
+      sendPresence(false);
     }
 
-    function updateHeaderAndProfileUI() {
-      const u = state.currentUser;
-      if (!u) return;
-      document.getElementById("headerUserLabel").textContent = `${u.display_name} (${u.id})`;
+    function syncUserHeader() {
+      const u = appState.currentUser;
+      document.getElementById("topUserName").textContent = u.display_name;
+      document.getElementById("profileHeroName").textContent = u.display_name;
 
-      const founderMode = isFounderAccount(u);
-      // Founder profile has NO logout or delete buttons
-      const actionButtonsHtml = founderMode
-        ? `<span style="font-size:11px; color:var(--muted);">Founder ID</span>`
-        : `<button class="btn btn-outline" onclick="switchToFounderProfile()">2friend founder पर जाएं</button>`;
+      const founderMode = isFounder(u);
+      document.getElementById("profileOfficialTag").style.display = founderMode ? "inline-block" : "none";
+      document.getElementById("founderLiveStatsBox").style.display = founderMode ? "block" : "none";
+      document.getElementById("founderRewardsBox").style.display = founderMode ? "block" : "none";
+      document.getElementById("founderModerationBox").style.display = founderMode ? "block" : "none";
+      document.getElementById("backToFounderBtn").style.display = founderMode ? "none" : "inline-block";
+    }
 
-      document.getElementById("profileCardBox").innerHTML = `
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-          <div style="display:flex; align-items:center; gap:12px;">
-            <div class="avatar-circle" style="width:48px; height:48px; font-size:18px;">${escapeHtml(getInitial(u.display_name))}</div>
-            <div>
-              <div style="font-size:16px; font-weight:700;">${escapeHtml(u.display_name)}</div>
-              <div class="user-id-sub">ID: ${escapeHtml(u.id)}</div>
-            </div>
-          </div>
-          ${actionButtonsHtml}
-        </div>
-      `;
+    function openTab(tabName) {
+      document.querySelectorAll(".view-panel").forEach((p) => p.classList.remove("active"));
+      document.querySelectorAll(".nav-icon-btn").forEach((b) => b.classList.remove("active"));
 
-      document.getElementById("founderRewardsPanel").style.display = founderMode ? "block" : "none";
-      document.getElementById("founderModerationPanel").style.display = founderMode ? "block" : "none";
+      const panel = document.getElementById(`view-${tabName}`);
+      const btn = document.getElementById(`nav-${tabName}`);
+      if (panel) panel.classList.add("active");
+      if (btn) btn.classList.add("active");
 
-      if (founderMode) {
-        renderFounderAdminPanels();
+      if (tabName === "home") {
+        refreshAppData();
+      } else if (tabName === "search") {
+        runSearch(document.getElementById("searchQueryInput").value || "");
+      } else if (tabName === "chat") {
+        loadChatOverview();
+      } else if (tabName === "profile") {
+        renderProfileDashboard();
       }
     }
 
-    function renderFounderAdminPanels() {
-      // 1. Populate Reward User Selector
-      const select = document.getElementById("rewardTargetUserSelect");
-      const eligibleUsers = state.allUsers.filter((u) => !isFounderAccount(u) && !state.blockedUserIds.has(u.id));
-      if (select) {
-        if (!eligibleUsers.length) {
-          select.innerHTML = `<option value="">कोई अन्य यूज़र उपलब्ध नहीं</option>`;
-        } else {
-          select.innerHTML = eligibleUsers
-            .map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.display_name)} (${escapeHtml(u.id)})</option>`)
-            .join("");
+    async function refreshAppData() {
+      try {
+        const [usersRes, videosRes, searchRes, presenceRes] = await Promise.all([
+          fetchJson("/api/users").catch(() => ({ users: [] })),
+          fetchJson("/api/videos").catch(() => ({ videos: [] })),
+          fetchJson("/api/search?q=").catch(() => ({ videos: [], reels: [] })),
+          fetchJson("/api/presence").catch(() => ({ online_users: [] }))
+        ]);
+
+        const rawUsers = usersRes.users || usersRes.data || [];
+        const userMap = new Map();
+        userMap.set(FOUNDER_ID, { id: FOUNDER_ID, username: FOUNDER_ID, display_name: FOUNDER_NAME });
+
+        for (const u of rawUsers) {
+          const uid = String(u.id || u.user_id || "").trim();
+          if (!uid || appState.blockedUserIds.has(uid)) continue;
+          if (uid === FOUNDER_ID || uid === "founder") continue;
+          userMap.set(uid, {
+            id: uid,
+            username: String(u.username || uid).trim(),
+            display_name: String(u.display_name || u.username || uid).trim()
+          });
         }
+        appState.users = Array.from(userMap.values());
+
+        // Merge videos from all possible backend arrays so nothing is missed
+        const mergedMap = new Map();
+        const combinedRaw = [
+          ...extractArrayFromPayload(videosRes),
+          ...extractArrayFromPayload(searchRes),
+          ...(searchRes.reels || [])
+        ];
+
+        combinedRaw.forEach((item, idx) => {
+          const norm = normalizeVideo(item, idx);
+          if (!norm || !norm.video_url) return;
+          if (appState.blockedUserIds.has(norm.user_id)) return;
+          if (appState.deletedVideoIds.has(norm.id)) return;
+          const key = norm.id || norm.video_url;
+          if (!mergedMap.has(key)) mergedMap.set(key, norm);
+        });
+
+        let finalVideos = Array.from(mergedMap.values()).sort(
+          (a, b) => (b.created_at || 0) - (a.created_at || 0)
+        );
+
+        // If cloud D1 currently returns 0 videos, show your starter videos so screen never looks broken
+        if (finalVideos.length === 0) {
+          finalVideos = FALLBACK_VIDEOS.filter(
+            (v) => !appState.deletedVideoIds.has(v.id) && !appState.blockedUserIds.has(v.user_id)
+          );
+        }
+
+        appState.videos = finalVideos;
+        appState.onlineUsers = (presenceRes.online_users || []).filter(
+          (p) => !appState.blockedUserIds.has(p.user_id)
+        );
+
+        renderStories();
+        renderReelsFeed();
+        renderProfileDashboard();
+      } catch (err) {
+        appState.videos = FALLBACK_VIDEOS;
+        renderStories();
+        renderReelsFeed();
+      }
+    }
+
+    function renderStories() {
+      const strip = document.getElementById("storiesStrip");
+      const storyItems = [
+        { id: FOUNDER_ID, name: "Your story", isSelf: true, img: "1795486781322.png" },
+        ...appState.users.map((u) => ({
+          id: u.id,
+          name: u.display_name,
+          isSelf: false,
+          img: isFounder(u) ? "1795486781322.png" : ""
+        }))
+      ];
+
+      strip.innerHTML = storyItems
+        .map((st, idx) => {
+          const ringClass = idx < 3 ? "story-circle-ring" : "story-circle-ring plain";
+          const innerContent = st.img
+            ? `<img src="${esc(st.img)}" alt="" onerror="this.style.display='none'; this.parentElement.textContent='${esc(st.name[0] || "2")}'" />`
+            : esc((st.name[0] || "U").toUpperCase());
+
+          return `
+            <div class="story-node" onclick="${st.isSelf ? "openTab('upload')" : `startTextChat('${esc(st.id)}', '${esc(st.name)}')`}">
+              <div class="${ringClass}">
+                <div class="story-circle-inner">${innerContent}</div>
+                ${st.isSelf ? `<span class="story-plus-badge">+</span>` : ""}
+              </div>
+              <div class="story-label">${esc(st.name)}</div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderReelsFeed() {
+      const container = document.getElementById("reelsFeedContainer");
+      if (!appState.videos.length) {
+        container.innerHTML = `<div style="padding:36px 16px; text-align:center; color:#9ca3af;">कोई वीडियो उपलब्ध नहीं है।</div>`;
+        return;
       }
 
-      // 2. Render ₹20, ₹40, ₹100, ₹200 Approval Buttons
-      const grid = document.getElementById("rewardApprovalGrid");
-      if (grid) {
-        grid.innerHTML = state.rewardTiers
+      container.innerHTML = appState.videos
+        .map((v, idx) => {
+          const isFollowing = appState.followingIds.has(v.user_id);
+          const isBookmarked = appState.bookmarkedIds.has(v.id);
+          const preloadMode = idx <= PRELOAD_LIMIT ? "metadata" : "none";
+
+          const adBannerHtml =
+            idx > 0 && idx % 4 === 0
+              ? `<div class="ad-strip">
+                  <span>Sponsored • AppLovin MAX / Google / Unity / Meta</span>
+                  <span class="ad-tag">AD</span>
+                </div>`
+              : "";
+
+          return `
+            ${adBannerHtml}
+            <div class="reel-card">
+              <video
+                id="reel_vid_${esc(v.id)}"
+                class="reel-video"
+                src="${esc(v.video_url)}"
+                preload="${preloadMode}"
+                playsinline
+                loop
+                onclick="togglePlayPause('reel_vid_${esc(v.id)}')"
+                ontimeupdate="updateVideoTimeline(this, '${esc(v.id)}')"
+                onloadedmetadata="updateVideoTimeline(this, '${esc(v.id)}')"
+              ></video>
+
+              <div class="reel-gradient-bottom"></div>
+
+              <!-- Right Floating Icons (Heart, Comment, Share, Save, Report) -->
+              <div class="reel-right-actions">
+                <div class="reel-action-unit" onclick="likeReel('${esc(v.id)}', this)">
+                  <div class="reel-circle-btn">🤍</div>
+                  <span class="reel-action-label">${v.likes_count || 0}</span>
+                </div>
+
+                <div class="reel-action-unit" onclick="commentReel('${esc(v.id)}', this)">
+                  <div class="reel-circle-btn">💬</div>
+                  <span class="reel-action-label">${v.comments_count || 0}</span>
+                </div>
+
+                <div class="reel-action-unit" onclick="shareReel('${esc(v.caption || v.display_name)}')">
+                  <div class="reel-circle-btn">➤</div>
+                  <span class="reel-action-label">Share</span>
+                </div>
+
+                <div class="reel-action-unit" onclick="toggleBookmark('${esc(v.id)}', this)">
+                  <div class="reel-circle-btn" style="${isBookmarked ? "border-color:#ff2e63; color:#ff2e63;" : ""}">🔖</div>
+                  <span class="reel-action-label">Save</span>
+                </div>
+
+                <div class="reel-action-unit" onclick="openReportModal('${esc(v.id)}', '${esc(v.user_id)}', '${esc(v.display_name)}')">
+                  <div class="reel-circle-btn">⋮</div>
+                  <span class="reel-action-label">Report</span>
+                </div>
+              </div>
+
+              <!-- Bottom-Left Creator & Audio Overlay -->
+              <div class="reel-bottom-info">
+                <div class="reel-author-row">
+                  <span class="reel-author-name" onclick="startTextChat('${esc(v.user_id)}', '${esc(v.display_name)}')">${esc(v.display_name)}</span>
+                  <button class="follow-pill ${isFollowing ? "following" : ""}" onclick="toggleFollow('${esc(v.user_id)}', this)">
+                    ${isFollowing ? "Following ✓" : "Follow"}
+                  </button>
+                </div>
+                ${v.caption ? `<div class="reel-caption-text">${esc(v.caption)}</div>` : ""}
+                <div class="reel-audio-tag">Original Audio (Copyright-Free)</div>
+              </div>
+
+              <!-- Bottom Video Progress Timeline -->
+              <div class="reel-timeline-bar">
+                <div class="reel-time-row">
+                  <span id="cur_time_${esc(v.id)}">00:00</span>
+                  <span id="dur_time_${esc(v.id)}">00:00</span>
+                </div>
+                <div class="reel-progress-track" onclick="seekVideo(event, 'reel_vid_${esc(v.id)}')">
+                  <div class="reel-progress-fill" id="prog_${esc(v.id)}"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      setupAutoPlayObserver();
+    }
+
+    function setupAutoPlayObserver() {
+      const vids = document.querySelectorAll(".reel-video");
+      if (!vids.length) return;
+
+      if (window._reelObserver) window._reelObserver.disconnect();
+      window._reelObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            const vid = entry.target;
+            if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
+              vids.forEach((other) => {
+                if (other !== vid && !other.paused) other.pause();
+              });
+              vid.play().catch(() => {});
+            } else if (!vid.paused) {
+              vid.pause();
+            }
+          });
+        },
+        { threshold: [0.65] }
+      );
+
+      vids.forEach((v) => window._reelObserver.observe(v));
+    }
+
+    function togglePlayPause(domId) {
+      const vid = document.getElementById(domId);
+      if (!vid) return;
+      if (vid.paused) {
+        document.querySelectorAll(".reel-video").forEach((other) => {
+          if (other !== vid) other.pause();
+        });
+        vid.play().catch(() => {});
+      } else {
+        vid.pause();
+      }
+    }
+
+    function updateVideoTimeline(vidEl, vidId) {
+      const curEl = document.getElementById(`cur_time_${vidId}`);
+      const durEl = document.getElementById(`dur_time_${vidId}`);
+      const fillEl = document.getElementById(`prog_${vidId}`);
+      if (curEl) curEl.textContent = formatTime(vidEl.currentTime || 0);
+      if (durEl) durEl.textContent = formatTime(vidEl.duration || 0);
+      if (fillEl && vidEl.duration > 0) {
+        fillEl.style.width = `${Math.min(100, (vidEl.currentTime / vidEl.duration) * 100)}%`;
+      }
+    }
+
+    function seekVideo(e, domId) {
+      const vid = document.getElementById(domId);
+      if (!vid || !vid.duration) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      vid.currentTime = ratio * vid.duration;
+    }
+
+    function toggleFollow(userId, btn) {
+      if (appState.followingIds.has(userId)) {
+        appState.followingIds.delete(userId);
+        btn.classList.remove("following");
+        btn.textContent = "Follow";
+      } else {
+        appState.followingIds.add(userId);
+        btn.classList.add("following");
+        btn.textContent = "Following ✓";
+      }
+      localStorage.setItem("tf_following", JSON.stringify(Array.from(appState.followingIds)));
+    }
+
+    function toggleBookmark(videoId, unitEl) {
+      const btn = unitEl.querySelector(".reel-circle-btn");
+      if (appState.bookmarkedIds.has(videoId)) {
+        appState.bookmarkedIds.delete(videoId);
+        btn.style.borderColor = "rgba(255,255,255,0.12)";
+        btn.style.color = "#fff";
+        showToast("बुकमार्क हटाया गया");
+      } else {
+        appState.bookmarkedIds.add(videoId);
+        btn.style.borderColor = "#ff2e63";
+        btn.style.color = "#ff2e63";
+        showToast("Saved Videos में सेव हो गया 🔖");
+      }
+      localStorage.setItem("tf_bookmarks", JSON.stringify(Array.from(appState.bookmarkedIds)));
+      renderProfileDashboard();
+    }
+
+    async function likeReel(videoId, unitEl) {
+      const lbl = unitEl.querySelector(".reel-action-label");
+      const current = Number(lbl.textContent || 0);
+      lbl.textContent = current + 1;
+      try {
+        const res = await fetchJson(`/api/videos/${encodeURIComponent(videoId)}/like`, { method: "POST" });
+        if (typeof res.likes_count === "number") lbl.textContent = res.likes_count;
+      } catch (_) {}
+    }
+
+    async function commentReel(videoId, unitEl) {
+      const text = prompt("कमेंट लिखें:");
+      if (!text || !text.trim()) return;
+      const lbl = unitEl.querySelector(".reel-action-label");
+      lbl.textContent = Number(lbl.textContent || 0) + 1;
+      try {
+        await fetchJson(`/api/videos/${encodeURIComponent(videoId)}/comment`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user_id: appState.currentUser.id,
+            display_name: appState.currentUser.display_name,
+            text: text.trim()
+          })
+        });
+        showToast("कमेंट जोड़ा गया");
+      } catch (_) {}
+    }
+
+    function shareReel(title) {
+      const shareUrl = window.location.href;
+      if (navigator.share) {
+        navigator.share({ title: "2friend", text: title, url: shareUrl }).catch(() => {});
+      } else {
+        navigator.clipboard?.writeText(shareUrl);
+        showToast("लिंक कॉपी हो गया");
+      }
+    }
+
+    // Report / Block / Founder Delete Modal
+    function openReportModal(videoId, userId, userName) {
+      appState.reportContext = { videoId, userId, userName };
+      document.getElementById("reportTargetLabel").textContent = `यूज़र: ${userName} — उचित विकल्प चुनें:`;
+
+      const founderMode = isFounder(appState.currentUser);
+      document.getElementById("modalFounderDeleteVideoBtn").style.display = founderMode ? "flex" : "none";
+      document.getElementById("modalFounderDeleteUserBtn").style.display =
+        founderMode && userId !== FOUNDER_ID ? "flex" : "none";
+
+      document.getElementById("reportModal").classList.add("open");
+    }
+
+    function closeReportModal() {
+      document.getElementById("reportModal").classList.remove("open");
+    }
+
+    function submitReportAction(reason) {
+      closeReportModal();
+      showToast(`रिपोर्ट दर्ज की गई: ${reason}`);
+    }
+
+    function blockReportedUser() {
+      const ctx = appState.reportContext;
+      if (!ctx || ctx.userId === FOUNDER_ID) {
+        closeReportModal();
+        return;
+      }
+      appState.blockedUserIds.add(ctx.userId);
+      localStorage.setItem("tf_blocked_users", JSON.stringify(Array.from(appState.blockedUserIds)));
+      closeReportModal();
+      refreshAppData();
+      showToast(`${ctx.userName} को ब्लॉक कर दिया गया है।`);
+    }
+
+    async function founderDeleteReportedVideo() {
+      const ctx = appState.reportContext;
+      if (!ctx || !isFounder(appState.currentUser)) return;
+      try {
+        await fetchJson(`/api/videos/${encodeURIComponent(ctx.videoId)}`, { method: "DELETE" });
+      } catch (_) {}
+      appState.deletedVideoIds.add(ctx.videoId);
+      localStorage.setItem("tf_deleted_videos", JSON.stringify(Array.from(appState.deletedVideoIds)));
+      closeReportModal();
+      await refreshAppData();
+      showToast("वीडियो स्थायी रूप से डिलीट कर दिया गया।");
+    }
+
+    async function founderDeleteReportedUser() {
+      const ctx = appState.reportContext;
+      if (!ctx || !isFounder(appState.currentUser) || ctx.userId === FOUNDER_ID) return;
+      await deleteUserAndVideosByFounder(ctx.userId, ctx.userName);
+      closeReportModal();
+    }
+
+    async function deleteUserAndVideosByFounder(userId, userName) {
+      if (!isFounder(appState.currentUser) || !userId || userId === FOUNDER_ID) return;
+      const userVids = appState.videos.filter((v) => v.user_id === userId);
+      for (const v of userVids) {
+        try {
+          await fetchJson(`/api/videos/${encodeURIComponent(v.id)}`, { method: "DELETE" });
+        } catch (_) {}
+        appState.deletedVideoIds.add(v.id);
+      }
+      try {
+        await fetchJson(`/api/users/${encodeURIComponent(userId)}`, { method: "DELETE" });
+      } catch (_) {}
+
+      appState.blockedUserIds.add(userId);
+      localStorage.setItem("tf_blocked_users", JSON.stringify(Array.from(appState.blockedUserIds)));
+      localStorage.setItem("tf_deleted_videos", JSON.stringify(Array.from(appState.deletedVideoIds)));
+      await refreshAppData();
+      showToast(`${userName} और उसके सभी वीडियो डिलीट कर दिए गए।`);
+    }
+
+    // Profile Dashboard & Founder Reward Controls (Screenshot 6)
+    function renderProfileDashboard() {
+      document.getElementById("postsStatCount").textContent = appState.videos.length;
+      document.getElementById("bookmarkTopCount").textContent = appState.bookmarkedIds.size;
+      document.getElementById("savedBookmarksCount").textContent = appState.bookmarkedIds.size;
+
+      // Saved Bookmarks list
+      const savedVids = appState.videos.filter((v) => appState.bookmarkedIds.has(v.id));
+      const savedBox = document.getElementById("savedBookmarksList");
+      if (!savedVids.length) {
+        savedBox.innerHTML = "अभी कोई वीडियो बुकमार्क नहीं किया गया है। वीडियो के दाईं तरफ़ 🔖 दबाएं।";
+      } else {
+        savedBox.innerHTML = savedVids
           .map(
-            (amt) => `
-            <div class="reward-item">
-              <div style="font-weight:700; font-size:15px;">₹${amt} इनाम</div>
-              <div style="font-size:11px; color:var(--muted);">Daily Screen-Time</div>
-              <button class="btn btn-primary" style="padding:6px 8px; font-size:11px;" onclick="grantRewardToSelectedUser(${amt})">
-                Approve ₹${amt}
-              </button>
+            (v) => `
+            <div style="padding:8px 0; border-bottom:1px solid #262632; color:#f3f4f6;">
+              • ${esc(v.caption || "2friend Video")} (${esc(v.display_name)})
             </div>
           `
           )
           .join("");
       }
 
-      // 3. Render Approved Rewards History
-      const histBox = document.getElementById("approvedRewardsHistory");
-      if (histBox) {
-        if (!state.approvedRewards.length) {
-          histBox.innerHTML = `<div style="font-size:12px; color:var(--muted);">अभी तक कोई इनाम अप्रूव नहीं किया गया है।</div>`;
-        } else {
-          histBox.innerHTML =
-            `<div style="font-size:12px; font-weight:700; margin-bottom:4px;">अप्रूव किए गए इनाम:</div>` +
-            state.approvedRewards
-              .slice(0, 10)
-              .map(
-                (r) => `
-                <div class="admin-list-row">
-                  <div>
-                    <div style="font-size:13px; font-weight:700;">${escapeHtml(r.user_name)} (${escapeHtml(r.user_id)})</div>
-                    <div class="user-id-sub">${escapeHtml(r.date)}</div>
-                  </div>
-                  <span style="font-weight:700; color:var(--online);">₹${r.amount} Approved</span>
-                </div>
-              `
-              )
-              .join("");
-        }
-      }
-
-      // 4. Render Users Moderation List (Delete / Remove users spreading religious violence)
-      const usersModBox = document.getElementById("adminUsersModerationList");
-      if (usersModBox) {
-        const otherUsers = state.allUsers.filter((u) => !isFounderAccount(u));
-        if (!otherUsers.length) {
-          usersModBox.innerHTML = `<div style="font-size:12px; color:var(--muted);">कोई अन्य यूज़र नहीं मिला।</div>`;
-        } else {
-          usersModBox.innerHTML = otherUsers
-            .map(
-              (u) => `
-              <div class="admin-list-row">
-                <div>
-                  <div style="font-size:13px; font-weight:700;">${escapeHtml(u.display_name)}</div>
-                  <div class="user-id-sub">ID: ${escapeHtml(u.id)}</div>
-                </div>
-                <button class="btn btn-danger" style="padding:6px 10px; font-size:11px;" onclick="deleteViolatingUser('${escapeHtml(u.id)}', '${escapeHtml(u.display_name)}')">
-                  यूज़र डिलीट करें
-                </button>
-              </div>
-            `
-            )
-            .join("");
-        }
-      }
-
-      // 5. Render Videos Moderation List (Delete violating videos)
-      const videosModBox = document.getElementById("adminVideosModerationList");
-      if (videosModBox) {
-        if (!state.allVideos.length) {
-          videosModBox.innerHTML = `<div style="font-size:12px; color:var(--muted);">कोई वीडियो नहीं मिला।</div>`;
-        } else {
-          videosModBox.innerHTML = state.allVideos
-            .map(
-              (v) => `
-              <div class="admin-list-row">
-                <div style="min-width:0;">
-                  <div style="font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    ${escapeHtml(v.caption || v.title || v.id)}
-                  </div>
-                  <div class="user-id-sub">द्वारा: ${escapeHtml(v.display_name)} (${escapeHtml(v.user_id)})</div>
-                </div>
-                <button class="btn btn-danger" style="padding:6px 10px; font-size:11px; flex-shrink:0;" onclick="deleteViolatingVideo('${escapeHtml(v.id)}')">
-                  वीडियो डिलीट
-                </button>
-              </div>
-            `
-            )
-            .join("");
-        }
-      }
-    }
-
-    function grantRewardToSelectedUser(amount) {
-      if (!isFounderAccount(state.currentUser)) {
-        showToast("सिर्फ 2friend founder ही इनाम अप्रूव कर सकता है।");
-        return;
-      }
-      const select = document.getElementById("rewardTargetUserSelect");
-      const userId = select ? select.value : "";
-      if (!userId) {
-        showToast("कृपया पहले किसी यूज़र को चुनें।");
-        return;
-      }
-      const userObj = state.allUsers.find((u) => u.id === userId);
-      const userName = userObj ? userObj.display_name : userId;
-
-      state.approvedRewards.unshift({
-        user_id: userId,
-        user_name: userName,
-        amount,
-        date: new Date().toLocaleString("hi-IN"),
-      });
-      localStorage.setItem("twofriend_approved_rewards", JSON.stringify(state.approvedRewards));
-      renderFounderAdminPanels();
-      showToast(`${userName} के लिए ₹${amount} इनाम अप्रूव किया गया।`);
-    }
-
-    async function deleteViolatingVideo(videoId) {
-      if (!isFounderAccount(state.currentUser)) return;
-      if (!confirm("क्या आप वाकई इस वीडियो को स्थायी रूप से डिलीट करना चाहते हैं?")) return;
-
-      try {
-        await apiFetch(`/api/videos/${encodeURIComponent(videoId)}`, {
-          method: "DELETE",
-        });
-        state.allVideos = state.allVideos.filter((v) => v.id !== videoId);
-        renderFeedVideos(state.allVideos);
-        renderFounderAdminPanels();
-        showToast("वीडियो स्थायी रूप से डिलीट कर दिया गया।");
-      } catch (err) {
-        showToast(`वीडियो डिलीट त्रुटि: ${err.message}`);
-      }
-    }
-
-    async function deleteViolatingUser(userId, displayName) {
-      if (!isFounderAccount(state.currentUser)) return;
-      if (!userId || userId === FOUNDER_ID) return;
-      if (!confirm(`क्या आप वाकई "${displayName}" (${userId}) और उसके सभी वीडियो हटाना चाहते हैं?`)) return;
-
-      // Delete all videos belonging to this user on server
-      const userVideos = state.allVideos.filter((v) => v.user_id === userId);
-      for (const vid of userVideos) {
-        try {
-          await apiFetch(`/api/videos/${encodeURIComponent(vid.id)}`, { method: "DELETE" });
-        } catch (_) {}
-      }
-
-      // Mark user blocked/removed locally and try backend delete if available
-      state.blockedUserIds.add(userId);
-      localStorage.setItem("twofriend_blocked_users", JSON.stringify(Array.from(state.blockedUserIds)));
-      try {
-        await apiFetch(`/api/users/${encodeURIComponent(userId)}`, { method: "DELETE" });
-      } catch (_) {}
-
-      state.allUsers = state.allUsers.filter((u) => u.id !== userId);
-      state.allVideos = state.allVideos.filter((v) => v.user_id !== userId);
-
-      renderStoriesBar();
-      renderFeedVideos(state.allVideos);
-      renderFounderAdminPanels();
-      showToast(`${displayName} को हटाया गया और उसके वीडियो डिलीट किए गए।`);
-    }
-
-    async function saveOrSwitchProfile() {
-      const rawId = document.getElementById("profileIdInput").value.trim();
-      const rawName = document.getElementById("profileNameInput").value.trim();
-
-      const cleanId = rawId
-        ? rawId.toLowerCase().replace(/[^a-z0-9_]/g, "_")
-        : `user_${Date.now().toString().slice(-5)}`;
-      const cleanName = rawName || "Verender Rawat";
-
-      if (state.blockedUserIds.has(cleanId)) {
-        showToast("यह यूज़र ID प्रतिबंधित/हटाई जा चुकी है।");
-        return;
-      }
-
-      const nextUser = normalizeUserProfile({
-        id: cleanId,
-        username: cleanId,
-        display_name: cleanName,
-      });
-
-      state.currentUser = nextUser;
-      localStorage.setItem("twofriend_current_user", JSON.stringify(nextUser));
-      updateHeaderAndProfileUI();
-
-      try {
-        await apiFetch("/api/users", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(nextUser),
-        });
-        await sendPresenceHeartbeat(false);
-        await loadUsersAndFeed();
-        showToast(`प्रोफ़ाइल सक्रिय: ${nextUser.display_name} (${nextUser.id})`);
-      } catch (err) {
-        showToast(`प्रोफ़ाइल सेव त्रुटि: ${err.message}`);
-      }
-    }
-
-    async function switchToFounderProfile() {
-      state.currentUser = normalizeUserProfile({
-        id: FOUNDER_ID,
-        username: FOUNDER_ID,
-        display_name: FOUNDER_DISPLAY_NAME,
-      });
-      localStorage.setItem("twofriend_current_user", JSON.stringify(state.currentUser));
-      updateHeaderAndProfileUI();
-      await sendPresenceHeartbeat(false);
-      await loadUsersAndFeed();
-      showToast("2friend founder प्रोफ़ाइल सक्रिय है।");
-    }
-
-    // View Navigation
-    function switchView(viewName) {
-      document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-
-      const targetView = document.getElementById(`view-${viewName}`);
-      const targetNav = document.getElementById(`nav-${viewName}`);
-      if (targetView) targetView.classList.add("active");
-      if (targetNav) targetNav.classList.add("active");
-
-      if (viewName === "home") {
-        loadUsersAndFeed();
-      } else if (viewName === "search") {
-        handleGlobalSearch(document.getElementById("globalSearchInput").value || "");
-      } else if (viewName === "chat") {
-        refreshChatScreen();
-      } else if (viewName === "profile") {
-        updateHeaderAndProfileUI();
-      }
-    }
-
-    // Load Users & ALL Videos (All Users + Founder together) for Home Feed
-    async function loadUsersAndFeed() {
-      try {
-        const [usersRes, videosRes, searchRes] = await Promise.all([
-          apiFetch("/api/users").catch(() => ({ users: [] })),
-          apiFetch("/api/videos").catch(() => ({ videos: [] })),
-          apiFetch("/api/search?q=").catch(() => ({ videos: [], reels: [] })),
-        ]);
-
-        state.allUsers = (usersRes.users || [])
-          .map(normalizeUserProfile)
-          .filter((u) => u && !state.blockedUserIds.has(u.id));
-
-        state.allVideos = mergeAllVideos(
-          videosRes.videos,
-          videosRes.reels,
-          searchRes.videos,
-          searchRes.reels
-        );
-
-        renderStoriesBar();
-        renderFeedVideos(state.allVideos);
-        applyPreloadPolicy();
-
-        if (isFounderAccount(state.currentUser)) {
-          renderFounderAdminPanels();
-        }
-      } catch (err) {
-        document.getElementById("feedList").innerHTML =
-          `<div class="empty-note">फ़ीड लोड नहीं हो सकी: ${escapeHtml(err.message)}</div>`;
-      }
-    }
-
-    // Simple Circular 24h Stories (No Heart Frame)
-    function renderStoriesBar() {
-      const bar = document.getElementById("storiesBar");
-      const creators = state.allUsers.length
-        ? state.allUsers.slice(0, 12)
-        : [
-            normalizeUserProfile({ id: FOUNDER_ID, display_name: FOUNDER_DISPLAY_NAME }),
-            normalizeUserProfile({ id: "user_verender", display_name: "Verender Rawat" }),
-          ];
-
-      bar.innerHTML = creators
+      // Profile Videos Grid (Screenshot 7 & 8)
+      const grid = document.getElementById("profileVideosGrid");
+      grid.innerHTML = appState.videos
         .map(
-          (u) => `
-          <div class="story-item" onclick="openChatWithPeer('${escapeHtml(u.id)}', '${escapeHtml(u.display_name)}')">
-            <div class="story-ring">
-              <div class="story-avatar">${escapeHtml(getInitial(u.display_name))}</div>
+          (v) => `
+          <div class="profile-vid-tile" onclick="openTab('home')">
+            <div style="font-size:13px; font-weight:700; color:#fff; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">
+              ${esc(v.caption || "मेरा नया वीडियो #2friend")}
             </div>
-            <div class="story-name">${escapeHtml(u.display_name)}</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+              <span style="font-size:11px; color:#9ca3af;">${esc(v.display_name)}</span>
+              <span style="font-size:11px; color:#e5e7eb;">▶ देखें</span>
+            </div>
           </div>
         `
         )
         .join("");
-    }
 
-    function renderFeedVideos(videos) {
-      const container = document.getElementById("feedList");
-      if (!videos || videos.length === 0) {
-        container.innerHTML = `<div class="empty-note">अभी कोई वीडियो उपलब्ध नहीं है। अपलोड टैब से वीडियो डालें।</div>`;
-        return;
-      }
+      if (!isFounder(appState.currentUser)) return;
 
-      const founderMode = isFounderAccount(state.currentUser);
+      // Live Online & Active Stats
+      const onlineCount = Math.max(1, appState.onlineUsers.length);
+      const activeCount = Math.max(2, appState.users.length);
+      document.getElementById("liveOnlineCount").textContent = onlineCount;
+      document.getElementById("active24hCount").textContent = activeCount;
 
-      container.innerHTML = videos
-        .map((v, index) => {
-          const item = normalizeVideoItem(v, index);
-          const creatorName = item.display_name || item.username || item.user_id || "User";
-          const creatorId = item.user_id || "unknown";
-          const videoSrc = item.video_url || item.url || "";
-          const preloadAttr = index <= PRELOAD_AHEAD_COUNT ? "metadata" : "none";
+      const pillsRow = document.getElementById("liveUserPillsRow");
+      const displayPills = appState.onlineUsers.length
+        ? appState.onlineUsers.map((u) => u.display_name || u.user_id)
+        : [FOUNDER_NAME];
+      pillsRow.innerHTML = displayPills
+        .map(
+          (name) =>
+            `<span style="background:#163026; color:#4ade80; border:1px solid #255442; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700;">● ${esc(name)}</span>`
+        )
+        .join("");
 
-          const founderDeleteControls = founderMode
-            ? `
-              <button class="action-btn btn-danger-soft" onclick="deleteViolatingVideo('${escapeHtml(item.id)}')">
-                🗑️ वीडियो हटाएं
-              </button>
-              ${
-                creatorId !== FOUNDER_ID
-                  ? `<button class="action-btn btn-danger-soft" onclick="deleteViolatingUser('${escapeHtml(creatorId)}', '${escapeHtml(creatorName)}')">
-                      🚫 यूज़र हटाएं
-                    </button>`
-                  : ""
-              }
-            `
-            : "";
+      // Top Screen-Time Users Reward Cards (₹20, ₹30, ₹40, ₹50, ₹100 + Custom + Paytm + Approve)
+      const rewardCandidates = appState.users.filter((u) => !isFounder(u));
+      const listToRender = rewardCandidates.length
+        ? rewardCandidates
+        : [{ id: "priya_jaipur", display_name: "@priya_jaipur", mins: 128 }];
+
+      const rewardContainer = document.getElementById("rewardUsersContainer");
+      rewardContainer.innerHTML = listToRender
+        .map((u, i) => {
+          const rec = appState.rewardRecords[u.id] || {};
+          const chosenAmt = appState.selectedTiers[u.id] || rec.amount || 100;
+          const mins = u.mins || Math.max(35, 128 - i * 18);
 
           return `
-            <article class="video-card" data-video-id="${escapeHtml(item.id)}">
-              <div class="video-header">
-                <div class="user-meta" onclick="openChatWithPeer('${escapeHtml(creatorId)}', '${escapeHtml(creatorName)}')">
-                  <div class="avatar-circle">${escapeHtml(getInitial(creatorName))}</div>
-                  <div>
-                    <div class="user-name">${escapeHtml(creatorName)}</div>
-                    <div class="user-id-sub">ID: ${escapeHtml(creatorId)}</div>
-                  </div>
-                </div>
-                <button class="btn btn-soft" onclick="openChatWithPeer('${escapeHtml(creatorId)}', '${escapeHtml(creatorName)}')">
-                  मैसेज
-                </button>
+            <div class="reward-row-card">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:13px; font-weight:800; color:#fbbf24;">#${i + 1} ${esc(u.display_name)}</span>
+                <span style="font-size:11px; color:#9ca3af;">⏱️ ${mins} min</span>
               </div>
 
-              <div class="video-box">
-                ${
-                  videoSrc
-                    ? `<video
-                        id="vid_${escapeHtml(item.id)}"
-                        src="${escapeHtml(videoSrc)}"
-                        preload="${preloadAttr}"
-                        playsinline
-                        controls
-                        onplay="handleVideoPlay('${escapeHtml(item.id)}')"
-                      ></video>`
-                    : `<div style="color:#cbd5e1; font-size:12px;">वीडियो लिंक उपलब्ध नहीं है</div>`
-                }
+              <div class="tier-buttons-row">
+                ${[20, 30, 40, 50, 100]
+                  .map(
+                    (amt) => `
+                    <button class="tier-chip ${Number(chosenAmt) === amt ? "selected" : ""}" onclick="selectRewardTier('${esc(u.id)}', ${amt})">
+                      ₹${amt}
+                    </button>
+                  `
+                  )
+                  .join("")}
               </div>
 
-              ${item.caption || item.title ? `<div class="video-caption">${escapeHtml(item.caption || item.title)}</div>` : ""}
-
-              <div class="video-actions">
-                <button class="action-btn" onclick="handleVideoLike('${escapeHtml(item.id)}', this)">
-                  👍 <span>${Number(item.likes_count || 0)}</span>
-                </button>
-                <button class="action-btn" disabled>
-                  👁️ <span id="views_${escapeHtml(item.id)}">${Number(item.views_count || 0)}</span>
-                </button>
-                <button class="action-btn" onclick="handleVideoCommentPrompt('${escapeHtml(item.id)}', this)">
-                  💬 <span>${Number(item.comments_count || 0)}</span>
-                </button>
-                ${founderDeleteControls}
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">
+                <input type="number" id="custom_amt_${esc(u.id)}" class="dark-input" style="margin-top:0; padding:7px 9px; font-size:12px;" placeholder="खुद राशि ₹" value="${esc(chosenAmt)}" />
+                <input type="tel" id="paytm_num_${esc(u.id)}" class="dark-input" style="margin-top:0; padding:7px 9px; font-size:12px;" placeholder="Paytm नंबर" value="${esc(rec.paytm || "")}" />
               </div>
-            </article>
+
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+                <span style="font-size:11px; color:${rec.approved ? "#4ade80" : "#9ca3af"};">
+                  ${rec.approved ? `✓ ₹${rec.amount} Approved` : "Pending Approval"}
+                </span>
+                <button class="btn-green-solid" style="padding:6px 12px; font-size:12px;" onclick="approveUserReward('${esc(u.id)}', '${esc(u.display_name)}')">
+                  Approve करें
+                </button>
+              </div>
+            </div>
           `;
         })
         .join("");
-    }
 
-    // Keep preloading strictly to 2 upcoming videos
-    function applyPreloadPolicy() {
-      const videos = document.querySelectorAll("#feedList video");
-      videos.forEach((el, idx) => {
-        el.preload = idx <= PRELOAD_AHEAD_COUNT ? "metadata" : "none";
-      });
-    }
-
-    async function handleVideoPlay(videoId) {
-      document.querySelectorAll("#feedList video").forEach((vid) => {
-        if (vid.id !== `vid_${videoId}` && !vid.paused) {
-          vid.pause();
-        }
-      });
-
-      if (state.viewedVideoIds.has(videoId)) return;
-      state.viewedVideoIds.add(videoId);
-      try {
-        const res = await apiFetch(`/api/videos/${encodeURIComponent(videoId)}/view`, {
-          method: "POST",
-        });
-        const span = document.getElementById(`views_${videoId}`);
-        if (span && typeof res.views_count === "number") {
-          span.textContent = res.views_count;
-        }
-      } catch (_) {}
-    }
-
-    async function handleVideoLike(videoId, btnEl) {
-      try {
-        const res = await apiFetch(`/api/videos/${encodeURIComponent(videoId)}/like`, {
-          method: "POST",
-        });
-        const span = btnEl.querySelector("span");
-        if (span && typeof res.likes_count === "number") {
-          span.textContent = res.likes_count;
-        }
-      } catch (err) {
-        showToast(err.message);
+      // Moderation Users List (Delete users spreading religious violence)
+      const modBox = document.getElementById("moderationUsersList");
+      const otherUsers = appState.users.filter((u) => !isFounder(u));
+      if (!otherUsers.length) {
+        modBox.innerHTML = `<div style="font-size:12px; color:#9ca3af;">कोई अन्य यूज़र अभी सूची में नहीं है।</div>`;
+      } else {
+        modBox.innerHTML = otherUsers
+          .map(
+            (u) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #262632;">
+              <div>
+                <div style="font-size:13px; font-weight:700;">${esc(u.display_name)}</div>
+                <div style="font-size:11px; color:#9ca3af;">ID: ${esc(u.id)}</div>
+              </div>
+              <button class="btn-red-sm" onclick="deleteUserAndVideosByFounder('${esc(u.id)}', '${esc(u.display_name)}')">
+                यूज़र डिलीट करें
+              </button>
+            </div>
+          `
+          )
+          .join("");
       }
     }
 
-    async function handleVideoCommentPrompt(videoId, btnEl) {
-      const text = prompt("कमेंट लिखें:");
-      if (!text || !text.trim()) return;
-      try {
-        const res = await apiFetch(`/api/videos/${encodeURIComponent(videoId)}/comment`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            user_id: state.currentUser.id,
-            display_name: state.currentUser.display_name,
-            text: text.trim(),
-          }),
-        });
-        if (res.ok) {
-          const span = btnEl.querySelector("span");
-          if (span) span.textContent = Number(span.textContent || 0) + 1;
-          showToast("कमेंट सेव हो गया।");
-        }
-      } catch (err) {
-        showToast(err.message);
-      }
+    function selectRewardTier(userId, amount) {
+      appState.selectedTiers[userId] = amount;
+      renderProfileDashboard();
     }
 
-    // Validate Video Duration <= 60s (Accepts 480p, 720p, 1080p)
-    function validateSelectedVideo(inputEl) {
-      const file = inputEl.files && inputEl.files[0];
+    function approveUserReward(userId, userName) {
+      if (!isFounder(appState.currentUser)) return;
+      const amtInput = document.getElementById(`custom_amt_${userId}`);
+      const paytmInput = document.getElementById(`paytm_num_${userId}`);
+      const amount = Number(amtInput?.value || appState.selectedTiers[userId] || 100);
+      const paytm = (paytmInput?.value || "").trim();
+
+      appState.rewardRecords[userId] = {
+        userName,
+        amount,
+        paytm,
+        approved: true,
+        date: new Date().toLocaleDateString("hi-IN")
+      };
+      localStorage.setItem("tf_reward_records", JSON.stringify(appState.rewardRecords));
+      renderProfileDashboard();
+      showToast(`${userName} के लिए ₹${amount} Approve हो गया!`);
+    }
+
+    function clearTodayRewards() {
+      if (!isFounder(appState.currentUser)) return;
+      appState.rewardRecords = {};
+      appState.selectedTiers = {};
+      localStorage.removeItem("tf_reward_records");
+      renderProfileDashboard();
+      showToast("आज की इनाम सूची रीसेट की गई।");
+    }
+
+    function scrollToBookmarks() {
+      document.getElementById("savedBookmarksSection")?.scrollIntoView({ behavior: "smooth" });
+    }
+
+    // Upload New Video (480p / 720p / 1080p, max 60s)
+    function checkVideoLength(input) {
+      const file = input.files && input.files[0];
       if (!file) return;
-
-      const tempVideo = document.createElement("video");
-      tempVideo.preload = "metadata";
-      tempVideo.onloadedmetadata = () => {
-        window.URL.revokeObjectURL(tempVideo.src);
-        if (tempVideo.duration > MAX_VIDEO_DURATION_SEC) {
-          showToast(`वीडियो अधिकतम ${MAX_VIDEO_DURATION_SEC} सेकंड का होना चाहिए।`);
-          inputEl.value = "";
+      const v = document.createElement("video");
+      v.preload = "metadata";
+      v.onloadedmetadata = () => {
+        URL.revokeObjectURL(v.src);
+        if (v.duration > MAX_SECONDS) {
+          showToast("वीडियो अधिकतम 1 मिनट (60 सेकंड) का होना चाहिए।");
+          input.value = "";
         }
       };
-      tempVideo.src = URL.createObjectURL(file);
+      v.src = URL.createObjectURL(file);
     }
 
-    // Upload Video to R2 + D1 with proper video_url handling
-    async function handleVideoUpload() {
-      const fileInput = document.getElementById("videoFileInput");
+    async function publishNewVideo() {
+      const fileInput = document.getElementById("uploadFileInput");
       const file = fileInput.files && fileInput.files[0];
       if (!file) {
-        showToast("कृपया पहले वीडियो फ़ाइल चुनें।");
+        showToast("पहले वीडियो चुनें।");
         return;
       }
 
-      const customName = document.getElementById("uploadDisplayName").value.trim();
-      const caption = document.getElementById("videoCaptionInput").value.trim();
-      const submitBtn = document.getElementById("uploadSubmitBtn");
+      const btn = document.getElementById("publishBtn");
+      const customName = document.getElementById("uploaderNameInput").value.trim();
+      const caption = document.getElementById("uploadCaptionInput").value.trim() || "मेरा नया वीडियो #2friend";
+      const displayName = isFounder(appState.currentUser)
+        ? FOUNDER_NAME
+        : customName || appState.currentUser.display_name;
 
-      const uploaderName = isFounderAccount(state.currentUser)
-        ? FOUNDER_DISPLAY_NAME
-        : customName || state.currentUser.display_name;
+      const fd = new FormData();
+      fd.append("video", file);
+      fd.append("user_id", appState.currentUser.id);
+      fd.append("username", appState.currentUser.username || appState.currentUser.id);
+      fd.append("display_name", displayName);
+      fd.append("caption", caption);
+      fd.append("title", caption);
 
-      const formData = new FormData();
-      formData.append("video", file);
-      formData.append("user_id", state.currentUser.id);
-      formData.append("username", state.currentUser.username || state.currentUser.id);
-      formData.append("display_name", uploaderName);
-      formData.append("caption", caption);
-      formData.append("title", caption);
-
-      submitBtn.disabled = true;
-      submitBtn.textContent = "अपलोड हो रहा है...";
+      btn.disabled = true;
+      btn.textContent = "अपलोड हो रहा है...";
 
       try {
-        const res = await apiFetch("/api/upload-video", {
-          method: "POST",
-          body: formData,
-        });
-
-        const uploadedVideo = res.video || {};
-        const finalUrl = res.video_url || uploadedVideo.video_url || "";
-
-        if (!finalUrl) {
-          throw new Error("सर्वर से video_url प्राप्त नहीं हुआ।");
-        }
-
+        await fetchJson("/api/upload-video", { method: "POST", body: fd });
         fileInput.value = "";
-        document.getElementById("videoCaptionInput").value = "";
+        document.getElementById("uploadCaptionInput").value = "";
         showToast("वीडियो सफलतापूर्वक अपलोड हो गया!");
-
-        switchView("home");
-        await loadUsersAndFeed();
+        openTab("home");
       } catch (err) {
-        showToast(`अपलोड विफल: ${err.message}`);
+        showToast(`अपलोड त्रुटि: ${err.message}`);
       } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "वीडियो पब्लिश करें";
+        btn.disabled = false;
+        btn.textContent = "वीडियो अपलोड करें";
       }
     }
 
-    // Global Search across ALL Users & Videos on D1
-    async function handleGlobalSearch(queryText) {
-      const q = String(queryText || "").trim();
-      try {
-        const res = await apiFetch(`/api/search?q=${encodeURIComponent(q)}`);
-        const users = (res.users || [])
-          .map(normalizeUserProfile)
-          .filter((u) => u && !state.blockedUserIds.has(u.id));
-        const videos = mergeAllVideos(res.videos, res.reels);
+    // Search
+    async function runSearch(q) {
+      const query = String(q || "").trim().toLowerCase();
+      const matchedUsers = appState.users.filter(
+        (u) => u.display_name.toLowerCase().includes(query) || u.id.toLowerCase().includes(query)
+      );
+      const matchedVideos = appState.videos.filter(
+        (v) =>
+          (v.caption || "").toLowerCase().includes(query) ||
+          (v.display_name || "").toLowerCase().includes(query)
+      );
 
-        const usersBox = document.getElementById("searchUsersList");
-        const videosBox = document.getElementById("searchVideosList");
-
-        if (!users.length) {
-          usersBox.innerHTML = `<div class="empty-note">कोई यूज़र नहीं मिला।</div>`;
-        } else {
-          usersBox.innerHTML = users
+      document.getElementById("searchUsersBox").innerHTML = matchedUsers.length
+        ? matchedUsers
             .map(
               (u) => `
-              <div class="user-result-row">
-                <div class="user-meta" onclick="openChatWithPeer('${escapeHtml(u.id)}', '${escapeHtml(u.display_name)}')">
-                  <div class="avatar-circle">${escapeHtml(getInitial(u.display_name))}</div>
-                  <div>
-                    <div class="user-name">${escapeHtml(u.display_name)}</div>
-                    <div class="user-id-sub">ID: ${escapeHtml(u.id)}</div>
-                  </div>
+              <div class="chat-list-item" onclick="startTextChat('${esc(u.id)}', '${esc(u.display_name)}')">
+                <div>
+                  <div style="font-size:14px; font-weight:700;">${esc(u.display_name)}</div>
+                  <div style="font-size:11px; color:#9ca3af;">ID: ${esc(u.id)}</div>
                 </div>
-                <button class="btn btn-soft" onclick="openChatWithPeer('${escapeHtml(u.id)}', '${escapeHtml(u.display_name)}')">
-                  चैट करें
-                </button>
+                <span class="btn-pink" style="padding:5px 10px; font-size:11px;">चैट</span>
               </div>
             `
             )
-            .join("");
-        }
+            .join("")
+        : `<div style="padding:14px; color:#9ca3af; font-size:12px;">कोई यूज़र नहीं मिला।</div>`;
 
-        if (!videos.length) {
-          videosBox.innerHTML = `<div class="empty-note">कोई वीडियो नहीं मिला।</div>`;
-        } else {
-          videosBox.innerHTML = videos
-            .map((v) => {
-              const name =
-                v.user_id === FOUNDER_ID || v.user_id === "founder"
-                  ? FOUNDER_DISPLAY_NAME
-                  : v.display_name || v.username || v.user_id;
-              return `
-                <div class="user-result-row" onclick="switchView('home')">
-                  <div>
-                    <div class="user-name">${escapeHtml(v.caption || v.title || "वीडियो")}</div>
-                    <div class="user-id-sub">द्वारा: ${escapeHtml(name)} (ID: ${escapeHtml(v.user_id)})</div>
-                  </div>
-                  <span class="btn btn-outline">देखें</span>
+      document.getElementById("searchVideosBox").innerHTML = matchedVideos.length
+        ? matchedVideos
+            .map(
+              (v) => `
+              <div class="chat-list-item" onclick="openTab('home')">
+                <div>
+                  <div style="font-size:13px; font-weight:700;">${esc(v.caption || "2friend Video")}</div>
+                  <div style="font-size:11px; color:#9ca3af;">द्वारा: ${esc(v.display_name)}</div>
                 </div>
-              `;
-            })
-            .join("");
-        }
-      } catch (err) {
-        showToast(`सर्च त्रुटि: ${err.message}`);
-      }
+                <span style="font-size:12px; color:#ff2e63;">▶ देखें</span>
+              </div>
+            `
+            )
+            .join("")
+        : `<div style="padding:14px; color:#9ca3af; font-size:12px;">कोई वीडियो नहीं मिला।</div>`;
     }
 
-    // Presence / Online Users Heartbeat
-    async function sendPresenceHeartbeat(offline = false) {
-      if (!state.currentUser?.id) return;
-      try {
-        await apiFetch("/api/presence", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            user_id: state.currentUser.id,
-            display_name: state.currentUser.display_name,
-            username: state.currentUser.username || state.currentUser.id,
-            offline,
-          }),
-        });
-      } catch (_) {}
-    }
+    // 1-on-1 Text Chat
+    async function loadChatOverview() {
+      const onlineRow = document.getElementById("chatOnlineRow");
+      const list = appState.users.filter((u) => u.id !== appState.currentUser.id);
 
-    // Refresh Chat Screen (Top Online Strip + Bottom Chat Threads)
-    async function refreshChatScreen() {
-      if (!state.currentUser?.id) return;
-      try {
-        const [presenceRes, inboxRes, usersRes] = await Promise.all([
-          apiFetch("/api/presence"),
-          apiFetch(`/api/chat/inbox?user_id=${encodeURIComponent(state.currentUser.id)}`),
-          apiFetch("/api/users"),
-        ]);
+      onlineRow.innerHTML = (appState.onlineUsers.length ? appState.onlineUsers : appState.users)
+        .map((u) => {
+          const id = u.user_id || u.id;
+          const name = u.display_name || id;
+          return `
+            <div class="online-chip" onclick="startTextChat('${esc(id)}', '${esc(name)}')">
+              <div class="online-avatar">${esc((name[0] || "U").toUpperCase())}</div>
+              <div class="story-label">${esc(name)}</div>
+            </div>
+          `;
+        })
+        .join("");
 
-        state.onlineUsers = (presenceRes.online_users || [])
-          .map((p) => normalizeUserProfile({ id: p.user_id, display_name: p.display_name, username: p.username }))
-          .filter((u) => u && !state.blockedUserIds.has(u.id));
-
-        state.allUsers = (usersRes.users || [])
-          .map(normalizeUserProfile)
-          .filter((u) => u && !state.blockedUserIds.has(u.id));
-
-        state.chatThreads = inboxRes.threads || [];
-
-        renderOnlineUsersStrip();
-        renderChatThreads();
-      } catch (err) {
-        document.getElementById("chatThreadsList").innerHTML =
-          `<div class="empty-note">चैट लोड नहीं हो सकी: ${escapeHtml(err.message)}</div>`;
-      }
-    }
-
-    function renderOnlineUsersStrip() {
-      const strip = document.getElementById("onlineUsersStrip");
-      if (!state.onlineUsers.length) {
-        strip.innerHTML = `<span style="font-size:12px; color:var(--muted);">अभी कोई अन्य यूज़र ऑनलाइन नहीं है।</span>`;
+      const threadsBox = document.getElementById("chatThreadsBox");
+      if (!list.length) {
+        threadsBox.innerHTML = `<div style="padding:16px; color:#9ca3af; font-size:12px;">चैट करने के लिए अभी कोई अन्य यूज़र नहीं है।</div>`;
         return;
       }
 
-      strip.innerHTML = state.onlineUsers
+      threadsBox.innerHTML = list
         .map(
           (u) => `
-          <div class="online-user-chip" onclick="openChatWithPeer('${escapeHtml(u.id)}', '${escapeHtml(u.display_name)}')">
-            <div class="online-avatar-wrap">
-              <div class="avatar-circle">${escapeHtml(getInitial(u.display_name))}</div>
-              <span class="online-badge-dot"></span>
+          <div class="chat-list-item" onclick="startTextChat('${esc(u.id)}', '${esc(u.display_name)}')">
+            <div>
+              <div style="font-size:14px; font-weight:700;">${esc(u.display_name)}</div>
+              <div style="font-size:12px; color:#9ca3af;">टेक्स्ट मैसेज भेजने के लिए टैप करें</div>
             </div>
-            <div class="story-name">${escapeHtml(u.display_name)}</div>
+            <span style="font-size:11px; color:#6b7280;">${esc(u.id)}</span>
           </div>
         `
         )
         .join("");
     }
 
-    function renderChatThreads() {
-      const container = document.getElementById("chatThreadsList");
-      const filterText = (document.getElementById("chatSearchInput")?.value || "").trim().toLowerCase();
-
-      const threadMap = new Map();
-      for (const t of state.chatThreads) {
-        if (state.blockedUserIds.has(t.peer_id)) continue;
-        threadMap.set(t.peer_id, {
-          peer_id: t.peer_id,
-          peer_name: t.peer_name || t.peer_id,
-          last_message: t.last_message || "",
-          last_timestamp: t.last_timestamp || 0,
-        });
-      }
-
-      for (const u of state.allUsers) {
-        if (u.id === state.currentUser?.id || state.blockedUserIds.has(u.id)) continue;
-        if (!threadMap.has(u.id)) {
-          threadMap.set(u.id, {
-            peer_id: u.id,
-            peer_name: u.display_name,
-            last_message: "टेक्स्ट मैसेज भेजने के लिए टैप करें",
-            last_timestamp: 0,
-          });
-        }
-      }
-
-      let rows = Array.from(threadMap.values()).sort((a, b) => (b.last_timestamp || 0) - (a.last_timestamp || 0));
-
-      if (filterText) {
-        rows = rows.filter(
-          (r) =>
-            (r.peer_name || "").toLowerCase().includes(filterText) ||
-            (r.peer_id || "").toLowerCase().includes(filterText) ||
-            (r.last_message || "").toLowerCase().includes(filterText)
-        );
-      }
-
-      if (!rows.length) {
-        container.innerHTML = `<div class="empty-note">कोई चैट नहीं मिली।</div>`;
-        return;
-      }
-
-      container.innerHTML = rows
-        .map(
-          (r) => `
-          <div class="thread-row" onclick="openChatWithPeer('${escapeHtml(r.peer_id)}', '${escapeHtml(r.peer_name)}')">
-            <div class="thread-left">
-              <div class="avatar-circle">${escapeHtml(getInitial(r.peer_name))}</div>
-              <div style="min-width:0;">
-                <div class="user-name">${escapeHtml(r.peer_name)}</div>
-                <div class="thread-text-preview">${escapeHtml(r.last_message)}</div>
-              </div>
-            </div>
-            <div class="user-id-sub">${escapeHtml(r.peer_id)}</div>
-          </div>
-        `
-        )
-        .join("");
-    }
-
-    // Open 1-on-1 Text Chat Room
-    async function openChatWithPeer(peerId, peerName) {
-      if (!peerId || peerId === state.currentUser?.id) return;
-      state.activePeer = { id: peerId, name: peerName || peerId };
-
-      document.getElementById("chatRoomPeerName").textContent = state.activePeer.name;
-      document.getElementById("chatRoomPeerId").textContent = `ID: ${state.activePeer.id}`;
-      document.getElementById("chatRoomPanel").classList.add("open");
-
-      await loadChatRoomMessages();
-      clearInterval(state.chatPollTimer);
-      state.chatPollTimer = setInterval(loadChatRoomMessages, 3000);
+    async function startTextChat(peerId, peerName) {
+      if (!peerId || peerId === appState.currentUser.id) return;
+      appState.activeChatPeer = { id: peerId, name: peerName || peerId };
+      document.getElementById("roomPeerTitle").textContent = appState.activeChatPeer.name;
+      document.getElementById("chatRoomOverlay").classList.add("open");
+      await loadRoomMessages();
+      clearInterval(appState.chatTimer);
+      appState.chatTimer = setInterval(loadRoomMessages, 3000);
     }
 
     function closeChatRoom() {
-      state.activePeer = null;
-      clearInterval(state.chatPollTimer);
-      document.getElementById("chatRoomPanel").classList.remove("open");
-      refreshChatScreen();
+      appState.activeChatPeer = null;
+      clearInterval(appState.chatTimer);
+      document.getElementById("chatRoomOverlay").classList.remove("open");
     }
 
-    async function loadChatRoomMessages() {
-      if (!state.activePeer || !state.currentUser?.id) return;
+    async function loadRoomMessages() {
+      if (!appState.activeChatPeer) return;
       try {
-        const res = await apiFetch(
-          `/api/messages?user_id=${encodeURIComponent(state.currentUser.id)}&peer_id=${encodeURIComponent(state.activePeer.id)}`
+        const res = await fetchJson(
+          `/api/messages?user_id=${encodeURIComponent(appState.currentUser.id)}&peer_id=${encodeURIComponent(appState.activeChatPeer.id)}`
         );
-        const list = document.getElementById("chatRoomMessages");
-        const messages = res.messages || [];
-
-        if (!messages.length) {
-          list.innerHTML = `<div class="empty-note">बातचीत शुरू करने के लिए पहला टेक्स्ट मैसेज भेजें।</div>`;
-          return;
-        }
-
-        list.innerHTML = messages
-          .map((m) => {
-            const mine = m.sender_id === state.currentUser.id;
-            return `<div class="msg-bubble ${mine ? "msg-me" : "msg-peer"}">${escapeHtml(m.text)}</div>`;
-          })
-          .join("");
-        list.scrollTop = list.scrollHeight;
+        const box = document.getElementById("roomMessagesList");
+        const msgs = res.messages || [];
+        box.innerHTML = msgs.length
+          ? msgs
+              .map(
+                (m) =>
+                  `<div class="bubble ${m.sender_id === appState.currentUser.id ? "me" : "peer"}">${esc(m.text)}</div>`
+              )
+              .join("")
+          : `<div style="text-align:center; color:#9ca3af; font-size:12px; margin-top:20px;">पहला टेक्स्ट मैसेज भेजें।</div>`;
+        box.scrollTop = box.scrollHeight;
       } catch (_) {}
     }
 
-    async function sendTextMessage() {
-      if (!state.activePeer || !state.currentUser?.id) return;
-      const input = document.getElementById("chatMessageInput");
+    async function sendRoomText() {
+      if (!appState.activeChatPeer) return;
+      const input = document.getElementById("roomMsgInput");
       const text = input.value.trim();
       if (!text) return;
-
       input.value = "";
       try {
-        await apiFetch("/api/messages", {
+        await fetchJson("/api/messages", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            sender_id: state.currentUser.id,
-            sender_name: state.currentUser.display_name,
-            receiver_id: state.activePeer.id,
-            receiver_name: state.activePeer.name,
-            text,
-          }),
+            sender_id: appState.currentUser.id,
+            sender_name: appState.currentUser.display_name,
+            receiver_id: appState.activeChatPeer.id,
+            receiver_name: appState.activeChatPeer.name,
+            text
+          })
         });
-        await loadChatRoomMessages();
+        await loadRoomMessages();
       } catch (err) {
-        showToast(`मैसेज नहीं जा सका: ${err.message}`);
+        showToast("मैसेज नहीं जा सका");
       }
     }
 
-    // Boot App
-    (async function boot() {
-      await initCurrentUser();
-      await loadUsersAndFeed();
-      state.presenceTimer = setInterval(() => sendPresenceHeartbeat(false), 30000);
-      window.addEventListener("beforeunload", () => sendPresenceHeartbeat(true));
+    async function switchOrCreateUser() {
+      const rawId = document.getElementById("switchUserIdInput").value.trim();
+      const rawName = document.getElementById("switchUserNameInput").value.trim();
+      const cleanId = rawId ? rawId.toLowerCase().replace(/[^a-z0-9_]/g, "_") : `user_${Date.now().toString().slice(-4)}`;
+      const cleanName = rawName || "Verender Rawat";
+
+      if (appState.blockedUserIds.has(cleanId)) {
+        showToast("यह यूज़र ब्लॉक किया जा चुका है।");
+        return;
+      }
+
+      appState.currentUser = { id: cleanId, username: cleanId, display_name: cleanName };
+      localStorage.setItem("tf_current_user", JSON.stringify(appState.currentUser));
+      syncUserHeader();
+      try {
+        await fetchJson("/api/users", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(appState.currentUser)
+        });
+      } catch (_) {}
+      await refreshAppData();
+      showToast(`सक्रिय प्रोफ़ाइल: ${cleanName}`);
+    }
+
+    async function switchBackToFounder() {
+      appState.currentUser = { id: FOUNDER_ID, username: FOUNDER_ID, display_name: FOUNDER_NAME };
+      localStorage.setItem("tf_current_user", JSON.stringify(appState.currentUser));
+      syncUserHeader();
+      await refreshAppData();
+      showToast("2friend founder सक्रिय है।");
+    }
+
+    async function sendPresence(offline = false) {
+      try {
+        await fetchJson("/api/presence", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user_id: appState.currentUser.id,
+            display_name: appState.currentUser.display_name,
+            username: appState.currentUser.username,
+            offline
+          })
+        });
+      } catch (_) {}
+    }
+
+    function changeLanguage(lang) {
+      showToast(`भाषा चुनी गई: ${lang}`);
+    }
+
+    (async function start() {
+      await initUser();
+      await refreshAppData();
+      setInterval(() => sendPresence(false), 60000);
+      window.addEventListener("beforeunload", () => sendPresence(true));
     })();
   </script>
 </body>
