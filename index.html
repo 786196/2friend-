@@ -17,6 +17,7 @@
       --primary-soft: #eaf2fe;
       --online: #22c55e;
       --danger: #dc2626;
+      --danger-soft: #fee2e2;
       --radius: 14px;
     }
 
@@ -66,6 +67,7 @@
       font-weight: 700;
       font-size: 18px;
       color: var(--primary);
+      cursor: pointer;
     }
 
     .brand img {
@@ -116,6 +118,16 @@
       background: #fff;
       color: var(--text);
       border: 1px solid var(--border);
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .btn-danger-soft {
+      background: var(--danger-soft);
+      color: var(--danger);
     }
 
     /* Banner Strip (AppLovin MAX + Google, Unity, Meta) */
@@ -217,6 +229,7 @@
       align-items: center;
       justify-content: space-between;
       margin-bottom: 10px;
+      gap: 8px;
     }
 
     .user-meta {
@@ -224,6 +237,7 @@
       align-items: center;
       gap: 10px;
       cursor: pointer;
+      min-width: 0;
     }
 
     .avatar-circle {
@@ -283,6 +297,7 @@
       padding-top: 8px;
       border-top: 1px solid var(--border);
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .action-btn {
@@ -336,6 +351,7 @@
       padding: 10px 14px;
       border-bottom: 1px solid var(--border);
       background: #fff;
+      gap: 8px;
     }
 
     /* Upload View */
@@ -359,6 +375,7 @@
     }
 
     .field input,
+    .field select,
     .field textarea {
       width: 100%;
       padding: 10px 12px;
@@ -366,6 +383,7 @@
       border: 1px solid var(--border);
       font-size: 14px;
       outline: none;
+      background: #fff;
     }
 
     /* Chat View (Top Online Strip + Bottom Message Threads) */
@@ -541,7 +559,7 @@
       outline: none;
     }
 
-    /* Profile & Founder Manual Rewards */
+    /* Profile & Founder Controls */
     .profile-card {
       margin: 14px;
       padding: 16px;
@@ -565,6 +583,18 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
+    }
+
+    .admin-list-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      margin-top: 8px;
     }
 
     /* Bottom Navigation */
@@ -654,7 +684,7 @@
         <span class="ad-badge">AD</span>
       </div>
 
-      <!-- All Users Videos Feed -->
+      <!-- All Users & Founder Videos Feed Together -->
       <div id="feedList">
         <div class="empty-note">सभी यूज़र्स के वीडियो लोड हो रहे हैं...</div>
       </div>
@@ -743,7 +773,7 @@
       </div>
     </section>
 
-    <!-- 5. PROFILE & ACCOUNT SWITCHER VIEW -->
+    <!-- 5. PROFILE & FOUNDER ADMIN CONTROLS VIEW -->
     <section class="view" id="view-profile">
       <div class="profile-card" id="profileCardBox"></div>
 
@@ -762,11 +792,32 @@
 
       <!-- Founder Manual Daily Screen-Time Reward Approval Box -->
       <div class="profile-card" id="founderRewardsPanel">
-        <h3 style="font-size: 15px;">2friend founder — Daily Screen-Time Rewards (Manual Approval)</h3>
+        <h3 style="font-size: 15px;">2friend founder — लोगों को दैनिक स्क्रीन-टाइम इनाम (Manual Approval)</h3>
         <p style="font-size: 12px; color: var(--muted); margin-top: 4px;">
-          दैनिक स्क्रीन-टाइम रिवॉर्ड राशियाँ (₹20, ₹40, ₹100, ₹200) केवल मैन्युअल स्वीकृति के बाद लागू होंगी।
+          यूज़र चुनें और ₹20, ₹40, ₹100 या ₹200 की इनाम राशि स्वयं अप्रूव करें।
         </p>
+
+        <div class="field" style="margin-top: 10px;">
+          <label>इनाम पाने वाला यूज़र चुनें</label>
+          <select id="rewardTargetUserSelect"></select>
+        </div>
+
         <div class="reward-grid" id="rewardApprovalGrid"></div>
+        <div id="approvedRewardsHistory" style="margin-top: 12px;"></div>
+      </div>
+
+      <!-- Founder Moderation: Remove Hate / Religious Violence Users & Videos -->
+      <div class="profile-card" id="founderModerationPanel">
+        <h3 style="font-size: 15px; color: var(--danger);">2friend founder — नियम उल्लंघन / धार्मिक हिंसा मॉडरेशन</h3>
+        <p style="font-size: 12px; color: var(--muted); margin-top: 4px;">
+          धार्मिक हिंसा या नफ़रत फैलाने वाले किसी भी यूज़र या उसके वीडियो को यहाँ से या सीधे फ़ीड से डिलीट करें।
+        </p>
+
+        <div class="section-title" style="padding-left:0; padding-right:0;">यूज़र्स प्रबंधन (डिलीट / ब्लॉक)</div>
+        <div id="adminUsersModerationList"></div>
+
+        <div class="section-title" style="padding-left:0; padding-right:0;">वीडियो प्रबंधन (डिलीट करें)</div>
+        <div id="adminVideosModerationList"></div>
       </div>
 
       <div class="profile-card" style="font-size: 12px; color: var(--muted);">
@@ -842,12 +893,9 @@
       chatPollTimer: null,
       presenceTimer: null,
       viewedVideoIds: new Set(),
-      pendingRewards: [
-        { id: "rew_20", amount: 20, status: "Pending" },
-        { id: "rew_40", amount: 40, status: "Pending" },
-        { id: "rew_100", amount: 100, status: "Pending" },
-        { id: "rew_200", amount: 200, status: "Pending" },
-      ],
+      blockedUserIds: new Set(JSON.parse(localStorage.getItem("twofriend_blocked_users") || "[]")),
+      approvedRewards: JSON.parse(localStorage.getItem("twofriend_approved_rewards") || "[]"),
+      rewardTiers: [20, 40, 100, 200],
     };
 
     function showToast(msg) {
@@ -873,11 +921,9 @@
 
     function isFounderAccount(user) {
       if (!user) return false;
-      return (
-        user.id === FOUNDER_ID ||
-        user.id === "founder" ||
-        String(user.display_name || "").toLowerCase() === "2friend founder"
-      );
+      const uid = String(user.id || user.user_id || "").trim();
+      const dname = String(user.display_name || "").trim().toLowerCase();
+      return uid === FOUNDER_ID || uid === "founder" || dname === "2friend founder";
     }
 
     function normalizeUserProfile(rawUser) {
@@ -901,6 +947,61 @@
         bio: String(rawUser.bio || "").trim(),
         avatar_url: String(rawUser.avatar_url || "").trim(),
       };
+    }
+
+    function normalizeVideoItem(v, idx = 0) {
+      if (!v || typeof v !== "object") return null;
+      const r2Key = String(v.r2_key || v.video_key || "").trim();
+      const rawUrl = String(v.video_url || v.url || "").trim();
+      const resolvedUrl =
+        rawUrl || (r2Key ? `${API_BASE}/media/${encodeURIComponent(r2Key)}` : "");
+
+      const uid = String(v.user_id || v.author_username || v.username || "user").trim();
+      const isFounderVideo =
+        uid === FOUNDER_ID ||
+        uid === "founder" ||
+        String(v.display_name || "").trim().toLowerCase() === "2friend founder";
+
+      const displayName = isFounderVideo
+        ? FOUNDER_DISPLAY_NAME
+        : String(v.display_name || v.username || v.author_username || uid || "User").trim();
+
+      return {
+        ...v,
+        id: String(v.id || v.video_id || `${uid}_${idx}_${r2Key || "vid"}`),
+        user_id: isFounderVideo ? FOUNDER_ID : uid,
+        username: isFounderVideo ? FOUNDER_ID : String(v.username || v.author_username || uid).trim(),
+        display_name: displayName,
+        r2_key: r2Key,
+        video_url: resolvedUrl,
+        url: resolvedUrl,
+        caption: String(v.caption || v.title || "").trim(),
+        likes_count: Number(v.likes_count || 0) || 0,
+        views_count: Number(v.views_count || 0) || 0,
+        comments_count: Number(v.comments_count || 0) || 0,
+        created_at: Number(v.created_at || 0) || 0,
+      };
+    }
+
+    function mergeAllVideos(...lists) {
+      const seen = new Set();
+      const combined = [];
+
+      for (const list of lists) {
+        if (!Array.isArray(list)) continue;
+        for (let i = 0; i < list.length; i++) {
+          const item = normalizeVideoItem(list[i], i);
+          if (!item) continue;
+          if (state.blockedUserIds.has(item.user_id)) continue;
+          const dedupKey = item.id || item.r2_key || item.video_url;
+          if (dedupKey && seen.has(dedupKey)) continue;
+          if (dedupKey) seen.add(dedupKey);
+          combined.push(item);
+        }
+      }
+
+      combined.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+      return combined;
     }
 
     async function apiFetch(path, options = {}) {
@@ -950,8 +1051,9 @@
       document.getElementById("headerUserLabel").textContent = `${u.display_name} (${u.id})`;
 
       const founderMode = isFounderAccount(u);
+      // Founder profile has NO logout or delete buttons
       const actionButtonsHtml = founderMode
-        ? `<span style="font-size:11px; color:var(--muted);">Founder ID Protected</span>`
+        ? `<span style="font-size:11px; color:var(--muted);">Founder ID</span>`
         : `<button class="btn btn-outline" onclick="switchToFounderProfile()">2friend founder पर जाएं</button>`;
 
       document.getElementById("profileCardBox").innerHTML = `
@@ -968,42 +1070,191 @@
       `;
 
       document.getElementById("founderRewardsPanel").style.display = founderMode ? "block" : "none";
-      renderRewardApprovalGrid();
+      document.getElementById("founderModerationPanel").style.display = founderMode ? "block" : "none";
+
+      if (founderMode) {
+        renderFounderAdminPanels();
+      }
     }
 
-    function renderRewardApprovalGrid() {
+    function renderFounderAdminPanels() {
+      // 1. Populate Reward User Selector
+      const select = document.getElementById("rewardTargetUserSelect");
+      const eligibleUsers = state.allUsers.filter((u) => !isFounderAccount(u) && !state.blockedUserIds.has(u.id));
+      if (select) {
+        if (!eligibleUsers.length) {
+          select.innerHTML = `<option value="">कोई अन्य यूज़र उपलब्ध नहीं</option>`;
+        } else {
+          select.innerHTML = eligibleUsers
+            .map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.display_name)} (${escapeHtml(u.id)})</option>`)
+            .join("");
+        }
+      }
+
+      // 2. Render ₹20, ₹40, ₹100, ₹200 Approval Buttons
       const grid = document.getElementById("rewardApprovalGrid");
-      if (!grid) return;
-      grid.innerHTML = state.pendingRewards
-        .map((item, idx) => {
-          const approved = item.status === "Approved";
-          return `
+      if (grid) {
+        grid.innerHTML = state.rewardTiers
+          .map(
+            (amt) => `
             <div class="reward-item">
-              <div style="font-weight:700; font-size:14px;">₹${item.amount}</div>
-              <div style="font-size:11px; color:${approved ? "var(--online)" : "var(--muted)"};">
-                Status: ${escapeHtml(item.status)}
-              </div>
-              <button
-                class="btn ${approved ? "btn-outline" : "btn-primary"}"
-                style="padding:6px 8px; font-size:11px;"
-                onclick="approveRewardManual(${idx})"
-              >
-                ${approved ? "Approved ✓" : "Approve Manually"}
+              <div style="font-weight:700; font-size:15px;">₹${amt} इनाम</div>
+              <div style="font-size:11px; color:var(--muted);">Daily Screen-Time</div>
+              <button class="btn btn-primary" style="padding:6px 8px; font-size:11px;" onclick="grantRewardToSelectedUser(${amt})">
+                Approve ₹${amt}
               </button>
             </div>
-          `;
-        })
-        .join("");
+          `
+          )
+          .join("");
+      }
+
+      // 3. Render Approved Rewards History
+      const histBox = document.getElementById("approvedRewardsHistory");
+      if (histBox) {
+        if (!state.approvedRewards.length) {
+          histBox.innerHTML = `<div style="font-size:12px; color:var(--muted);">अभी तक कोई इनाम अप्रूव नहीं किया गया है।</div>`;
+        } else {
+          histBox.innerHTML =
+            `<div style="font-size:12px; font-weight:700; margin-bottom:4px;">अप्रूव किए गए इनाम:</div>` +
+            state.approvedRewards
+              .slice(0, 10)
+              .map(
+                (r) => `
+                <div class="admin-list-row">
+                  <div>
+                    <div style="font-size:13px; font-weight:700;">${escapeHtml(r.user_name)} (${escapeHtml(r.user_id)})</div>
+                    <div class="user-id-sub">${escapeHtml(r.date)}</div>
+                  </div>
+                  <span style="font-weight:700; color:var(--online);">₹${r.amount} Approved</span>
+                </div>
+              `
+              )
+              .join("");
+        }
+      }
+
+      // 4. Render Users Moderation List (Delete / Remove users spreading religious violence)
+      const usersModBox = document.getElementById("adminUsersModerationList");
+      if (usersModBox) {
+        const otherUsers = state.allUsers.filter((u) => !isFounderAccount(u));
+        if (!otherUsers.length) {
+          usersModBox.innerHTML = `<div style="font-size:12px; color:var(--muted);">कोई अन्य यूज़र नहीं मिला।</div>`;
+        } else {
+          usersModBox.innerHTML = otherUsers
+            .map(
+              (u) => `
+              <div class="admin-list-row">
+                <div>
+                  <div style="font-size:13px; font-weight:700;">${escapeHtml(u.display_name)}</div>
+                  <div class="user-id-sub">ID: ${escapeHtml(u.id)}</div>
+                </div>
+                <button class="btn btn-danger" style="padding:6px 10px; font-size:11px;" onclick="deleteViolatingUser('${escapeHtml(u.id)}', '${escapeHtml(u.display_name)}')">
+                  यूज़र डिलीट करें
+                </button>
+              </div>
+            `
+            )
+            .join("");
+        }
+      }
+
+      // 5. Render Videos Moderation List (Delete violating videos)
+      const videosModBox = document.getElementById("adminVideosModerationList");
+      if (videosModBox) {
+        if (!state.allVideos.length) {
+          videosModBox.innerHTML = `<div style="font-size:12px; color:var(--muted);">कोई वीडियो नहीं मिला।</div>`;
+        } else {
+          videosModBox.innerHTML = state.allVideos
+            .map(
+              (v) => `
+              <div class="admin-list-row">
+                <div style="min-width:0;">
+                  <div style="font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                    ${escapeHtml(v.caption || v.title || v.id)}
+                  </div>
+                  <div class="user-id-sub">द्वारा: ${escapeHtml(v.display_name)} (${escapeHtml(v.user_id)})</div>
+                </div>
+                <button class="btn btn-danger" style="padding:6px 10px; font-size:11px; flex-shrink:0;" onclick="deleteViolatingVideo('${escapeHtml(v.id)}')">
+                  वीडियो डिलीट
+                </button>
+              </div>
+            `
+            )
+            .join("");
+        }
+      }
     }
 
-    function approveRewardManual(idx) {
+    function grantRewardToSelectedUser(amount) {
       if (!isFounderAccount(state.currentUser)) {
-        showToast("सिर्फ 2friend founder ही मैन्युअल अप्रूवल कर सकता है।");
+        showToast("सिर्फ 2friend founder ही इनाम अप्रूव कर सकता है।");
         return;
       }
-      state.pendingRewards[idx].status = "Approved";
-      renderRewardApprovalGrid();
-      showToast(`₹${state.pendingRewards[idx].amount} रिवॉर्ड मैन्युअल रूप से अप्रूव किया गया।`);
+      const select = document.getElementById("rewardTargetUserSelect");
+      const userId = select ? select.value : "";
+      if (!userId) {
+        showToast("कृपया पहले किसी यूज़र को चुनें।");
+        return;
+      }
+      const userObj = state.allUsers.find((u) => u.id === userId);
+      const userName = userObj ? userObj.display_name : userId;
+
+      state.approvedRewards.unshift({
+        user_id: userId,
+        user_name: userName,
+        amount,
+        date: new Date().toLocaleString("hi-IN"),
+      });
+      localStorage.setItem("twofriend_approved_rewards", JSON.stringify(state.approvedRewards));
+      renderFounderAdminPanels();
+      showToast(`${userName} के लिए ₹${amount} इनाम अप्रूव किया गया।`);
+    }
+
+    async function deleteViolatingVideo(videoId) {
+      if (!isFounderAccount(state.currentUser)) return;
+      if (!confirm("क्या आप वाकई इस वीडियो को स्थायी रूप से डिलीट करना चाहते हैं?")) return;
+
+      try {
+        await apiFetch(`/api/videos/${encodeURIComponent(videoId)}`, {
+          method: "DELETE",
+        });
+        state.allVideos = state.allVideos.filter((v) => v.id !== videoId);
+        renderFeedVideos(state.allVideos);
+        renderFounderAdminPanels();
+        showToast("वीडियो स्थायी रूप से डिलीट कर दिया गया।");
+      } catch (err) {
+        showToast(`वीडियो डिलीट त्रुटि: ${err.message}`);
+      }
+    }
+
+    async function deleteViolatingUser(userId, displayName) {
+      if (!isFounderAccount(state.currentUser)) return;
+      if (!userId || userId === FOUNDER_ID) return;
+      if (!confirm(`क्या आप वाकई "${displayName}" (${userId}) और उसके सभी वीडियो हटाना चाहते हैं?`)) return;
+
+      // Delete all videos belonging to this user on server
+      const userVideos = state.allVideos.filter((v) => v.user_id === userId);
+      for (const vid of userVideos) {
+        try {
+          await apiFetch(`/api/videos/${encodeURIComponent(vid.id)}`, { method: "DELETE" });
+        } catch (_) {}
+      }
+
+      // Mark user blocked/removed locally and try backend delete if available
+      state.blockedUserIds.add(userId);
+      localStorage.setItem("twofriend_blocked_users", JSON.stringify(Array.from(state.blockedUserIds)));
+      try {
+        await apiFetch(`/api/users/${encodeURIComponent(userId)}`, { method: "DELETE" });
+      } catch (_) {}
+
+      state.allUsers = state.allUsers.filter((u) => u.id !== userId);
+      state.allVideos = state.allVideos.filter((v) => v.user_id !== userId);
+
+      renderStoriesBar();
+      renderFeedVideos(state.allVideos);
+      renderFounderAdminPanels();
+      showToast(`${displayName} को हटाया गया और उसके वीडियो डिलीट किए गए।`);
     }
 
     async function saveOrSwitchProfile() {
@@ -1014,6 +1265,11 @@
         ? rawId.toLowerCase().replace(/[^a-z0-9_]/g, "_")
         : `user_${Date.now().toString().slice(-5)}`;
       const cleanName = rawName || "Verender Rawat";
+
+      if (state.blockedUserIds.has(cleanId)) {
+        showToast("यह यूज़र ID प्रतिबंधित/हटाई जा चुकी है।");
+        return;
+      }
 
       const nextUser = normalizeUserProfile({
         id: cleanId,
@@ -1048,6 +1304,7 @@
       localStorage.setItem("twofriend_current_user", JSON.stringify(state.currentUser));
       updateHeaderAndProfileUI();
       await sendPresenceHeartbeat(false);
+      await loadUsersAndFeed();
       showToast("2friend founder प्रोफ़ाइल सक्रिय है।");
     }
 
@@ -1072,20 +1329,33 @@
       }
     }
 
-    // Load Users & All Videos for Home Feed
+    // Load Users & ALL Videos (All Users + Founder together) for Home Feed
     async function loadUsersAndFeed() {
       try {
-        const [usersRes, videosRes] = await Promise.all([
-          apiFetch("/api/users"),
-          apiFetch("/api/videos"),
+        const [usersRes, videosRes, searchRes] = await Promise.all([
+          apiFetch("/api/users").catch(() => ({ users: [] })),
+          apiFetch("/api/videos").catch(() => ({ videos: [] })),
+          apiFetch("/api/search?q=").catch(() => ({ videos: [], reels: [] })),
         ]);
 
-        state.allUsers = (usersRes.users || []).map(normalizeUserProfile).filter(Boolean);
-        state.allVideos = videosRes.videos || [];
+        state.allUsers = (usersRes.users || [])
+          .map(normalizeUserProfile)
+          .filter((u) => u && !state.blockedUserIds.has(u.id));
+
+        state.allVideos = mergeAllVideos(
+          videosRes.videos,
+          videosRes.reels,
+          searchRes.videos,
+          searchRes.reels
+        );
 
         renderStoriesBar();
         renderFeedVideos(state.allVideos);
         applyPreloadPolicy();
+
+        if (isFounderAccount(state.currentUser)) {
+          renderFounderAdminPanels();
+        }
       } catch (err) {
         document.getElementById("feedList").innerHTML =
           `<div class="empty-note">फ़ीड लोड नहीं हो सकी: ${escapeHtml(err.message)}</div>`;
@@ -1123,18 +1393,33 @@
         return;
       }
 
+      const founderMode = isFounderAccount(state.currentUser);
+
       container.innerHTML = videos
         .map((v, index) => {
-          const creatorName =
-            v.user_id === FOUNDER_ID || v.user_id === "founder"
-              ? FOUNDER_DISPLAY_NAME
-              : v.display_name || v.username || v.user_id || "User";
-          const creatorId = v.user_id || "unknown";
-          const videoSrc = v.video_url || v.url || "";
+          const item = normalizeVideoItem(v, index);
+          const creatorName = item.display_name || item.username || item.user_id || "User";
+          const creatorId = item.user_id || "unknown";
+          const videoSrc = item.video_url || item.url || "";
           const preloadAttr = index <= PRELOAD_AHEAD_COUNT ? "metadata" : "none";
 
+          const founderDeleteControls = founderMode
+            ? `
+              <button class="action-btn btn-danger-soft" onclick="deleteViolatingVideo('${escapeHtml(item.id)}')">
+                🗑️ वीडियो हटाएं
+              </button>
+              ${
+                creatorId !== FOUNDER_ID
+                  ? `<button class="action-btn btn-danger-soft" onclick="deleteViolatingUser('${escapeHtml(creatorId)}', '${escapeHtml(creatorName)}')">
+                      🚫 यूज़र हटाएं
+                    </button>`
+                  : ""
+              }
+            `
+            : "";
+
           return `
-            <article class="video-card" data-video-id="${escapeHtml(v.id)}">
+            <article class="video-card" data-video-id="${escapeHtml(item.id)}">
               <div class="video-header">
                 <div class="user-meta" onclick="openChatWithPeer('${escapeHtml(creatorId)}', '${escapeHtml(creatorName)}')">
                   <div class="avatar-circle">${escapeHtml(getInitial(creatorName))}</div>
@@ -1152,29 +1437,30 @@
                 ${
                   videoSrc
                     ? `<video
-                        id="vid_${escapeHtml(v.id)}"
+                        id="vid_${escapeHtml(item.id)}"
                         src="${escapeHtml(videoSrc)}"
                         preload="${preloadAttr}"
                         playsinline
                         controls
-                        onplay="handleVideoPlay('${escapeHtml(v.id)}')"
+                        onplay="handleVideoPlay('${escapeHtml(item.id)}')"
                       ></video>`
                     : `<div style="color:#cbd5e1; font-size:12px;">वीडियो लिंक उपलब्ध नहीं है</div>`
                 }
               </div>
 
-              ${v.caption || v.title ? `<div class="video-caption">${escapeHtml(v.caption || v.title)}</div>` : ""}
+              ${item.caption || item.title ? `<div class="video-caption">${escapeHtml(item.caption || item.title)}</div>` : ""}
 
               <div class="video-actions">
-                <button class="action-btn" onclick="handleVideoLike('${escapeHtml(v.id)}', this)">
-                  👍 <span>${Number(v.likes_count || 0)}</span>
+                <button class="action-btn" onclick="handleVideoLike('${escapeHtml(item.id)}', this)">
+                  👍 <span>${Number(item.likes_count || 0)}</span>
                 </button>
                 <button class="action-btn" disabled>
-                  👁️ <span id="views_${escapeHtml(v.id)}">${Number(v.views_count || 0)}</span>
+                  👁️ <span id="views_${escapeHtml(item.id)}">${Number(item.views_count || 0)}</span>
                 </button>
-                <button class="action-btn" onclick="handleVideoCommentPrompt('${escapeHtml(v.id)}', this)">
-                  💬 <span>${Number(v.comments_count || 0)}</span>
+                <button class="action-btn" onclick="handleVideoCommentPrompt('${escapeHtml(item.id)}', this)">
+                  💬 <span>${Number(item.comments_count || 0)}</span>
                 </button>
+                ${founderDeleteControls}
               </div>
             </article>
           `;
@@ -1191,6 +1477,12 @@
     }
 
     async function handleVideoPlay(videoId) {
+      document.querySelectorAll("#feedList video").forEach((vid) => {
+        if (vid.id !== `vid_${videoId}` && !vid.paused) {
+          vid.pause();
+        }
+      });
+
       if (state.viewedVideoIds.has(videoId)) return;
       state.viewedVideoIds.add(videoId);
       try {
@@ -1318,8 +1610,10 @@
       const q = String(queryText || "").trim();
       try {
         const res = await apiFetch(`/api/search?q=${encodeURIComponent(q)}`);
-        const users = (res.users || []).map(normalizeUserProfile).filter(Boolean);
-        const videos = res.videos || [];
+        const users = (res.users || [])
+          .map(normalizeUserProfile)
+          .filter((u) => u && !state.blockedUserIds.has(u.id));
+        const videos = mergeAllVideos(res.videos, res.reels);
 
         const usersBox = document.getElementById("searchUsersList");
         const videosBox = document.getElementById("searchVideosList");
@@ -1402,9 +1696,12 @@
 
         state.onlineUsers = (presenceRes.online_users || [])
           .map((p) => normalizeUserProfile({ id: p.user_id, display_name: p.display_name, username: p.username }))
-          .filter(Boolean);
+          .filter((u) => u && !state.blockedUserIds.has(u.id));
 
-        state.allUsers = (usersRes.users || []).map(normalizeUserProfile).filter(Boolean);
+        state.allUsers = (usersRes.users || [])
+          .map(normalizeUserProfile)
+          .filter((u) => u && !state.blockedUserIds.has(u.id));
+
         state.chatThreads = inboxRes.threads || [];
 
         renderOnlineUsersStrip();
@@ -1441,9 +1738,9 @@
       const container = document.getElementById("chatThreadsList");
       const filterText = (document.getElementById("chatSearchInput")?.value || "").trim().toLowerCase();
 
-      // Merge existing chat threads with known users so every user can be messaged easily
       const threadMap = new Map();
       for (const t of state.chatThreads) {
+        if (state.blockedUserIds.has(t.peer_id)) continue;
         threadMap.set(t.peer_id, {
           peer_id: t.peer_id,
           peer_name: t.peer_name || t.peer_id,
@@ -1453,7 +1750,7 @@
       }
 
       for (const u of state.allUsers) {
-        if (u.id === state.currentUser?.id) continue;
+        if (u.id === state.currentUser?.id || state.blockedUserIds.has(u.id)) continue;
         if (!threadMap.has(u.id)) {
           threadMap.set(u.id, {
             peer_id: u.id,
@@ -1577,4 +1874,4 @@
     })();
   </script>
 </body>
-</html>
+  </html>
