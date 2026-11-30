@@ -1986,7 +1986,7 @@
       <div class="brand-logo">2friend</div>
     </div>
     <div class="header-right">
-      <span id="displayUser" style="font-size: 12px; color: #4ade80; font-weight: 700;">User</span>
+      <span id="displayUser" style="display:none;">User</span>
       <select class="lang-dropdown" id="languageSelect" onchange="applyLanguage()">
         <option value="hi">हिन्दी</option>
         <option value="en">English</option>
@@ -2051,7 +2051,7 @@
               <span class="reel-author-link" onclick="event.stopPropagation(); openPublicUserProfile('2friend founder')">2friend founder</span>
               <button class="follow-chip" onclick="event.stopPropagation(); toggleFollow(this, '2friend founder')" data-key="followBtn">Follow</button>
             </div>
-            <div class="reel-desc">2friend ऐप पर आपका स्वागत है! 720p / 1080p क्वालिटी, तेज़ लोडिंग और क्लाउड डेटाबेस सिंक। #2friend #India</div>
+            <div class="reel-desc">2friend ऐप पर आपका स्वागत है! हर क्वालिटी (480p / 720p / 1080p) सपोर्ट, तेज़ लोडिंग और क्लाउड डेटाबेस सिंक। #2friend #India</div>
             <div class="reel-music">🎵 Original Audio (Copyright-Free)</div>
           </div>
           <div class="reel-side-actions" onclick="event.stopPropagation()">
@@ -2142,7 +2142,7 @@
           <div style="font-size: 32px; margin-bottom: 6px;">🎬</div>
           <div id="selectedFileName" style="font-weight: bold; margin-bottom: 2px;" data-key="pickVideo">मोबाइल से वीडियो चुनें</div>
           <div style="font-size: 11px; color: #888;" data-key="videoHint">कोई भी क्वालिटी या फ़ॉर्मेट • 1 मिनट से लंबा वीडियो 60 सेकंड में चलेगा</div>
-          <input type="file" id="videoFileInput" accept="video/*,.mp4,.mov,.mkv,.webm,.3gp,.avi,.m4v" style="display:none;" onchange="validateSelectedVideo(this)">
+          <input type="file" id="videoFileInput" accept="video/*,.mp4,.mov,.mkv,.webm,.3gp,.avi,.m4v,.flv,.wmv" style="display:none;" onchange="validateSelectedVideo(this)">
         </div>
 
         <!-- वीडियो प्रीव्यू बॉक्स ताकि काला/ब्लैंक न दिखे -->
@@ -3148,6 +3148,7 @@
 
       renderProfileScreenForUser(loggedInUser);
       renderStoriesBar();
+      refreshAllFollowButtonsUI();
       userPrefersMuted = false;
 
       navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
@@ -3638,10 +3639,22 @@
         thumb.style.display = "flex";
         thumb.style.alignItems = "center";
         thumb.style.justifyContent = "center";
-        const playIcon = document.createElement("div");
-        playIcon.style.cssText = "width:42px; height:42px; border-radius:50%; background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff;";
-        playIcon.textContent = "▶";
-        thumb.appendChild(playIcon);
+        const slideVid = slide.querySelector("video");
+        const vSrc = slideVid ? (slideVid.currentSrc || slideVid.getAttribute("src") || "") : "";
+        if (vSrc) {
+          const pv = document.createElement("video");
+          pv.src = vSrc;
+          pv.muted = true;
+          pv.playsInline = true;
+          pv.preload = "metadata";
+          pv.addEventListener("loadeddata", () => { try { pv.pause(); pv.currentTime = 0.1; } catch (e) {} }, { once: true });
+          thumb.appendChild(pv);
+        } else {
+          const playIcon = document.createElement("div");
+          playIcon.style.cssText = "width:42px; height:42px; border-radius:50%; background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff;";
+          playIcon.textContent = "▶";
+          thumb.appendChild(playIcon);
+        }
         const badge = document.createElement("div");
         badge.className = "search-video-badge";
         badge.textContent = `▶ ${author}`;
@@ -4115,6 +4128,7 @@
       formData.append("cacheControl", "public, max-age=31536000, immutable");
       formData.append("author", resolvePublicDisplayName(loggedInUser));
       formData.append("maxDurationSeconds", String(MAX_VIDEO_DURATION_SEC));
+      formData.append("quality", "all");
       if (audioMeta.audioTrack) formData.append("audioTrack", audioMeta.audioTrack);
       if (audioMeta.audioMode) formData.append("audioMode", audioMeta.audioMode);
 
@@ -4131,13 +4145,17 @@
     }
 
     async function fetchServerFeedReels() {
-      const res = await fetch(`${API_BASE}/api/feed`);
-      if (!res.ok) throw new Error(`Feed error: ${res.status}`);
-      const data = await res.json();
-      if (Array.isArray(data)) return data;
-      if (Array.isArray(data.reels)) return data.reels;
-      if (Array.isArray(data.videos)) return data.videos;
-      if (Array.isArray(data.items)) return data.items;
+      for (const endpoint of ["/api/videos", "/api/feed"]) {
+        try {
+          const res = await fetch(`${API_BASE}${endpoint}`);
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (Array.isArray(data)) return data;
+          if (Array.isArray(data.videos)) return data.videos;
+          if (Array.isArray(data.reels)) return data.reels;
+          if (Array.isArray(data.items)) return data.items;
+        } catch (e) {}
+      }
       return [];
     }
 
@@ -4228,7 +4246,7 @@
 
     const CLOUD_CONFIG = {
       bucketName: "VIDEOS_BUCKET",
-      resolution: "720p / 1080p",
+      resolution: "480p / 720p / 1080p (All Mobile Qualities)",
       maxDurationSeconds: 60
     };
 
@@ -5515,6 +5533,7 @@
       }
       enforceMaxTwoVideoPreload();
       applyFourDayAdVisibility();
+      refreshAllFollowButtonsUI();
       renderProfileScreenForUser(viewingProfileUser || loggedInUser);
       return newVidId;
     }
@@ -5808,7 +5827,7 @@
         maxDuration: "अधिकतम समय:",
         maxDurationVal: "1 मिनट (60 सेकंड) — लंबा वीडियो अपने-आप 60s पर सेट होगा",
         qualityRule: "क्वालिटी सपोर्ट:",
-        qualityRuleVal: "720p / 1080p (हर मोबाइल वीडियो चलेगा)",
+        qualityRuleVal: "हर क्वालिटी — 480p / 720p / 1080p (हर मोबाइल वीडियो चलेगा)",
         pickVideo: "मोबाइल से वीडियो चुनें",
         videoHint: "कोई भी क्वालिटी या फ़ॉर्मेट • 1 मिनट से लंबा वीडियो 60 सेकंड में चलेगा",
         captionPlaceholder: "वीडियो का कैप्शन लिखें (#hashtags)...",
@@ -5856,7 +5875,7 @@
         maxDuration: "Max Duration:",
         maxDurationVal: "1 Minute (60 Seconds) — longer videos auto-trim to 60s",
         qualityRule: "Quality Support:",
-        qualityRuleVal: "720p / 1080p (All mobile formats supported)",
+        qualityRuleVal: "All Qualities — 480p / 720p / 1080p (All mobile formats supported)",
         pickVideo: "Select Video from Device",
         videoHint: "Any format • Videos over 1 min automatically cap at 60s",
         captionPlaceholder: "Write video caption (#hashtags)...",
@@ -5904,7 +5923,7 @@
         maxDuration: "Max Duration:",
         maxDurationVal: "1 Minute (60 Seconds) — longer videos auto-trim to 60s",
         qualityRule: "Quality Support:",
-        qualityRuleVal: "720p / 1080p (All mobile formats supported)",
+        qualityRuleVal: "All Qualities — 480p / 720p / 1080p (All mobile formats supported)",
         pickVideo: "Select Video from Device",
         videoHint: "Any format • Videos over 1 min automatically cap at 60s",
         captionPlaceholder: "Write video caption (#hashtags)...",
@@ -5952,7 +5971,7 @@
         maxDuration: "Max Duration:",
         maxDurationVal: "1 Minute (60 Seconds) — longer videos auto-trim to 60s",
         qualityRule: "Quality Support:",
-        qualityRuleVal: "720p / 1080p (All mobile formats supported)",
+        qualityRuleVal: "All Qualities — 480p / 720p / 1080p (All mobile formats supported)",
         pickVideo: "Select Video from Device",
         videoHint: "Any format • Videos over 1 min automatically cap at 60s",
         captionPlaceholder: "Write video caption (#hashtags)...",
@@ -6000,7 +6019,7 @@
         maxDuration: "المدة القصوى:",
         maxDurationVal: "دقيقة واحدة (60 ثانية)",
         qualityRule: "الجودة المدعومة:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "اختر فيديو من الجهاز",
         videoHint: "أي صيغة • بحد أقصى 60 ثانية",
         captionPlaceholder: "اكتب وصف الفيديو (#hashtags)...",
@@ -6048,7 +6067,7 @@
         maxDuration: "সর্বোচ্চ সময়:",
         maxDurationVal: "১ মিনিট (৬০ সেকেন্ড)",
         qualityRule: "কোয়ালিটি সাপোর্ট:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "মোবাইল থেকে ভিডিও বেছে নিন",
         videoHint: "যেকোনো ফরম্যাট • ৬০ সেকেন্ড পর্যন্ত",
         captionPlaceholder: "ভিডিওর ক্যাপশন লিখুন...",
@@ -6096,7 +6115,7 @@
         maxDuration: "గరిష్ట సమయం:",
         maxDurationVal: "1 నిమిషం (60 సెకన్లు)",
         qualityRule: "క్వాలిటీ సపోర్ట్:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "మొబైల్ నుండి వీడియో ఎంచుకోండి",
         videoHint: "ఏ ఫార్మాట్ అయినా • గరిష్టంగా 60 సెకన్లు",
         captionPlaceholder: "వీడియో క్యాప్షన్ రాయండి...",
@@ -6144,7 +6163,7 @@
         maxDuration: "कमाल वेळ:",
         maxDurationVal: "१ मिनिट (६० सेकंद)",
         qualityRule: "क्वालिटी सपोर्ट:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "मोबाईलमधून व्हिडिओ निवडा",
         videoHint: "कोणताही फॉरमॅट • कमाल ६० सेकंद",
         captionPlaceholder: "व्हिडिओचे कॅप्शन लिहा...",
@@ -6192,7 +6211,7 @@
         maxDuration: "அதிகபட்ச நேரம்:",
         maxDurationVal: "1 நிமிடம் (60 வினாடிகள்)",
         qualityRule: "தர ஆதரவு:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "மொபைலில் இருந்து வீடியோவைத் தேர்ந்தெடுக்கவும்",
         videoHint: "எந்த வடிவமும் • அதிகபட்சம் 60 வினாடிகள்",
         captionPlaceholder: "வீடியோ தலைப்பை எழுதவும்...",
@@ -6240,7 +6259,7 @@
         maxDuration: "મહત્તમ સમય:",
         maxDurationVal: "૧ મિનિટ (૬૦ સેકન્ડ)",
         qualityRule: "ક્વોલિટી સપોર્ટ:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "મોબાઇલમાંથી વિડિઓ પસંદ કરો",
         videoHint: "કોઈપણ ફોર્મેટ • મહત્તમ ૬૦ સેકન્ડ",
         captionPlaceholder: "વિડિઓનું કેપ્શન લખો...",
@@ -6288,7 +6307,7 @@
         maxDuration: "زیادہ سے زیادہ وقت:",
         maxDurationVal: "1 منٹ (60 سیکنڈ)",
         qualityRule: "کوالٹی سپورٹ:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "موبائل سے ویڈیو منتخب کریں",
         videoHint: "کوئی بھی فارمیٹ • زیادہ سے زیادہ 60 سیکنڈ",
         captionPlaceholder: "ویڈیو کا کیپشن لکھیں...",
@@ -6336,7 +6355,7 @@
         maxDuration: "ಗರಿಷ್ಠ ಸಮಯ:",
         maxDurationVal: "1 ನಿಮಿಷ (60 ಸೆಕೆಂಡುಗಳು)",
         qualityRule: "ಗುಣಮಟ್ಟದ ಬೆಂಬಲ:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "ಮೊಬೈಲ್‌ನಿಂದ ವೀಡಿಯೊ ಆಯ್ಕೆಮಾಡಿ",
         videoHint: "ಯಾವುದೇ ಫಾರ್ಮ್ಯಾಟ್ • ಗರಿಷ್ಠ 60 ಸೆಕೆಂಡುಗಳು",
         captionPlaceholder: "ವೀಡಿಯೊ ಶೀರ್ಷಿಕೆ ಬರೆಯಿರಿ...",
@@ -6384,7 +6403,7 @@
         maxDuration: "പരമാവധി സമയം:",
         maxDurationVal: "1 മിനിറ്റ് (60 സെക്കൻഡ്)",
         qualityRule: "ക്വാളിറ്റി സപ്പോർട്ട്:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "മൊബൈലിൽ നിന്ന് വീഡിയോ തിരഞ്ഞെടുക്കുക",
         videoHint: "ഏത് ഫോർമാറ്റും • പരമാവധി 60 സെക്കൻഡ്",
         captionPlaceholder: "വീഡിയോ അടിക്കുറിപ്പ് എഴുതുക...",
@@ -6432,7 +6451,7 @@
         maxDuration: "ਵੱਧ ਤੋਂ ਵੱਧ ਸਮਾਂ:",
         maxDurationVal: "1 ਮਿੰਟ (60 ਸਕਿੰਟ)",
         qualityRule: "ਕੁਆਲਿਟੀ ਸਪੋਰਟ:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "ਮੋਬਾਈਲ ਤੋਂ ਵੀਡੀਓ ਚੁਣੋ",
         videoHint: "ਕੋਈ ਵੀ ਫਾਰਮੈਟ • ਵੱਧ ਤੋਂ ਵੱਧ 60 ਸਕਿੰਟ",
         captionPlaceholder: "ਵੀਡੀਓ ਦਾ ਕੈਪਸ਼ਨ ਲਿਖੋ...",
@@ -6480,7 +6499,7 @@
         maxDuration: "ସର୍ବାଧିକ ସମୟ:",
         maxDurationVal: "୧ ମିନିଟ୍ (୬୦ ସେକେଣ୍ଡ)",
         qualityRule: "କ୍ୱାଲିଟି ସପୋର୍ଟ:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "ମୋବାଇଲରୁ ଭିଡିଓ ବାଛନ୍ତୁ",
         videoHint: "ଯେକୌଣସି ଫର୍ମାଟ୍ • ସର୍ବାଧିକ ୬୦ ସେକେଣ୍ଡ",
         captionPlaceholder: "ଭିଡିଓର କ୍ୟାପସନ୍ ଲେଖନ୍ତୁ...",
@@ -6528,7 +6547,7 @@
         maxDuration: "সৰ্বাধিক সময়:",
         maxDurationVal: "১ মিনিট (৬০ ছেকেণ্ড)",
         qualityRule: "কোৱালিটি ছাপোৰ্ট:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "মোবাইলৰ পৰা ভিডিঅ' বাছক",
         videoHint: "যিকোনো ফৰ্মেট • সৰ্বাধিক ৬০ ছেকেণ্ড",
         captionPlaceholder: "ভিডিঅ'ৰ কেপচন লিখক...",
@@ -6576,7 +6595,7 @@
         maxDuration: "زیادٕ کھۄتہٕ زیادٕ وقت:",
         maxDurationVal: "1 منٹ (60 سیکنڈ)",
         qualityRule: "کوالٹی سپورٹ:",
-        qualityRuleVal: "720p / 1080p",
+        qualityRuleVal: "480p / 720p / 1080p (All Qualities)",
         pickVideo: "موبائلہٕ پؠٹھ ویڈیو ژٲرِو",
         videoHint: "کانٛہہ تہِ فارمیٹ • زیادٕ کھۄتہٕ زیادٕ 60 سیکنڈ",
         captionPlaceholder: "ویڈیو ہُنٛد کیپشن لیکھِو...",
@@ -6623,6 +6642,7 @@
         if (dict[key]) el.placeholder = dict[key];
       });
       renderStoriesBar();
+      refreshAllFollowButtonsUI();
     }
 
     function navigateTab(screenName, tabBtn) {
@@ -6837,17 +6857,68 @@
       syncLikeToServer(reelId || countId, isLiked, count);
     }
 
-    function toggleFollow(btn, targetUser) {
-      const dict = translations[document.getElementById('languageSelect')?.value] || translations.hi;
-      const isFollowing = btn.innerText === dict.followBtn || btn.innerText === "Follow";
-      if (isFollowing) {
-        btn.innerText = dict.followingBtn || "Following ✓";
-        btn.style.background = "#333";
-      } else {
-        btn.innerText = dict.followBtn || "Follow";
-        btn.style.background = "#ff2a6d";
+    
+    const FOLLOWING_USERS_KEY = "2friend_following_users_v1";
+
+    function getFollowingUsersSet() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(FOLLOWING_USERS_KEY) || "[]");
+        return new Set(Array.isArray(arr) ? arr.map(u => resolvePublicDisplayName(u)) : []);
+      } catch (e) {
+        return new Set();
       }
-      syncFollowToServer(resolvePublicDisplayName(targetUser || FOUNDER_DISPLAY_NAME), isFollowing);
+    }
+
+    function saveFollowingUsersSet(setObj) {
+      try {
+        localStorage.setItem(FOLLOWING_USERS_KEY, JSON.stringify(Array.from(setObj)));
+      } catch (e) {}
+    }
+
+    function refreshAllFollowButtonsUI() {
+      const currentMe = resolvePublicDisplayName(loggedInUser || "");
+      const followingSet = getFollowingUsersSet();
+      const dict = translations[document.getElementById('languageSelect')?.value] || translations.hi;
+
+      document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => {
+        const author = resolvePublicDisplayName(slide.dataset.author || "");
+        const btn = slide.querySelector(".follow-chip");
+        if (!btn) return;
+
+        // Hide Follow button on user's own posts/profile (never allow self-follow)
+        if (currentMe && author && currentMe.toLowerCase() === author.toLowerCase()) {
+          btn.style.display = "none";
+          return;
+        }
+
+        btn.style.display = "inline-block";
+        if (followingSet.has(author)) {
+          btn.innerText = dict.followingBtn || "Following ✓";
+          btn.style.background = "#333";
+        } else {
+          btn.innerText = dict.followBtn || "Follow";
+          btn.style.background = "#ff2a6d";
+        }
+      });
+    }
+
+    function toggleFollow(btn, targetUser) {
+      const targetPub = resolvePublicDisplayName(targetUser || FOUNDER_DISPLAY_NAME);
+      const currentMe = resolvePublicDisplayName(loggedInUser || "");
+      if (currentMe && targetPub && currentMe.toLowerCase() === targetPub.toLowerCase()) {
+        if (btn) btn.style.display = "none";
+        return;
+      }
+      const followingSet = getFollowingUsersSet();
+      const willFollow = !followingSet.has(targetPub);
+      if (willFollow) {
+        followingSet.add(targetPub);
+      } else {
+        followingSet.delete(targetPub);
+      }
+      saveFollowingUsersSet(followingSet);
+      refreshAllFollowButtonsUI();
+      syncFollowToServer(targetPub, willFollow);
     }
 
     function validateSelectedVideo(input) {
@@ -6886,7 +6957,7 @@
           feedback.innerText = `✅ वीडियो ${Math.round(rawDuration)}s का है — अपने-आप पहले 1 मिनट (60s) में कट/सेट होकर चलेगा!`;
         } else {
           feedback.style.color = "#4ade80";
-          feedback.innerText = `✅ वीडियो तैयार है (${effectiveSec}s) — 720p / 1080p क्लाउड अपलोड के लिए तैयार!`;
+          feedback.innerText = `✅ वीडियो तैयार है (${effectiveSec}s) — हर क्वालिटी (480p / 720p / 1080p) अपलोड के लिए तैयार!`;
         }
       };
 
@@ -7112,4 +7183,4 @@
     });
   </script>
 </body>
-</html>
+  </html>
