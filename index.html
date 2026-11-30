@@ -2371,6 +2371,16 @@
           </div>
         </div>
 
+        <!-- 2friend founder के लिए सबसे नीचे कंटेंट मॉडरेशन व डिलीट नियंत्रण -->
+        <div class="account-safety-box" id="founderModerationPanel" style="display:none; border-color:#7f1d1d;">
+          <div style="font-weight:800; font-size:12.5px; color:#fca5a5;">🛡️ मालकिन कंटेंट नियंत्रण (हिंसा / धार्मिक विरुद्ध / अश्लील वीडियो हटाएँ)</div>
+          <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">
+            <button type="button" onclick="openFounderModerationDelete('हिंसा कंटेंट')" style="background:#7f1d1d; color:#fff; border:1px solid #ef4444; padding:8px 10px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; text-align:left;">🚫 हिंसा वाला वीडियो हटाएँ (Delete)</button>
+            <button type="button" onclick="openFounderModerationDelete('धार्मिक विरुद्ध कंटेंट')" style="background:#7f1d1d; color:#fff; border:1px solid #ef4444; padding:8px 10px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; text-align:left;">⚠️ धार्मिक विरुद्ध वीडियो हटाएँ (Delete)</button>
+            <button type="button" onclick="openFounderModerationDelete('अश्लील कंटेंट')" style="background:#7f1d1d; color:#fff; border:1px solid #ef4444; padding:8px 10px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; text-align:left;">🔞 अश्लील वीडियो हटाएँ (Delete)</button>
+          </div>
+        </div>
+
         <!-- अकाउंट सुरक्षा: सिर्फ़ आम यूज़र प्रोफाइल पर (2friend founder पर छिपा रहेगा) -->
         <div class="account-safety-box" id="accountSafetyBox">
           <div style="font-weight:bold; font-size:12px; color:#d1d5db;" data-key="accountSafetyTitle">🔐 अकाउंट सेटिंग्स और सुरक्षा:</div>
@@ -2702,20 +2712,13 @@
       if (!val) return FOUNDER_DISPLAY_NAME;
       const lower = val.toLowerCase();
       if (
-        lower.includes("verender") ||
-        lower.includes("virender") ||
-        lower.includes("birendra") ||
-        lower.includes("rawat") ||
-        lower.includes("sanchi") ||
-        val.includes("वीरेंद्र") ||
-        val.includes("बिरेन्द्र") ||
-        val.includes("रावत") ||
-        val.includes("सांची") ||
         lower === "to friend founder" ||
         lower === "2friend founder" ||
         lower === "2friend_founder" ||
         lower === "@2friend_founder" ||
-        lower === "2friend"
+        lower === "2friend" ||
+        lower === "founder" ||
+        val === "टू फ्रेंड फाउंडर"
       ) {
         return FOUNDER_DISPLAY_NAME;
       }
@@ -3303,6 +3306,11 @@
       if (rewardsPanel) {
         rewardsPanel.style.display = (isOwnProfile && isFounder) ? "block" : "none";
         if (isOwnProfile && isFounder) renderFounderRewardsPanel();
+      }
+
+      const modPanel = document.getElementById("founderModerationPanel");
+      if (modPanel) {
+        modPanel.style.display = (isOwnProfile && isFounder) ? "flex" : "none";
       }
 
       const safetyBox = document.getElementById("accountSafetyBox");
@@ -4004,9 +4012,6 @@
         const reels = await fetchServerFeedReels();
         if (!Array.isArray(reels) || reels.length === 0) return;
 
-        const blocked = getBlockedUsersSet();
-        const reported = getReportedReelsSet();
-
         reels.forEach((item) => {
           const videoUrl = item.url || item.videoUrl || item.video_url || item.r2Url;
           if (!videoUrl || typeof videoUrl !== "string") return;
@@ -4014,7 +4019,6 @@
           const reelId = String(item.id || item.reelId || videoUrl);
           const author = resolvePublicDisplayName(item.author || item.username || item.user || FOUNDER_DISPLAY_NAME);
 
-          if (reported.has(reelId) || blocked.has(author)) return;
           if (loadedRemoteReelIds.has(reelId)) return;
           loadedRemoteReelIds.add(reelId);
 
@@ -5213,6 +5217,60 @@
       video.addEventListener("canplay", revealFrame, { once: true });
     }
 
+    
+    async function deleteReelSlide(reelId, author) {
+      if (!reelId) return;
+      const slide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
+      if (slide) {
+        const vid = slide.querySelector("video");
+        if (vid) {
+          try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (e) {}
+        }
+        slide.remove();
+      }
+      if (bookmarkedVideosMap.has(String(reelId))) {
+        bookmarkedVideosMap.delete(String(reelId));
+        saveBookmarkedVideos();
+      }
+      try {
+        await fetch(`${API_BASE}/api/delete-video`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            reelId: String(reelId),
+            author: String(author || ""),
+            deletedBy: resolvePublicDisplayName(loggedInUser)
+          })
+        });
+      } catch (e) {}
+      renderProfileScreenForUser(viewingProfileUser || loggedInUser);
+      renderSearchScreen();
+      syncFeedPlaybackOnScroll();
+    }
+
+    function openFounderModerationDelete(categoryLabel) {
+      const targetInput = prompt(
+        `${categoryLabel} वाला वीडियो हटाने के लिए वीडियो का कैप्शन/शब्द या यूज़र का नाम लिखें (सभी होम फ़ीड वीडियो में से मैच होने वाला वीडियो हटेगा):`
+      );
+      if (!targetInput || !targetInput.trim()) return;
+      const q = targetInput.trim().toLowerCase();
+      let removedCount = 0;
+      document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => {
+        const rId = slide.dataset.reelId || "";
+        const author = (slide.dataset.author || "").toLowerCase();
+        const desc = (slide.querySelector(".reel-desc")?.textContent || "").toLowerCase();
+        if (rId !== "reel-1" && (author.includes(q) || desc.includes(q))) {
+          deleteReelSlide(rId, slide.dataset.author || "");
+          removedCount++;
+        }
+      });
+      if (removedCount > 0) {
+        alert(`✅ ${categoryLabel} के आधार पर ${removedCount} वीडियो होम फ़ीड से हटा दिया गया है।`);
+      } else {
+        alert("⚠️ इस नाम या कैप्शन से कोई अतिरिक्त वीडियो नहीं मिला।");
+      }
+    }
+
     function appendVideoSlideToFeed(videoSrc, caption, author, prepend = true, options = {}) {
       videoCounter++;
       const newVidId = 'vid-' + videoCounter;
@@ -5271,6 +5329,11 @@
             <button class="side-btn" onclick="openSafetyMenu('${reelId}', '${publicAuthor.replace(/'/g, "\'")}')" title="Report / Block">⋮</button>
             <span class="side-count" data-key="reportLabel">${dict.reportLabel || 'Report'}</span>
           </div>
+          ${(isFounderAccount(loggedInUser) || resolvePublicDisplayName(loggedInUser) === publicAuthor) ? `
+          <div class="side-btn-wrap">
+            <button class="side-btn" style="border-color:#ef4444; color:#fca5a5;" onclick="deleteReelSlide('${reelId}', '${publicAuthor.replace(/'/g, "\'")}')" title="Delete">🗑</button>
+            <span class="side-count">Delete</span>
+          </div>` : ''}
         </div>
         <div class="reel-timeline-wrap" onclick="event.stopPropagation()">
           <div class="reel-time-row">
