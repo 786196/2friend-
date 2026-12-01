@@ -55,94 +55,6 @@
       overflow: hidden;
     }
 
-
-    /* Cover & Profile Photo Upload (Worker v4.1) */
-    .profile-cover-wrap {
-      width: 100%;
-      max-width: 400px;
-      height: 118px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #1e1b4b, #31102f, #111827);
-      border: 1px solid #2e2e38;
-      position: relative;
-      overflow: hidden;
-      margin-bottom: -38px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .profile-cover-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: none;
-    }
-    .edit-cover-btn {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      background: rgba(0, 0, 0, 0.68);
-      border: 1px solid rgba(255, 255, 255, 0.32);
-      color: #fff;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 9px;
-      border-radius: 8px;
-      cursor: pointer;
-      z-index: 4;
-    }
-    .profile-pic {
-      position: relative;
-      z-index: 5;
-      overflow: hidden;
-      background-size: cover;
-      background-position: center;
-    }
-    .profile-pic img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: none;
-    }
-    .edit-avatar-chip {
-      background: #1f2937;
-      border: 1px solid #374151;
-      color: #e5e7eb;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      cursor: pointer;
-      margin-top: 6px;
-    }
-    .chat-inbox-bar {
-      display: flex;
-      gap: 8px;
-      padding: 8px 14px;
-      background: #0c0d12;
-      border-bottom: 1px solid #222;
-      overflow-x: auto;
-      scrollbar-width: none;
-      flex-shrink: 0;
-    }
-    .chat-inbox-bar::-webkit-scrollbar { display: none; }
-    .chat-thread-chip {
-      background: #181a22;
-      border: 1px solid #2d3242;
-      color: #e5e7eb;
-      padding: 5px 11px;
-      border-radius: 999px;
-      font-size: 11.5px;
-      font-weight: 700;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .chat-thread-chip.active {
-      background: #0084ff;
-      border-color: #38bdf8;
-      color: #fff;
-    }
-
     /* लॉगिन और साइन-अप स्क्रीन ओवरले */
     #auth-screen {
       position: fixed;
@@ -2058,7 +1970,7 @@
         <button id="tabSignUpBtn" class="auth-tab-btn active" onclick="switchAuthMode('signup')" data-key="signUpTab">नया अकाउंट (Sign Up)</button>
       </div>
 
-      <input type="text" id="loginUsername" class="auth-input" autocomplete="username" placeholder="अपना नाम दर्ज करें (जैसे Verender Rawat)" data-key-placeholder="userPlaceholder" onkeydown="if(event.key==='Enter') handleAuthSubmit()">
+      <input type="text" id="loginUsername" class="auth-input" autocomplete="username" placeholder="अपना नाम दर्ज करें" data-key-placeholder="userPlaceholder" onkeydown="if(event.key==='Enter') handleAuthSubmit()">
       <input type="password" id="loginPassword" class="auth-input" autocomplete="current-password" placeholder="पासवर्ड बनाएं (कम से कम 4 अक्षर)" data-key-placeholder="passPlaceholder" onkeydown="if(event.key==='Enter') handleAuthSubmit()">
       <input type="password" id="confirmPasswordInput" class="auth-input" autocomplete="new-password" placeholder="पासवर्ड दोबारा दर्ज करें" onkeydown="if(event.key==='Enter') handleAuthSubmit()">
       <div id="authErrorMsg" class="auth-error"></div>
@@ -2290,11 +2202,8 @@
     <div id="view-chat" class="screen-view">
       <div class="chat-container">
         <div class="chat-header-info">
-          <span id="activeChatPeerLabel" data-key="chatHeaderLeft">💬 1-to-1 टेक्स्ट चैट (सुरक्षित)</span>
-          <button class="chat-safety-btn" onclick="openSafetyMenu('chat', activeChatPeerId || '2friend_support')" data-key="chatSafetyBtn">🛡️ Report / Block</button>
-        </div>
-        <div class="chat-inbox-bar" id="chatInboxThreadsBar">
-          <button type="button" class="chat-thread-chip active" onclick="selectChatPeer('2friend_support', '2friend Support')">2friend Support</button>
+          <span data-key="chatHeaderLeft">💬 1-to-1 टेक्स्ट चैट (सुरक्षित)</span>
+          <button class="chat-safety-btn" onclick="openSafetyMenu('chat', '2friend_support')" data-key="chatSafetyBtn">🛡️ Report / Block</button>
         </div>
         <div class="chat-box-area" id="chatHistory">
           <div class="msg-bubble msg-received">नमस्ते! 2friend चैट बॉक्स में आपका स्वागत है।</div>
@@ -2371,14 +2280,7 @@
           <button type="button" class="settings-gear-btn" onclick="toggleUserSettingsDrawer()">☰ Settings & Privacy</button>
         </div>
 
-        <div class="profile-cover-wrap" id="profileCoverWrap">
-          <img id="profileCoverImg" alt="Cover Photo">
-          <button type="button" id="editCoverPhotoBtn" class="edit-cover-btn" onclick="document.getElementById('coverPhotoFileInput').click()">📷 Cover</button>
-          <input type="file" id="coverPhotoFileInput" accept="image/jpeg,image/png,image/webp" style="display:none;" onchange="handleProfileImageUpload(this, 'cover')">
-        </div>
-        <div class="profile-pic" id="profileAvatarPic"><span id="profileAvatarInitials">U</span><img id="profileAvatarImg" alt="Profile Photo"></div>
-        <button type="button" id="editAvatarPhotoBtn" class="edit-avatar-chip" onclick="document.getElementById('avatarPhotoFileInput').click()">📷 प्रोफाइल फोटो बदलें</button>
-        <input type="file" id="avatarPhotoFileInput" accept="image/jpeg,image/png,image/webp" style="display:none;" onchange="handleProfileImageUpload(this, 'avatar')">
+        <div class="profile-pic" id="profileAvatarPic">U</div>
         <h3 id="profileUsername" style="font-size: 19px; font-weight: 800;">User</h3>
         <div class="founder-badge-pill" id="founderBadgePill">✓ Official Founder • 2friend</div>
 
@@ -2534,7 +2436,7 @@
         </div>
 
         <!-- अकाउंट सुरक्षा: सिर्फ़ आम यूज़र प्रोफाइल पर (2friend founder पर छिपा रहेगा) -->
-        <div class="account-safety-box" id="accountSafetyBox">
+        <div class="account-safety-box" id="accountSafetyBox" style="display:none;">
           <div style="font-weight:bold; font-size:12px; color:#d1d5db;" data-key="accountSafetyTitle">🔐 अकाउंट सेटिंग्स और सुरक्षा:</div>
           <div class="safety-btn-row">
             <button class="logout-btn" id="profileLogoutBtn" onclick="handleLogout()" data-key="logoutBtn">लॉगआउट (Log Out)</button>
@@ -4200,7 +4102,7 @@
         body: JSON.stringify({
           sender_id: sId,
           sender_name: sName,
-          receiver_id: rId,
+          receiver_id: rId || "2friend_support",
           receiver_name: rName,
           text: cleanText
         })
@@ -4233,6 +4135,7 @@
       const capText = (audioMeta.caption || document.getElementById("videoCaptionInput")?.value || "").trim();
 
       const formData = new FormData();
+      formData.append("file", file);
       formData.append("video", file);
       formData.append("user_id", uid);
       formData.append("username", uid);
@@ -5912,7 +5815,7 @@
         loginSub: "एक बार नाम और पासवर्ड बनाएं, अगली बार अपने-आप खुलेगा",
         signInTab: "लॉगिन (Sign In)",
         signUpTab: "नया अकाउंट (Sign Up)",
-        userPlaceholder: "अपना नाम दर्ज करें (जैसे Verender Rawat)",
+        userPlaceholder: "अपना नाम दर्ज करें",
         passPlaceholder: "पासवर्ड बनाएं (कम से कम 4 अक्षर)",
         loginBtn: "अकाउंट बनाएं और शुरू करें",
         yourStory: "Your story",
@@ -7241,276 +7144,6 @@
         exitFeedFullscreen();
       }
     });
-  
-    /* =========================================================================
-       2friend Worker v4.1 Integration Bridge
-       - Firebase ID Token Bearer Header (when available)
-       - /api/users, /api/auth/sync, /api/upload-avatar, /api/upload-cover
-       - /api/friends/search, /api/search, /api/chat/inbox, /api/messages
-       - /api/videos, /api/upload-video, /api/presence, /api/health
-       ========================================================================= */
-    const FIREBASE_ID_TOKEN_KEY = "2friend_firebase_id_token_v1";
-    const PROFILE_MEDIA_CACHE_KEY = "2friend_profile_media_v1";
-    let activeChatPeerId = CHAT_PARTNER;
-    let activeChatPeerName = "2friend Support";
-
-    function getStoredFirebaseIdToken() {
-      try {
-        return (window.firebaseIdToken || localStorage.getItem(FIREBASE_ID_TOKEN_KEY) || "").trim();
-      } catch (e) {
-        return "";
-      }
-    }
-
-    function setFirebaseIdToken(token) {
-      const clean = String(token || "").trim();
-      window.firebaseIdToken = clean;
-      try {
-        if (clean) localStorage.setItem(FIREBASE_ID_TOKEN_KEY, clean);
-        else localStorage.removeItem(FIREBASE_ID_TOKEN_KEY);
-      } catch (e) {}
-    }
-
-    function buildWorkerAuthHeaders(extraHeaders = {}) {
-      const headers = { ...extraHeaders };
-      const token = getStoredFirebaseIdToken();
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-      }
-      return headers;
-    }
-
-    function getCachedProfileMediaMap() {
-      try {
-        const raw = localStorage.getItem(PROFILE_MEDIA_CACHE_KEY);
-        const parsed = raw ? JSON.parse(raw) : {};
-        return (parsed && typeof parsed === "object") ? parsed : {};
-      } catch (e) {
-        return {};
-      }
-    }
-
-    function saveCachedProfileMedia(userName, data) {
-      try {
-        const key = resolvePublicDisplayName(userName || loggedInUser);
-        const map = getCachedProfileMediaMap();
-        map[key] = { ...(map[key] || {}), ...data };
-        localStorage.setItem(PROFILE_MEDIA_CACHE_KEY, JSON.stringify(map));
-      } catch (e) {}
-    }
-
-    function applyProfileMediaToUI(targetUserName) {
-      const pubName = resolvePublicDisplayName(targetUserName || loggedInUser);
-      const isOwn = pubName === loggedInUser;
-      const map = getCachedProfileMediaMap();
-      const media = map[pubName] || {};
-
-      const editCoverBtn = document.getElementById("editCoverPhotoBtn");
-      const editAvatarBtn = document.getElementById("editAvatarPhotoBtn");
-      if (editCoverBtn) editCoverBtn.style.display = isOwn ? "inline-block" : "none";
-      if (editAvatarBtn) editAvatarBtn.style.display = isOwn ? "inline-block" : "none";
-
-      const coverImg = document.getElementById("profileCoverImg");
-      if (coverImg) {
-        if (media.cover_url) {
-          coverImg.src = media.cover_url;
-          coverImg.style.display = "block";
-        } else {
-          coverImg.removeAttribute("src");
-          coverImg.style.display = "none";
-        }
-      }
-
-      const avatarImg = document.getElementById("profileAvatarImg");
-      const initialsEl = document.getElementById("profileAvatarInitials");
-      if (avatarImg) {
-        if (media.avatar_url) {
-          avatarImg.src = media.avatar_url;
-          avatarImg.style.display = "block";
-          if (initialsEl) initialsEl.style.display = "none";
-        } else {
-          avatarImg.removeAttribute("src");
-          avatarImg.style.display = "none";
-          if (initialsEl) initialsEl.style.display = "inline";
-        }
-      }
-    }
-
-    async function handleProfileImageUpload(input, type) {
-      const file = input && input.files && input.files[0];
-      if (!file) return;
-      if (file.size > 5 * 1024 * 1024) {
-        alert("फ़ोटो का साइज़ 5 MB से कम होना चाहिए।");
-        input.value = "";
-        return;
-      }
-
-      const endpoint = type === "cover" ? "/api/upload-cover" : "/api/upload-avatar";
-      const localPreviewUrl = URL.createObjectURL(file);
-      saveCachedProfileMedia(loggedInUser, type === "cover" ? { cover_url: localPreviewUrl } : { avatar_url: localPreviewUrl });
-      applyProfileMediaToUI(loggedInUser);
-
-      try {
-        const fd = new FormData();
-        fd.append("file", file);
-        const res = await fetch(`${API_BASE}${endpoint}`, {
-          method: "POST",
-          headers: buildWorkerAuthHeaders(),
-          body: fd
-        });
-        const data = await res.json();
-        if (res.ok && data && data.image_url) {
-          saveCachedProfileMedia(loggedInUser, type === "cover" ? { cover_url: data.image_url } : { avatar_url: data.image_url });
-          applyProfileMediaToUI(loggedInUser);
-          alert(type === "cover" ? "✅ कवर फ़ोटो अपडेट हो गई!" : "✅ प्रोफ़ाइल फ़ोटो अपडेट हो गई!");
-        } else if (data && data.error) {
-          console.log("Worker image upload notice:", data.error);
-        }
-      } catch (err) {
-        console.log("Image upload fallback kept locally:", err);
-      }
-      input.value = "";
-    }
-
-    // Wrap renderProfileScreenForUser so avatar & cover photos always sync
-    const _origRenderProfileScreenForUser = renderProfileScreenForUser;
-    renderProfileScreenForUser = function(targetUserName) {
-      _origRenderProfileScreenForUser(targetUserName);
-      const initialsEl = document.getElementById("profileAvatarInitials");
-      const avatarPic = document.getElementById("profileAvatarPic");
-      if (initialsEl && avatarPic) {
-        const pub = resolvePublicDisplayName(targetUserName || loggedInUser);
-        initialsEl.textContent = isFounderAccount(pub) ? "2F" : (pub.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
-      }
-      applyProfileMediaToUI(targetUserName || loggedInUser);
-    };
-
-    // Sync users list from Worker /api/users & /api/friends/search
-    async function syncUsersFromWorker(query = "") {
-      try {
-        const endpoint = query
-          ? `${API_BASE}/api/friends/search?q=${encodeURIComponent(query)}`
-          : `${API_BASE}/api/users`;
-        const res = await fetch(endpoint);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && Array.isArray(data.users)) {
-          data.users.forEach(u => {
-            const pub = resolvePublicDisplayName(u.display_name || u.username || u.id);
-            if (pub && (u.avatar_url || u.cover_url)) {
-              saveCachedProfileMedia(pub, {
-                avatar_url: u.avatar_url || "",
-                cover_url: u.cover_url || ""
-              });
-            }
-          });
-        }
-      } catch (e) {}
-    }
-
-    // Chat Inbox (/api/chat/inbox) & Peer selection (/api/messages?peer_id=...)
-    async function loadChatInboxThreads() {
-      const bar = document.getElementById("chatInboxThreadsBar");
-      if (!bar) return;
-      try {
-        const res = await fetch(`${API_BASE}/api/chat/inbox`, {
-          headers: buildWorkerAuthHeaders()
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && Array.isArray(data.threads) && data.threads.length > 0) {
-          bar.innerHTML = "";
-          data.threads.forEach(th => {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "chat-thread-chip" + (th.peer_id === activeChatPeerId ? " active" : "");
-            btn.textContent = resolvePublicDisplayName(th.peer_name || th.peer_id);
-            btn.onclick = () => selectChatPeer(th.peer_id, th.peer_name || th.peer_id);
-            bar.appendChild(btn);
-          });
-        }
-      } catch (e) {}
-    }
-
-    function selectChatPeer(peerId, peerName) {
-      activeChatPeerId = String(peerId || CHAT_PARTNER);
-      activeChatPeerName = resolvePublicDisplayName(peerName || peerId || "2friend Support");
-      const lbl = document.getElementById("activeChatPeerLabel");
-      if (lbl) lbl.textContent = `💬 ${activeChatPeerName} (1-to-1 टेक्स्ट चैट)`;
-      document.querySelectorAll("#chatInboxThreadsBar .chat-thread-chip").forEach(ch => {
-        ch.classList.toggle("active", ch.textContent === activeChatPeerName);
-      });
-      syncChatFromD1();
-    }
-
-    // Override Worker v4.1 authenticated network helpers cleanly while keeping all local fallbacks
-    getConfig = async function() {
-      const res = await fetch(`${API_BASE}/api/health`);
-      if (!res.ok) throw new Error(`Health error: ${res.status}`);
-      return await res.json();
-    };
-
-    sendChatMessage = async function(sender, receiver, text) {
-      const cleanText = typeof text === "string" ? text.trim() : "";
-      if (!cleanText) throw new Error("Empty message");
-      const targetPeer = activeChatPeerId || receiver || CHAT_PARTNER;
-      const res = await fetch(`${API_BASE}/api/messages`, {
-        method: "POST",
-        headers: buildWorkerAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          receiver_id: targetPeer,
-          text: cleanText
-        })
-      });
-      if (!res.ok) throw new Error(`Chat error: ${res.status}`);
-      return await res.json();
-    };
-
-    fetchChatMessages = async function(userA, userB) {
-      const targetPeer = activeChatPeerId || userB || CHAT_PARTNER;
-      const params = new URLSearchParams({ peer_id: targetPeer });
-      const res = await fetch(`${API_BASE}/api/messages?${params.toString()}`, {
-        headers: buildWorkerAuthHeaders()
-      });
-      if (!res.ok) throw new Error(`Chat fetch error: ${res.status}`);
-      const data = await res.json();
-      return Array.isArray(data.messages) ? data.messages : [];
-    };
-
-    const _origSyncChatFromD1 = syncChatFromD1;
-    syncChatFromD1 = async function() {
-      await loadChatInboxThreads();
-      await _origSyncChatFromD1();
-    };
-
-    uploadVideo = async function(file, audioMeta = {}) {
-      if (!file) throw new Error("No video file selected");
-      const pubAuthor = resolvePublicDisplayName(loggedInUser);
-      const uid = isFounderAccount(pubAuthor) ? "2friend_founder" : (pubAuthor.toLowerCase().replace(/\s+/g, "_") || "guest");
-      const capText = (audioMeta.caption || document.getElementById("videoCaptionInput")?.value || "").trim();
-
-      const formData = new FormData();
-      formData.append("video", file);
-      formData.append("username", uid);
-      formData.append("display_name", pubAuthor);
-      formData.append("title", capText);
-      formData.append("caption", capText);
-      formData.append("duration_sec", String(MAX_VIDEO_DURATION_SEC));
-      formData.append("resolution", "auto");
-
-      const res = await fetch(`${API_BASE}/api/upload-video`, {
-        method: "POST",
-        headers: buildWorkerAuthHeaders(),
-        body: formData
-      });
-      if (!res.ok) throw new Error(`Upload error: ${res.status}`);
-      const data = await res.json();
-      return data.video ? { ...data, ...data.video } : data;
-    };
-
-    // Initial sync with Worker v4.1 /api/users
-    setTimeout(() => { syncUsersFromWorker(); }, 600);
-
   </script>
 </body>
   </html>
