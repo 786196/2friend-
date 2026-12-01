@@ -2041,7 +2041,7 @@
 
       <div class="reels-feed" id="reelsFeedContainer">
         <div class="reel-slide" data-reel-id="reel-1" data-author="2friend founder" data-views="0" data-audio-track="none" data-audio-mode="both">
-          <video id="vid-1" src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4" poster="logo.png" loop playsinline webkit-playsinline preload="auto" onclick="handleSingleTapFullscreen(event, 'vid-1', 'ctrl-1', 'spk-1')" controlsList="nodownload" disablePictureInPicture oncontextmenu="return false;"></video>
+          <video id="vid-1" src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4" data-fallback-src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4" poster="logo.png" loop playsinline webkit-playsinline preload="auto" onclick="handleSingleTapFullscreen(event, 'vid-1', 'ctrl-1', 'spk-1')" controlsList="nodownload" disablePictureInPicture oncontextmenu="return false;"></video>
           <div class="center-controls-overlay" id="ctrl-1" style="display:none;">
             <button class="center-speaker-btn" id="spk-1" onclick="event.stopPropagation(); toggleSpeakerOnly('vid-1', 'spk-1')" aria-label="Sound">🔊</button>
             <div class="center-play-btn" onclick="event.stopPropagation(); togglePlayPauseOnly('vid-1', 'ctrl-1', 'spk-1')">▶</div>
@@ -4158,13 +4158,24 @@
     }
 
     async function fetchServerFeedReels() {
-      const res = await fetch(`${API_BASE}/api/videos`);
-      if (!res.ok) throw new Error(`Feed error: ${res.status}`);
-      const data = await res.json();
-      if (Array.isArray(data)) return data;
-      if (Array.isArray(data.videos)) return data.videos;
-      if (Array.isArray(data.reels)) return data.reels;
-      if (Array.isArray(data.items)) return data.items;
+      const endpoints = [
+        `${API_BASE}/api/videos?all=1&_t=${Date.now()}`,
+        `${API_BASE}/api/videos?_t=${Date.now()}`,
+        `${API_BASE}/api/reels?_t=${Date.now()}`
+      ];
+      for (const ep of endpoints) {
+        try {
+          const res = await fetch(ep, { cache: "no-store" });
+          if (!res.ok) continue;
+          const data = await res.json();
+          const list = Array.isArray(data)
+            ? data
+            : (Array.isArray(data.videos) ? data.videos
+              : (Array.isArray(data.reels) ? data.reels
+                : (Array.isArray(data.items) ? data.items : [])));
+          if (list.length > 0) return list;
+        } catch (e) {}
+      }
       return [];
     }
 
@@ -4194,6 +4205,11 @@
           const existingSlide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(reelId)}"]`);
           if (existingSlide) {
             existingSlide.dataset.views = String(realViews);
+            const existingVid = existingSlide.querySelector("video");
+            if (existingVid && (!existingVid.getAttribute("src") || existingVid.error)) {
+              existingVid.src = videoUrl;
+              existingVid.load();
+            }
             return;
           }
 
@@ -5368,10 +5384,10 @@
       videoEl.addEventListener("error", function () {
         if (!videoEl.dataset.retriedOnce && videoEl.src) {
           videoEl.dataset.retriedOnce = "true";
-          const currentSrc = videoEl.src;
+          const nextSrc = videoEl.dataset.fallbackSrc || videoEl.src;
           videoEl.removeAttribute("src");
           videoEl.load();
-          videoEl.src = currentSrc;
+          videoEl.src = nextSrc;
           videoEl.load();
         }
       });
@@ -5602,8 +5618,8 @@
       stopRoyaltyFreeAudio();
       document.querySelectorAll('#reelsFeedContainer video').forEach(v => {
         if (v.id !== activeVideoId) {
-          v.pause();
           v.muted = true;
+          try { v.pause(); } catch (e) {}
           const idx = v.id.replace('vid-', '');
           const ctrl = document.getElementById('ctrl-' + idx);
           if (ctrl) ctrl.style.display = 'none';
@@ -5642,6 +5658,15 @@
       }
 
       enforceMaxTwoVideoPreload();
+
+      // Ensure every user's video in the feed has a visible frame ready (no black screen)
+      slides.forEach(slide => {
+        const v = slide.querySelector('video');
+        if (v && v.dataset.frameReady !== "true") {
+          v.dataset.frameReady = "true";
+          prepareVideoFrame(v);
+        }
+      });
 
       const activeVid = bestSlide.querySelector('video');
       if (activeVid) {
