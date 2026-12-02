@@ -8,8 +8,10 @@
   <link rel="apple-touch-icon" href="1795486781322.png">
   <link rel="manifest" href="manifest.json">
 
+  <!-- Google Identity Services (Google Login) -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 
+  <!-- OneSignal Push Notifications -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
     window.OneSignalDeferred = window.OneSignalDeferred || [];
@@ -27,6 +29,11 @@
       }
     });
   </script>
+
+  <!-- Firebase App & Auth SDK (Compat for direct HTML usage) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+
   <style>
     * {
       box-sizing: border-box;
@@ -37,15 +44,13 @@
       user-select: none;
       -webkit-touch-callout: none;
       -webkit-tap-highlight-color: transparent;
-      tap-highlight-color: transparent;
       outline: none;
     }
     input, textarea, select {
       -webkit-user-select: text;
       user-select: text;
-      -webkit-tap-highlight-color: transparent;
     }
-    body {
+    html, body {
       background-color: #000;
       color: #fff;
       height: 100dvh;
@@ -56,6 +61,7 @@
       min-height: 0;
     }
 
+    /* AUTH SCREEN */
     #auth-screen {
       position: fixed;
       inset: 0;
@@ -77,8 +83,8 @@
       text-align: center;
     }
     .auth-logo-img {
-      width: 78px;
-      height: 78px;
+      width: 74px;
+      height: 74px;
       border-radius: 20px;
       object-fit: cover;
       margin: 0 auto 8px;
@@ -97,8 +103,23 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       min-height: 44px;
+    }
+    .google-fallback-btn {
+      width: 100%;
+      background: #fff;
+      color: #111;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
     }
     .auth-divider {
       display: flex;
@@ -168,13 +189,14 @@
       word-break: break-word;
     }
 
+    /* HEADER & NAVIGATION */
     header {
       height: 50px;
       background: #111;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 0 16px;
+      padding: 0 14px;
       border-bottom: 1px solid #262626;
       z-index: 50;
       flex-shrink: 0;
@@ -201,7 +223,7 @@
     .header-right {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
     .lang-dropdown {
       background: #1e1e1e;
@@ -210,7 +232,7 @@
       padding: 4px 8px;
       border-radius: 6px;
       font-size: 12px;
-      max-width: 130px;
+      max-width: 115px;
     }
 
     nav {
@@ -226,7 +248,7 @@
     .nav-tab {
       background: none;
       border: none;
-      color: #777;
+      color: #888;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -234,26 +256,12 @@
       height: 40px;
       cursor: pointer;
       position: relative;
+      font-size: 20px;
       transition: color 0.2s, transform 0.15s;
     }
     .nav-tab.active {
       color: #fff;
       transform: scale(1.08);
-    }
-    .nav-tab.active.notif-tab {
-      color: #1877f2;
-    }
-    .nav-tab svg {
-      width: 23px;
-      height: 23px;
-      stroke: currentColor;
-      fill: none;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-    .nav-tab.active svg.fill-active {
-      fill: currentColor;
     }
     .notif-badge {
       position: absolute;
@@ -268,44 +276,7 @@
       line-height: 1.1;
     }
 
-    .ad-banner-strip {
-      background: linear-gradient(90deg, #161822, #1f2433);
-      border: 1px solid #2e3446;
-      border-radius: 8px;
-      padding: 7px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 11.5px;
-      color: #e5e7eb;
-    }
-    .ad-tag-pill {
-      background: #f59e0b;
-      color: #000;
-      font-weight: 800;
-      font-size: 9.5px;
-      padding: 2px 5px;
-      border-radius: 4px;
-      flex-shrink: 0;
-    }
-    .reel-bottom-ad-bar {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 32px;
-      background: rgba(14, 16, 22, 0.96);
-      border-top: 1px solid #262a36;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 12px;
-      font-size: 11px;
-      color: #d1d5db;
-      z-index: 22;
-    }
-
+    /* MAIN APP BODY - MIN-HEIGHT:0 FIX FOR BLACK SCREEN */
     .app-body {
       flex: 1;
       min-height: 0;
@@ -327,6 +298,7 @@
       display: flex;
     }
 
+    /* CIRCULAR STORIES BAR (Facebook/Instagram style) */
     .stories-bar {
       display: flex;
       align-items: flex-start;
@@ -337,45 +309,21 @@
       overflow-x: auto;
       flex-shrink: 0;
       scrollbar-width: none;
-      position: sticky;
-      top: 0;
       z-index: 25;
     }
     .stories-bar::-webkit-scrollbar { display: none; }
-
     .circle-story-item {
-      width: 74px;
+      width: 70px;
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 5px;
       cursor: pointer;
-      transition: transform 0.14s ease;
     }
-    .circle-story-item:active {
-      transform: scale(0.95);
-    }
-    .story-inline-ad-card {
-      width: 84px;
-      height: 90px;
-      flex-shrink: 0;
-      background: #141720;
-      border: 1px solid #2c3244;
-      border-radius: 12px;
-      padding: 6px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: center;
-      text-align: center;
-      font-size: 10px;
-      color: #d1d5db;
-    }
-
     .circle-story-ring {
-      width: 68px;
-      height: 68px;
+      width: 64px;
+      height: 64px;
       border-radius: 50%;
       padding: 2.5px;
       position: relative;
@@ -387,87 +335,53 @@
     .circle-story-item.your-story-item .circle-story-ring {
       background: #2b2b2b;
     }
-    .circle-story-item.seen-story .circle-story-ring {
-      background: #3a3a3a;
-    }
-
     .circle-story-inner {
       width: 100%;
       height: 100%;
       border-radius: 50%;
-      background: #121212;
+      background: #141414;
       border: 2.5px solid #0b0b0b;
       overflow: hidden;
-      position: relative;
       display: flex;
       justify-content: center;
       align-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
     }
-    .circle-story-inner img,
-    .circle-story-inner video {
+    .circle-story-inner img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
     }
-    .circle-story-text-thumb {
-      width: 100%;
-      height: 100%;
-      background: linear-gradient(145deg, #1e293b, #0f172a 55%, #1d4ed8);
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      padding: 6px;
-      text-align: center;
-      font-size: 9px;
-      font-weight: 700;
-      color: #fff;
-      line-height: 1.15;
-      overflow: hidden;
-    }
-    .circle-story-initial {
-      width: 100%;
-      height: 100%;
-      background: #1f2937;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      font-size: 18px;
-      font-weight: 800;
-      color: #fff;
-    }
-
     .circle-story-plus-badge {
       position: absolute;
       bottom: 0;
       right: 0;
-      width: 22px;
-      height: 22px;
+      width: 21px;
+      height: 21px;
       border-radius: 50%;
       background: #1877f2;
       border: 2px solid #0b0b0b;
       color: #fff;
+      font-size: 14px;
+      font-weight: 900;
       display: flex;
       justify-content: center;
       align-items: center;
-      z-index: 3;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
     }
-
     .circle-story-label {
       width: 100%;
       text-align: center;
       font-size: 11px;
-      font-weight: 500;
       color: #f1f1f1;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .circle-story-item.seen-story .circle-story-label {
-      color: #9a9a9a;
-    }
 
+    /* REELS FEED - MIN-HEIGHT:0 FIX */
     .reels-feed {
       flex: 1;
       min-height: 0;
@@ -475,6 +389,7 @@
       scroll-snap-type: y mandatory;
       scrollbar-width: none;
       -webkit-overflow-scrolling: touch;
+      background: #050508;
     }
     .reels-feed::-webkit-scrollbar { display: none; }
     .reel-slide {
@@ -484,7 +399,7 @@
       scroll-snap-align: start;
       scroll-snap-stop: always;
       position: relative;
-      background: #050508;
+      background: #07090f;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -512,19 +427,6 @@
       z-index: 12;
       font-size: 13px;
     }
-
-    .reels-feed.tf-feed-fullscreen {
-      position: fixed !important;
-      inset: 0 !important;
-      width: 100vw !important;
-      height: 100dvh !important;
-      z-index: 900 !important;
-      background: #000 !important;
-    }
-    .reel-slide.tf-slide-fullscreen video {
-      object-fit: contain !important;
-    }
-
     .center-controls-overlay {
       position: absolute;
       display: flex;
@@ -532,28 +434,15 @@
       align-items: center;
       gap: 14px;
       z-index: 15;
-      pointer-events: auto;
-    }
-    .center-speaker-btn {
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      background: rgba(0, 0, 0, 0.65);
-      border: 1.5px solid rgba(255, 255, 255, 0.7);
-      color: #fff;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      cursor: pointer;
     }
     .center-play-btn {
-      width: 68px;
-      height: 68px;
+      width: 64px;
+      height: 64px;
       border-radius: 50%;
       background: rgba(0, 0, 0, 0.65);
       border: 2px solid rgba(255, 255, 255, 0.9);
       color: #fff;
-      font-size: 26px;
+      font-size: 24px;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -564,7 +453,7 @@
       position: absolute;
       bottom: 76px;
       left: 12px;
-      right: 72px;
+      right: 70px;
       z-index: 25;
       text-shadow: 0 1px 4px rgba(0,0,0,0.9);
     }
@@ -575,11 +464,6 @@
       display: flex;
       align-items: center;
       gap: 6px;
-    }
-    .reel-author-link {
-      cursor: pointer;
-      text-decoration: none;
-      color: #fff;
     }
     .follow-chip {
       background: #ff2a6d;
@@ -592,7 +476,6 @@
       cursor: pointer;
     }
     .reel-desc { font-size: 13px; color: #f1f1f1; line-height: 1.3; }
-    .reel-music { font-size: 11px; color: #4ade80; margin-top: 4px; font-weight: 600; }
     .reel-side-actions {
       position: absolute;
       bottom: 76px;
@@ -611,24 +494,23 @@
       background: rgba(25, 25, 25, 0.82);
       border: 1px solid rgba(255,255,255,0.22);
       color: #fff;
-      font-size: 17px;
+      font-size: 16px;
       display: flex;
       justify-content: center;
       align-items: center;
       cursor: pointer;
-      transition: transform 0.15s, color 0.15s, border-color 0.15s;
     }
     .side-btn.liked { color: #ff2a6d; border-color: #ff2a6d; }
-    .side-btn.bookmarked { color: #facc15; border-color: #facc15; background: rgba(250, 204, 21, 0.18); }
     .side-count { font-size: 10.5px; font-weight: 600; text-shadow: 0 1px 3px #000; }
 
+    /* TIMELINE & BANNER AD BAR */
     .reel-timeline-wrap {
       position: absolute;
       bottom: 32px;
       left: 0;
       right: 0;
       z-index: 25;
-      padding: 6px 12px 6px;
+      padding: 6px 12px;
       background: linear-gradient(to top, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0));
       display: flex;
       flex-direction: column;
@@ -637,49 +519,56 @@
     .reel-time-row {
       display: flex;
       justify-content: space-between;
-      align-items: center;
       font-size: 11px;
       font-weight: 600;
       color: #e5e7eb;
-      font-variant-numeric: tabular-nums;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
     }
     .reel-seek-bar {
       width: 100%;
-      height: 16px;
+      height: 14px;
       display: flex;
       align-items: center;
       cursor: pointer;
-      touch-action: none;
     }
     .reel-seek-track {
       width: 100%;
       height: 3.5px;
       background: rgba(255, 255, 255, 0.3);
       border-radius: 3px;
-      position: relative;
-      overflow: visible;
     }
     .reel-seek-fill {
       height: 100%;
       width: 0%;
       background: linear-gradient(90deg, #ff2a6d, #ff9933);
       border-radius: 3px;
-      position: relative;
     }
-    .reel-seek-thumb {
+    .reel-bottom-ad-bar {
       position: absolute;
-      right: -5px;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 32px;
+      background: rgba(14, 16, 22, 0.96);
+      border-top: 1px solid #262a36;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 11px;
+      color: #d1d5db;
+      z-index: 22;
+    }
+    .ad-tag-pill {
+      background: #f59e0b;
+      color: #000;
+      font-weight: 800;
+      font-size: 9.5px;
+      padding: 2px 5px;
+      border-radius: 4px;
     }
 
-    .create-wrapper {
+    /* COMMON PANEL STYLES FOR CREATE / CHAT / NOTIF / PROFILE */
+    .panel-scroll {
       flex: 1;
       min-height: 0;
       padding: 16px;
@@ -687,38 +576,33 @@
       display: flex;
       flex-direction: column;
       align-items: center;
+      gap: 12px;
     }
-    .rule-card {
+    .card-box {
+      width: 100%;
+      max-width: 420px;
       background: #141414;
       border: 1px solid #2a2a2a;
-      border-radius: 10px;
-      padding: 12px;
-      width: 100%;
-      max-width: 400px;
-      margin-bottom: 12px;
-      font-size: 12px;
-      color: #ccc;
+      border-radius: 12px;
+      padding: 14px;
     }
-    .rule-card strong { color: #4ade80; }
     .drop-zone {
       width: 100%;
-      max-width: 400px;
+      max-width: 420px;
       border: 2px dashed #444;
       border-radius: 14px;
       padding: 20px 14px;
       text-align: center;
       background: #111;
       cursor: pointer;
-      margin-bottom: 12px;
     }
     .upload-preview-box {
       width: 100%;
-      max-width: 400px;
+      max-width: 420px;
       background: #0d0d0d;
       border: 1px solid #2b2b2b;
       border-radius: 12px;
       padding: 10px;
-      margin-bottom: 12px;
       display: none;
       flex-direction: column;
       gap: 8px;
@@ -732,18 +616,17 @@
     }
     .caption-input {
       width: 100%;
-      max-width: 400px;
+      max-width: 420px;
       background: #1a1a1a;
       border: 1px solid #333;
       color: #fff;
-      padding: 10px;
+      padding: 10px 12px;
       border-radius: 8px;
       font-size: 13px;
-      margin-bottom: 12px;
     }
     .primary-btn {
       width: 100%;
-      max-width: 400px;
+      max-width: 420px;
       background: linear-gradient(45deg, #ff2a6d, #ff9933);
       color: #fff;
       border: none;
@@ -754,41 +637,164 @@
       cursor: pointer;
     }
     .primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ONE-ON-ONE TEXT CHAT */
+    .chat-messages {
+      width: 100%;
+      max-width: 420px;
+      flex: 1;
+      min-height: 180px;
+      background: #101014;
+      border: 1px solid #262626;
+      border-radius: 12px;
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chat-bubble {
+      max-width: 80%;
+      padding: 8px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.35;
+    }
+    .chat-bubble.incoming {
+      background: #1f2430;
+      align-self: flex-start;
+    }
+    .chat-bubble.outgoing {
+      background: #ff2a6d;
+      align-self: flex-end;
+    }
+    .chat-input-row {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      gap: 8px;
+    }
   </style>
 </head>
 <body oncontextmenu="return false;">
 
+  <!-- AUTH / LOGIN MODAL -->
+  <div id="auth-screen">
+    <div class="auth-card">
+      <img src="1795486781322.png" alt="2friend" class="auth-logo-img" onerror="this.style.display='none'">
+      <div class="auth-logo">2friend</div>
+      <p style="font-size:12px; color:#9ca3af; margin-bottom:14px;">India's Own Short Video & Social App</p>
+
+      <!-- Google Login -->
+      <div class="google-login-wrap">
+        <div id="g_id_onload"
+             data-client_id="YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com"
+             data-callback="handleGoogleCredentialResponse"
+             data-auto_prompt="false">
+        </div>
+        <div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline" data-text="continue_with" data-shape="rectangular"></div>
+        <button type="button" class="google-fallback-btn" style="margin-top:8px;" onclick="loginWithGoogle()">
+          <span>G</span> <span>Google से लॉगिन करें</span>
+        </button>
+      </div>
+
+      <div class="auth-divider">या ईमेल / यूज़रनेम से जारी रखें</div>
+
+      <div class="auth-tabs">
+        <button type="button" id="tabLoginBtn" class="auth-tab-btn active" onclick="setAuthMode('login')">लॉगिन</button>
+        <button type="button" id="tabSignupBtn" class="auth-tab-btn" onclick="setAuthMode('signup')">नया अकाउंट</button>
+      </div>
+
+      <input type="text" id="loginUsername" class="auth-input" placeholder="Verender Rawat">
+      <input type="password" id="loginPassword" class="auth-input" placeholder="पासवर्ड दर्ज करें">
+      <input type="password" id="confirmPasswordInput" class="auth-input" placeholder="पासवर्ड दोबारा दर्ज करें" style="display:none;">
+      <div id="authErrorMsg" class="auth-error"></div>
+      <button type="button" id="authSubmitBtn" class="auth-btn" onclick="submitEmailOrDemoAuth()">लॉगिन करें</button>
+      <button type="button" style="background:none; border:none; color:#9ca3af; font-size:12px; margin-top:10px; cursor:pointer;" onclick="enterAsFounder()">सीधे 2friend founder के रूप में प्रवेश करें →</button>
+    </div>
+  </div>
+
+  <!-- HEADER -->
   <header>
     <div class="brand-wrap">
-      <img src="logo.png" alt="2friend" class="header-logo-img" onerror="this.style.display='none'">
+      <img src="1795486781322.png" alt="2friend" class="header-logo-img" onerror="this.style.display='none'">
       <div class="brand-logo">2friend</div>
     </div>
     <div class="header-right">
+      <select id="langSelect" class="lang-dropdown" onchange="changeAppLanguage(this.value)">
+        <option value="hi">हिन्दी</option>
+        <option value="en">English</option>
+      </select>
       <span id="displayUser" style="font-size: 12px; color: #4ade80; font-weight: 700;">2friend founder</span>
     </div>
   </header>
 
+  <!-- ALL 5 NAVIGATION TABS -->
   <nav>
-    <button class="nav-tab active" onclick="switchTab('home', this)">🏠</button>
-    <button class="nav-tab" onclick="switchTab('create', this)">➕</button>
+    <button class="nav-tab active" title="Home" onclick="switchTab('home', this)">🏠</button>
+    <button class="nav-tab" title="Create Video" onclick="switchTab('create', this)">➕</button>
+    <button class="nav-tab" title="1-on-1 Text Chat" onclick="switchTab('chat', this)">💬</button>
+    <button class="nav-tab notif-tab" title="Notifications" onclick="switchTab('notifications', this)">
+      🔔<span class="notif-badge" id="notifCountBadge">2</span>
+    </button>
+    <button class="nav-tab" title="Profile" onclick="switchTab('profile', this)">👤</button>
   </nav>
 
+  <!-- APP BODY -->
   <div class="app-body">
+
+    <!-- 1. HOME SCREEN (CIRCULAR STORIES + REELS FEED) -->
     <div id="view-home" class="screen-view active">
+      <div class="stories-bar" id="storiesBar">
+        <div class="circle-story-item your-story-item" onclick="addNewStoryPrompt()">
+          <div class="circle-story-ring">
+            <div class="circle-story-inner">2F</div>
+            <div class="circle-story-plus-badge">+</div>
+          </div>
+          <div class="circle-story-label">Your Story</div>
+        </div>
+        <div class="circle-story-item" onclick="openStoryModal('2friend founder', '2friend पर आपका स्वागत है! 24 घंटे की स्टोरी।')">
+          <div class="circle-story-ring">
+            <div class="circle-story-inner" style="background:#1d4ed8;">2F</div>
+          </div>
+          <div class="circle-story-label">2friend founder</div>
+        </div>
+      </div>
+
       <div class="reels-feed" id="reelsFeedContainer">
         <div class="reel-slide" data-reel-id="reel-1" data-author="2friend founder">
-          <video id="vid-1" src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4" poster="logo.png" loop playsinline webkit-playsinline preload="auto" onclick="togglePlayState('vid-1', 'ctrl-1')"></video>
+          <video id="vid-1" src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4" loop playsinline webkit-playsinline preload="auto" onclick="togglePlayState('vid-1', 'ctrl-1')"></video>
           <div class="video-error-notice" id="err-vid-1">
-            <strong>⚠️ वीडियो चलाया नहीं जा सका</strong>
-            <span>यह फ़ॉर्मेट या लिंक इस डिवाइस पर सपोर्ट नहीं हो रहा है।</span>
+            <strong>⚠️ वीडियो लोड नहीं हो सका</strong>
+            <span>यह वीडियो फ़ॉर्मेट इस ब्राउज़र पर समर्थित नहीं है।</span>
           </div>
           <div class="center-controls-overlay" id="ctrl-1" style="display:none;">
             <div class="center-play-btn" onclick="event.stopPropagation(); togglePlayState('vid-1', 'ctrl-1')">▶</div>
           </div>
+
           <div class="reel-bottom-info">
-            <div class="reel-user">2friend founder</div>
-            <div class="reel-desc">2friend ऐप पर आपका स्वागत है! #2friend #India</div>
+            <div class="reel-user">
+              <span>2friend founder</span>
+              <button class="follow-chip" onclick="toggleFollow(this)">Follow</button>
+            </div>
+            <div class="reel-desc">2friend ऐप पर आपका स्वागत है! सभी वीडियो क्वालिटी सपोर्ट (480p, 720p, 1080p) #2friend #India</div>
           </div>
+
+          <div class="reel-side-actions">
+            <div class="side-btn-wrap">
+              <button class="side-btn" onclick="toggleLike(this, 'like-cnt-1')">❤️</button>
+              <span class="side-count" id="like-cnt-1">124</span>
+            </div>
+            <div class="side-btn-wrap">
+              <button class="side-btn" onclick="switchTab('chat', document.querySelectorAll('.nav-tab')[2])">💬</button>
+              <span class="side-count">Chat</span>
+            </div>
+            <div class="side-btn-wrap">
+              <button class="side-btn" onclick="shareReelLink()">↗️</button>
+              <span class="side-count">Share</span>
+            </div>
+          </div>
+
           <div class="reel-timeline-wrap" onclick="event.stopPropagation()">
             <div class="reel-time-row">
               <span id="time-cur-vid-1">00:00</span>
@@ -796,28 +802,36 @@
             </div>
             <div class="reel-seek-bar" id="seek-bar-vid-1" onclick="seekVideoFromBar(event, 'vid-1')">
               <div class="reel-seek-track">
-                <div class="reel-seek-fill" id="seek-fill-vid-1">
-                  <div class="reel-seek-thumb"></div>
-                </div>
+                <div class="reel-seek-fill" id="seek-fill-vid-1"></div>
               </div>
             </div>
+          </div>
+
+          <!-- AppLovin MAX / Google / Unity / Meta Banner Strip -->
+          <div class="reel-bottom-ad-bar">
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span class="ad-tag-pill">AD</span>
+              <span>AppLovin MAX • Google • Unity • Meta Banner</span>
+            </div>
+            <span style="color:#60a5fa; font-weight:700;">Sponsored</span>
           </div>
         </div>
       </div>
     </div>
 
+    <!-- 2. CREATE / UPLOAD VIDEO SCREEN -->
     <div id="view-create" class="screen-view">
-      <div class="create-wrapper">
-        <h3 style="margin-bottom: 12px;">नया वीडियो अपलोड करें</h3>
-        <div class="rule-card">
-          <div>✅ <strong>अधिकतम समय:</strong> 1 मिनट (60 सेकंड)</div>
-          <div style="margin-top:3px;">✅ <strong>क्वालिटी सपोर्ट:</strong> MP4 / WebM / मोबाइल वीडियो</div>
+      <div class="panel-scroll">
+        <h3>नया वीडियो अपलोड करें</h3>
+        <div class="card-box" style="font-size:12px; color:#ccc;">
+          <div>✅ <strong>अधिकतम अवधि:</strong> 60 सेकंड (1 मिनट)</div>
+          <div style="margin-top:4px;">✅ <strong>वीडियो क्वालिटी:</strong> सभी मोबाइल वीडियो स्वीकार्य (480p, 720p, 1080p)</div>
         </div>
 
         <div class="drop-zone" onclick="document.getElementById('videoFileInput').click()">
           <div style="font-size: 32px; margin-bottom: 6px;">🎬</div>
           <div id="selectedFileName" style="font-weight: bold; margin-bottom: 2px;">मोबाइल से वीडियो चुनें</div>
-          <div style="font-size: 11px; color: #888;">वीडियो चुनते ही प्रीव्यू दिखेगा</div>
+          <div style="font-size: 11px; color: #888;">वीडियो चुनते ही तुरंत प्रीव्यू दिखेगा</div>
           <input type="file" id="videoFileInput" accept="video/*,.mp4,.mov,.webm,.3gp,.m4v" style="display:none;" onchange="handleVideoPicked(this)">
         </div>
 
@@ -831,27 +845,200 @@
         </div>
 
         <input type="text" id="videoCaptionInput" class="caption-input" placeholder="वीडियो का कैप्शन लिखें (#hashtags)...">
-        <button id="publishBtn" class="primary-btn" onclick="publishVideoToFeed()" disabled>फ़ीड में जोड़ें</button>
-        <div id="uploadFeedback" style="margin-top: 12px; font-size: 12px; color: #4ade80; text-align: center;"></div>
+        <button id="publishBtn" class="primary-btn" onclick="publishVideoToFeed()" disabled>फ़ीड में पोस्ट करें</button>
+        <div id="uploadFeedback" style="font-size: 12px; color: #4ade80; text-align: center;"></div>
       </div>
     </div>
+
+    <!-- 3. ONE-ON-ONE TEXT CHAT SCREEN (Text Only - No Media/Group/Calls) -->
+    <div id="view-chat" class="screen-view">
+      <div class="panel-scroll">
+        <div class="card-box" style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <div style="font-weight:700; font-size:14px;">💬 1-on-1 Text Chat</div>
+            <div style="font-size:11px; color:#9ca3af;">केवल पर्सनल टेक्स्ट मैसेज (फ़ोटो/फ़ाइल/कॉल बंद)</div>
+          </div>
+          <span style="font-size:11px; color:#4ade80;">● Online</span>
+        </div>
+
+        <div class="chat-messages" id="chatMessagesBox">
+          <div class="chat-bubble incoming">नमस्ते! 2friend के 1-on-1 टेक्स्ट चैट में आपका स्वागत है।</div>
+        </div>
+
+        <div class="chat-input-row">
+          <input type="text" id="chatTextInput" class="caption-input" placeholder="सिर्फ़ टेक्स्ट संदेश लिखें..." onkeydown="if(event.key==='Enter') sendTextChat()">
+          <button class="primary-btn" style="width:auto; padding:0 18px;" onclick="sendTextChat()">भेजें</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. NOTIFICATIONS SCREEN -->
+    <div id="view-notifications" class="screen-view">
+      <div class="panel-scroll">
+        <div class="card-box" style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>🔔 नोटिफिकेशन</h3>
+          <button style="background:#262626; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:11px; cursor:pointer;" onclick="markAllNotificationsRead()">सभी पढ़ा हुआ करें</button>
+        </div>
+        <div class="card-box" style="font-size:13px;">
+          <div style="font-weight:700; color:#4ade80;">2friend अपडेट</div>
+          <div style="color:#d1d5db; margin-top:4px;">आपका प्रोफ़ाइल <strong>2friend founder</strong> के रूप में सक्रिय है।</div>
+        </div>
+        <div class="card-box" style="font-size:13px;">
+          <div style="font-weight:700; color:#60a5fa;">विज्ञापन नेटवर्क</div>
+          <div style="color:#d1d5db; margin-top:4px;">AppLovin MAX मुख्य बैनर नेटवर्क (Google, Unity, Meta के साथ) तैयार है।</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. PROFILE SCREEN (2friend founder - No Logout/Delete, Manual Reward Approval) -->
+    <div id="view-profile" class="screen-view">
+      <div class="panel-scroll">
+        <div class="card-box" style="text-align:center;">
+          <div style="width:72px; height:72px; border-radius:50%; background:linear-gradient(45deg,#ff9933,#ff2a6d); margin:0 auto 10px; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:900;">2F</div>
+          <div style="font-size:18px; font-weight:800; color:#fff;">2friend founder</div>
+          <div style="font-size:12px; color:#9ca3af; margin-top:4px;">Official Founder Profile • India</div>
+          <div style="display:flex; justify-content:space-around; margin-top:14px; padding-top:12px; border-top:1px solid #262626;">
+            <div><strong id="profileVideoCount">1</strong><div style="font-size:11px; color:#9ca3af;">Videos</div></div>
+            <div><strong>24h</strong><div style="font-size:11px; color:#9ca3af;">Stories</div></div>
+            <div><strong>Active</strong><div style="font-size:11px; color:#4ade80;">Status</div></div>
+          </div>
+        </div>
+
+        <!-- Manual Screen-Time Reward Approval Controls -->
+        <div class="card-box">
+          <div style="font-weight:700; font-size:14px; margin-bottom:6px;">✅ मैन्युअल स्क्रीन-टाइम रिवॉर्ड अप्रूवल</div>
+          <div style="font-size:11.5px; color:#9ca3af; margin-bottom:10px;">रिवॉर्ड राशि चुनें और स्वयं अप्रूव करें:</div>
+          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px;">
+            <button type="button" class="auth-tab-btn active" onclick="selectRewardSlab(20, this)">₹20</button>
+            <button type="button" class="auth-tab-btn" onclick="selectRewardSlab(40, this)">₹40</button>
+            <button type="button" class="auth-tab-btn" onclick="selectRewardSlab(100, this)">₹100</button>
+            <button type="button" class="auth-tab-btn" onclick="selectRewardSlab(200, this)">₹200</button>
+          </div>
+          <button type="button" class="primary-btn" onclick="approveSelectedReward()">चयनित राशि स्वयं अप्रूव करें</button>
+          <div id="rewardApprovalStatus" style="font-size:12px; color:#4ade80; margin-top:8px; text-align:center;"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SIMPLE STORY VIEWER MODAL -->
+  <div id="storyViewerModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.94); z-index:1100; flex-direction:column; justify-content:center; align-items:center; padding:24px; text-align:center;" onclick="this.style.display='none'">
+    <div style="font-size:14px; color:#4ade80; font-weight:700; margin-bottom:10px;" id="storyViewerAuthor">2friend founder</div>
+    <div style="background:#141414; border:1px solid #2c2c2c; border-radius:16px; padding:28px 20px; max-width:340px; width:100%; font-size:16px; line-height:1.45;" id="storyViewerText"></div>
+    <div style="font-size:11px; color:#9ca3af; margin-top:14px;">बंद करने के लिए कहीं भी टैप करें</div>
   </div>
 
   <script>
+    // Firebase Configuration Placeholder (Replace keys with your exact Firebase project config)
+    const firebaseConfig = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_FIREBASE_APP_ID"
+    };
+
+    let firebaseAuth = null;
+    try {
+      if (window.firebase && firebaseConfig.apiKey !== "YOUR_FIREBASE_API_KEY") {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(firebaseConfig);
+        }
+        firebaseAuth = firebase.auth();
+      }
+    } catch (e) {
+      console.log("Firebase init skipped:", e);
+    }
+
+    window.getFirebaseIdToken = async function(forceRefresh = false) {
+      try {
+        if (firebaseAuth && firebaseAuth.currentUser) {
+          return await firebaseAuth.currentUser.getIdToken(forceRefresh);
+        }
+      } catch (e) {}
+      return "";
+    };
+
     const API_BASE = "https://still-star-01fc.sanchirawat786.workers.dev";
     const MAX_VIDEO_DURATION_SEC = 60;
+    let authMode = "login";
     let pickedVideoFile = null;
     let pickedVideoUrl = null;
     let vidSeq = 1;
+    let selectedRewardAmount = 20;
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      document.getElementById("tabLoginBtn").classList.toggle("active", mode === "login");
+      document.getElementById("tabSignupBtn").classList.toggle("active", mode === "signup");
+      document.getElementById("confirmPasswordInput").style.display = mode === "signup" ? "block" : "none";
+      document.getElementById("authSubmitBtn").textContent = mode === "signup" ? "अकाउंट बनाएँ" : "लॉगिन करें";
+      document.getElementById("authErrorMsg").textContent = "";
+    }
+
+    function enterAsFounder() {
+      document.getElementById("auth-screen").style.display = "none";
+      document.getElementById("displayUser").textContent = "2friend founder";
+      const firstVid = document.getElementById("vid-1");
+      if (firstVid) {
+        firstVid.play().catch(() => {
+          firstVid.muted = true;
+          firstVid.play().catch(() => {});
+        });
+      }
+    }
+
+    async function loginWithGoogle() {
+      const errEl = document.getElementById("authErrorMsg");
+      errEl.textContent = "";
+      try {
+        if (firebaseAuth) {
+          const provider = new firebase.auth.GoogleAuthProvider();
+          await firebaseAuth.signInWithPopup(provider);
+          enterAsFounder();
+          return;
+        }
+      } catch (err) {
+        errEl.textContent = "Google लॉगिन संदेश: " + (err.message || "कृपया Firebase कॉन्फ़िगरेशन जांचें");
+        return;
+      }
+      enterAsFounder();
+    }
+
+    function handleGoogleCredentialResponse(response) {
+      if (response && response.credential) {
+        enterAsFounder();
+      }
+    }
+
+    function submitEmailOrDemoAuth() {
+      const u = (document.getElementById("loginUsername").value || "").trim();
+      const p = (document.getElementById("loginPassword").value || "").trim();
+      const cp = (document.getElementById("confirmPasswordInput").value || "").trim();
+      const errEl = document.getElementById("authErrorMsg");
+      if (!u || !p) {
+        errEl.textContent = "कृपया नाम और पासवर्ड दर्ज करें।";
+        return;
+      }
+      if (authMode === "signup" && p !== cp) {
+        errEl.textContent = "दोनों पासवर्ड मेल नहीं खा रहे हैं।";
+        return;
+      }
+      errEl.textContent = "";
+      enterAsFounder();
+    }
 
     function switchTab(name, btn) {
-      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
-      if (btn) btn.classList.add('active');
-      document.querySelectorAll('.screen-view').forEach(v => v.classList.remove('active'));
-      document.getElementById('view-' + name)?.classList.add('active');
+      document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      document.querySelectorAll(".screen-view").forEach(v => v.classList.remove("active"));
+      const target = document.getElementById("view-" + name);
+      if (target) target.classList.add("active");
 
-      if (name === 'home') {
-        const firstVid = document.querySelector('#reelsFeedContainer .reel-slide video');
+      if (name === "home") {
+        const firstVid = document.querySelector("#reelsFeedContainer .reel-slide video");
         if (firstVid && firstVid.src) {
           firstVid.play().catch(() => {
             firstVid.muted = true;
@@ -859,7 +1046,7 @@
           });
         }
       } else {
-        document.querySelectorAll('#reelsFeedContainer video').forEach(v => v.pause());
+        document.querySelectorAll("#reelsFeedContainer video").forEach(v => v.pause());
       }
     }
 
@@ -983,7 +1170,7 @@
         fd.append("video", pickedVideoFile);
         fd.append("caption", caption);
         fd.append("display_name", "2friend founder");
-        const token = typeof window.getFirebaseIdToken === "function" ? await window.getFirebaseIdToken(false) : "";
+        const token = await window.getFirebaseIdToken(false);
         const headers = token ? { Authorization: `Bearer ${token}` } : {};
         const res = await fetch(`${API_BASE}/api/upload-video`, { method: "POST", headers, body: fd });
         if (res.ok) {
@@ -999,23 +1186,38 @@
       const vidId = "vid-" + vidSeq;
       const ctrlId = "ctrl-" + vidSeq;
       const errId = "err-" + vidId;
+      const likeId = "like-cnt-" + vidSeq;
 
       const slide = document.createElement("div");
       slide.className = "reel-slide";
       slide.dataset.reelId = "reel-" + vidSeq;
       slide.dataset.author = "2friend founder";
       slide.innerHTML = `
-        <video id="${vidId}" src="${finalUrl}" poster="logo.png" loop playsinline webkit-playsinline preload="auto" onclick="togglePlayState('${vidId}', '${ctrlId}')"></video>
+        <video id="${vidId}" src="${finalUrl}" loop playsinline webkit-playsinline preload="auto" onclick="togglePlayState('${vidId}', '${ctrlId}')"></video>
         <div class="video-error-notice" id="${errId}">
-          <strong>⚠️ वीडियो चलाया नहीं जा सका</strong>
-          <span>यह फ़ॉर्मेट इस ब्राउज़र में सपोर्ट नहीं हो रहा है। कृपया MP4 वीडियो चुनें।</span>
+          <strong>⚠️ वीडियो लोड नहीं हो सका</strong>
+          <span>यह वीडियो फ़ॉर्मेट इस ब्राउज़र में समर्थित नहीं है। कृपया MP4 वीडियो चुनें।</span>
         </div>
         <div class="center-controls-overlay" id="${ctrlId}" style="display:none;">
           <div class="center-play-btn" onclick="event.stopPropagation(); togglePlayState('${vidId}', '${ctrlId}')">▶</div>
         </div>
         <div class="reel-bottom-info">
-          <div class="reel-user">2friend founder</div>
+          <div class="reel-user"><span>2friend founder</span></div>
           <div class="reel-desc"></div>
+        </div>
+        <div class="reel-side-actions">
+          <div class="side-btn-wrap">
+            <button class="side-btn" onclick="toggleLike(this, '${likeId}')">❤️</button>
+            <span class="side-count" id="${likeId}">1</span>
+          </div>
+          <div class="side-btn-wrap">
+            <button class="side-btn" onclick="switchTab('chat', document.querySelectorAll('.nav-tab')[2])">💬</button>
+            <span class="side-count">Chat</span>
+          </div>
+          <div class="side-btn-wrap">
+            <button class="side-btn" onclick="shareReelLink()">↗️</button>
+            <span class="side-count">Share</span>
+          </div>
         </div>
         <div class="reel-timeline-wrap" onclick="event.stopPropagation()">
           <div class="reel-time-row">
@@ -1024,11 +1226,16 @@
           </div>
           <div class="reel-seek-bar" id="seek-bar-${vidId}" onclick="seekVideoFromBar(event, '${vidId}')">
             <div class="reel-seek-track">
-              <div class="reel-seek-fill" id="seek-fill-${vidId}">
-                <div class="reel-seek-thumb"></div>
-              </div>
+              <div class="reel-seek-fill" id="seek-fill-${vidId}"></div>
             </div>
           </div>
+        </div>
+        <div class="reel-bottom-ad-bar">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="ad-tag-pill">AD</span>
+            <span>AppLovin MAX • Google • Unity • Meta Banner</span>
+          </div>
+          <span style="color:#60a5fa; font-weight:700;">Sponsored</span>
         </div>
       `;
       slide.querySelector(".reel-desc").textContent = caption;
@@ -1039,6 +1246,7 @@
       const createdVid = document.getElementById(vidId);
       attachVideoHandlers(createdVid, errId);
 
+      document.getElementById("profileVideoCount").textContent = String(vidSeq);
       document.getElementById("videoFileInput").value = "";
       document.getElementById("selectedFileName").textContent = "मोबाइल से वीडियो चुनें";
       document.getElementById("videoCaptionInput").value = "";
@@ -1059,6 +1267,79 @@
           });
         });
       }
+    }
+
+    function toggleLike(btn, countId) {
+      btn.classList.toggle("liked");
+      const el = document.getElementById(countId);
+      if (el) {
+        const val = parseInt(el.textContent || "0", 10);
+        el.textContent = btn.classList.contains("liked") ? String(val + 1) : String(Math.max(0, val - 1));
+      }
+    }
+
+    function toggleFollow(btn) {
+      btn.textContent = btn.textContent === "Follow" ? "Following" : "Follow";
+    }
+
+    function shareReelLink() {
+      if (navigator.share) {
+        navigator.share({ title: "2friend", text: "2friend पर वीडियो देखें", url: window.location.href }).catch(() => {});
+      }
+    }
+
+    function openStoryModal(author, text) {
+      document.getElementById("storyViewerAuthor").textContent = author;
+      document.getElementById("storyViewerText").textContent = text;
+      document.getElementById("storyViewerModal").style.display = "flex";
+    }
+
+    function addNewStoryPrompt() {
+      const txt = prompt("अपनी 24 घंटे की स्टोरी लिखें:");
+      if (!txt || !txt.trim()) return;
+      const bar = document.getElementById("storiesBar");
+      const item = document.createElement("div");
+      item.className = "circle-story-item";
+      item.onclick = () => openStoryModal("2friend founder", txt.trim());
+      item.innerHTML = `
+        <div class="circle-story-ring">
+          <div class="circle-story-inner" style="background:#0f766e;">2F</div>
+        </div>
+        <div class="circle-story-label">2friend founder</div>
+      `;
+      bar.appendChild(item);
+    }
+
+    function sendTextChat() {
+      const inp = document.getElementById("chatTextInput");
+      const box = document.getElementById("chatMessagesBox");
+      const msg = (inp.value || "").trim();
+      if (!msg) return;
+      const bubble = document.createElement("div");
+      bubble.className = "chat-bubble outgoing";
+      bubble.textContent = msg;
+      box.appendChild(bubble);
+      inp.value = "";
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function markAllNotificationsRead() {
+      const b = document.getElementById("notifCountBadge");
+      if (b) b.style.display = "none";
+    }
+
+    function selectRewardSlab(amount, btn) {
+      selectedRewardAmount = amount;
+      btn.parentElement.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    function approveSelectedReward() {
+      document.getElementById("rewardApprovalStatus").textContent = `✅ ₹${selectedRewardAmount} की राशि 2friend founder द्वारा मैन्युअल रूप से अप्रूव कर दी गई।`;
+    }
+
+    function changeAppLanguage(lang) {
+      document.documentElement.lang = lang;
     }
 
     document.addEventListener("DOMContentLoaded", () => {
