@@ -1975,9 +1975,14 @@
       if (user) {
         try {
           window._firebaseIdToken = await user.getIdToken();
+          window._firebaseUid = user.uid;
+          if (typeof syncAuthenticatedUserToWorker === "function") {
+            syncAuthenticatedUserToWorker(user).catch(() => {});
+          }
         } catch (e) {}
       } else {
         window._firebaseIdToken = "";
+        window._firebaseUid = "";
       }
     });
   </script>
@@ -3014,6 +3019,26 @@
       return headers;
     }
 
+    async function syncAuthenticatedUserToWorker(fbUser) {
+      if (!fbUser) return;
+      const pubName = resolvePublicDisplayName(loggedInUser || fbUser.displayName || fbUser.email || "User");
+      const uname = isFounderAccount(pubName) ? "2friend_founder" : (pubName.toLowerCase().replace(/\s+/g, "_") || fbUser.uid);
+      const hdrs = await getAuthHeaders({ "Content-Type": "application/json" });
+      if (!hdrs.Authorization) return;
+      await fetch(`${API_BASE}/api/users`, {
+        method: "POST",
+        headers: hdrs,
+        body: JSON.stringify({
+          username: uname,
+          display_name: pubName,
+          avatar_url: fbUser.photoURL || ""
+        })
+      }).catch(() => {});
+      if (typeof sendUserPresenceHeartbeat === "function") {
+        sendUserPresenceHeartbeat().catch(() => {});
+      }
+    }
+
     async function signInWithFirebaseGoogle() {
       const errEl = document.getElementById("authErrorMsg");
       if (errEl) errEl.textContent = "";
@@ -3268,13 +3293,15 @@
 
       syncFeedPlaybackOnScroll();
       try {
-        const uid = loggedInUser.toLowerCase().replace(/\s+/g, "_");
+        const uid = isFounderAccount(loggedInUser) ? "2friend_founder" : loggedInUser.toLowerCase().replace(/\s+/g, "_");
         getAuthHeaders({ "Content-Type": "application/json" }).then(hdrs => {
-          fetch(`${API_BASE}/api/users`, {
-            method: "POST",
-            headers: hdrs,
-            body: JSON.stringify({ id: uid, username: uid, display_name: loggedInUser })
-          }).catch(() => {});
+          if (hdrs.Authorization) {
+            fetch(`${API_BASE}/api/users`, {
+              method: "POST",
+              headers: hdrs,
+              body: JSON.stringify({ username: uid, display_name: loggedInUser })
+            }).catch(() => {});
+          }
         });
       } catch (e) {}
       sendUserPresenceHeartbeat();
@@ -3347,29 +3374,33 @@
       } catch (e) {}
     }
 
-    async function sendUserPresenceHeartbeat() {
-      if (document.visibilityState !== "visible") return;
+    async function sendUserPresenceHeartbeat(isOffline = false) {
+      if (!isOffline && document.visibilityState !== "visible") return;
       const authScreen = document.getElementById("auth-screen");
-      if (authScreen && authScreen.style.display !== "none") return;
+      if (!isOffline && authScreen && authScreen.style.display !== "none") return;
 
       const currentUser = resolvePublicDisplayName(loggedInUser || "User");
       const deviceId = getDevicePresenceId();
-      updateLocalPresenceFallback(currentUser);
+      if (!isOffline) updateLocalPresenceFallback(currentUser);
 
       try {
-        const uid = isFounderAccount(currentUser) ? "2friend_founder" : (currentUser.toLowerCase().replace(/\s+/g, "_") || deviceId);
-        await fetch(`${API_BASE}/api/presence`, {
-          method: "POST",
-          headers: await getAuthHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({
-            user_id: uid,
-            display_name: currentUser,
-            username: uid
-          })
-        });
+        const hdrs = await getAuthHeaders({ "Content-Type": "application/json" });
+        if (hdrs.Authorization) {
+          const uid = isFounderAccount(currentUser) ? "2friend_founder" : (currentUser.toLowerCase().replace(/\s+/g, "_") || deviceId);
+          await fetch(`${API_BASE}/api/presence`, {
+            method: "POST",
+            headers: hdrs,
+            keepalive: isOffline,
+            body: JSON.stringify(
+              isOffline
+                ? { offline: true }
+                : { display_name: currentUser, username: uid }
+            )
+          });
+        }
       } catch (e) {}
 
-      if (isFounderAccount(currentUser)) {
+      if (!isOffline && isFounderAccount(currentUser)) {
         refreshFounderLiveUsersCount(false);
       }
     }
@@ -3385,20 +3416,37 @@
       let onlineCount = 0;
       let totalActive24h = 0;
       let onlineNames = [];
+      let fetchedFromServer = false;
 
       try {
-        const res = await fetch(`${API_BASE}/api/presence`);
+        const res = await fetch(`${API_BASE}/api/presence?_t=${Date.now()}`, { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.online_users)) {
-            onlineNames = data.online_users.map(u => u.display_name || u.username || u.user_id).filter(Boolean);
+            fetchedFromServer = true;
+            onlineNames = data.online_users
+              .map(u => resolvePublicDisplayName(u.display_name || u.username || u.user_id))
+              .filter(Boolean);
             onlineCount = Math.max(1, onlineNames.length);
-            totalActive24h = onlineCount;
+            totalActive24h = Math.max(onlineCount, Number(data.total_active_24h || onlineCount));
           }
         }
       } catch (e) {}
 
-      if (onlineCount === 0) {
+      // Also merge /api/users updated within last 24 hours so 24h active users count is always accurate
+      try {
+        const uRes = await fetch(`${API_BASE}/api/users?_t=${Date.now()}`, { cache: "no-store" });
+        if (uRes.ok) {
+          const uData = await uRes.json();
+          if (Array.isArray(uData.users)) {
+            const cutoff24h = Date.now() - ACTIVE_24H_WINDOW_MS;
+            const active24hUsers = uData.users.filter(u => Number(u.updated_at || 0) >= cutoff24h);
+            totalActive24h = Math.max(onlineCount, totalActive24h, active24hUsers.length);
+          }
+        }
+      } catch (e) {}
+
+      if (!fetchedFromServer && onlineCount === 0) {
         try {
           const raw = localStorage.getItem(PRESENCE_STORAGE_KEY);
           const map = raw ? JSON.parse(raw) : {};
@@ -3415,12 +3463,16 @@
         }
       }
 
+      if (onlineNames.length === 0) {
+        onlineNames = [FOUNDER_DISPLAY_NAME];
+      }
+
       onlineEl.textContent = String(onlineCount);
-      totalEl.textContent = String(totalActive24h);
+      totalEl.textContent = String(Math.max(onlineCount, totalActive24h));
 
       if (listEl) {
         listEl.innerHTML = "";
-        const uniqueNames = Array.from(new Set(onlineNames)).slice(0, 12);
+        const uniqueNames = Array.from(new Set(onlineNames)).slice(0, 15);
         uniqueNames.forEach(name => {
           const pill = document.createElement("span");
           pill.className = "live-user-pill";
@@ -3429,9 +3481,11 @@
         });
       }
 
-      if (hintEl && isManual) {
+      if (hintEl) {
         const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        hintEl.textContent = `अंतिम अपडेट: ${nowStr} • हर 60 सेकंड में ऑटो-अपडेट`;
+        hintEl.textContent = isManual
+          ? `अंतिम अपडेट: ${nowStr} • हर 60 सेकंड में ऑटो-अपडेट`
+          : `लाइव सिंक: ${nowStr} • हर 60 सेकंड में ऑटो-अपडेट`;
       }
     }
 
@@ -4201,27 +4255,49 @@
     }
 
     async function getConfig() {
-      const res = await fetch(`${API_BASE}/api/config`);
-      if (!res.ok) throw new Error(`Config error: ${res.status}`);
+      const res = await fetch(`${API_BASE}/api/health`);
+      if (!res.ok) throw new Error(`Health error: ${res.status}`);
       return await res.json();
+    }
+
+    async function resolveWorkerPeerId(targetName) {
+      const cleanName = resolvePublicDisplayName(targetName || CHAT_PARTNER);
+      if (isFounderAccount(cleanName)) {
+        try {
+          const uRes = await fetch(`${API_BASE}/api/users?q=${encodeURIComponent("2friend")}`, { cache: "no-store" });
+          if (uRes.ok) {
+            const uData = await uRes.json();
+            const found = (uData.users || []).find(u =>
+              isFounderAccount(u.display_name || u.username || "")
+            );
+            if (found && found.id) return found.id;
+          }
+        } catch (e) {}
+        return "2friend_founder";
+      }
+      try {
+        const uRes = await fetch(`${API_BASE}/api/users?q=${encodeURIComponent(cleanName)}`, { cache: "no-store" });
+        if (uRes.ok) {
+          const uData = await uRes.json();
+          const found = (uData.users || []).find(u =>
+            resolvePublicDisplayName(u.display_name || u.username || "") === cleanName
+          );
+          if (found && found.id) return found.id;
+        }
+      } catch (e) {}
+      return cleanName.toLowerCase().replace(/\s+/g, "_");
     }
 
     async function sendChatMessage(sender, receiver, text) {
       const cleanText = typeof text === "string" ? text.trim() : "";
       if (!cleanText) throw new Error("Empty message");
-      const sName = resolvePublicDisplayName(sender || loggedInUser || "User");
-      const sId = sName.toLowerCase().replace(/\s+/g, "_");
-      const rName = resolvePublicDisplayName(receiver || CHAT_PARTNER);
-      const rId = rName.toLowerCase().replace(/\s+/g, "_");
+      const rId = await resolveWorkerPeerId(receiver || CHAT_PARTNER);
 
       const res = await fetch(`${API_BASE}/api/messages`, {
         method: "POST",
         headers: await getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
-          sender_id: sId,
-          sender_name: sName,
-          receiver_id: rId || "2friend_support",
-          receiver_name: rName,
+          receiver_id: rId,
           text: cleanText
         })
       });
@@ -4231,12 +4307,8 @@
     }
 
     async function fetchChatMessages(userA, userB) {
-      const aName = resolvePublicDisplayName(userA || loggedInUser || "User");
-      const bName = resolvePublicDisplayName(userB || CHAT_PARTNER);
-      const params = new URLSearchParams({
-        user_id: aName.toLowerCase().replace(/\s+/g, "_"),
-        peer_id: bName.toLowerCase().replace(/\s+/g, "_")
-      });
+      const peerId = await resolveWorkerPeerId(userB || CHAT_PARTNER);
+      const params = new URLSearchParams({ peer_id: peerId });
       const res = await fetch(`${API_BASE}/api/messages?${params.toString()}`, {
         headers: await getAuthHeaders()
       });
@@ -4250,53 +4322,71 @@
     async function uploadVideo(file, audioMeta = {}) {
       if (!file) throw new Error("No video file selected");
 
+      const hdrs = await getAuthHeaders();
+      if (!hdrs.Authorization) {
+        throw new Error("कृपया वीडियो अपलोड करने के लिए Google से साइन इन करें (Firebase Token आवश्यक)।");
+      }
+
       const pubAuthor = resolvePublicDisplayName(loggedInUser);
       const uid = isFounderAccount(pubAuthor) ? "2friend_founder" : (pubAuthor.toLowerCase().replace(/\s+/g, "_") || "guest");
       const capText = (audioMeta.caption || document.getElementById("videoCaptionInput")?.value || "").trim();
+      const durSec = Math.min(MAX_VIDEO_DURATION_SEC, Math.max(1, Math.round(Number(audioMeta.duration_sec || MAX_VIDEO_DURATION_SEC))));
 
       const formData = new FormData();
-      formData.append("file", file);
       formData.append("video", file);
-      formData.append("user_id", uid);
+      formData.append("file", file);
       formData.append("username", uid);
       formData.append("display_name", pubAuthor);
-      formData.append("author", pubAuthor);
       formData.append("caption", capText);
-      formData.append("title", capText);
-      formData.append("duration_sec", String(MAX_VIDEO_DURATION_SEC));
+      formData.append("title", capText.slice(0, 150));
+      formData.append("duration_sec", String(durSec));
       formData.append("resolution", "auto");
-      if (audioMeta.audioTrack) formData.append("audioTrack", audioMeta.audioTrack);
-      if (audioMeta.audioMode) formData.append("audioMode", audioMeta.audioMode);
 
       const res = await fetch(`${API_BASE}/api/upload-video`, {
         method: "POST",
-        headers: await getAuthHeaders(),
+        headers: hdrs,
         body: formData
       });
 
-      if (!res.ok) throw new Error(`Upload error: ${res.status}`);
-      return await res.json();
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(payload.error || `Upload error: ${res.status}`);
+      }
+      return payload;
+    }
+
+    function normalizeWorkerMediaUrl(rawUrl, r2Key = "") {
+      let candidate = String(rawUrl || "").trim();
+      if (!candidate && r2Key) {
+        candidate = `${API_BASE}/media/${encodeURIComponent(String(r2Key))}`;
+      }
+      if (!candidate) return "";
+      if (candidate.startsWith("blob:") || candidate.startsWith("data:")) return candidate;
+
+      // Rewrite any legacy worker origin to current API_BASE while keeping /media/<key> intact
+      try {
+        if (candidate.startsWith("http://") || candidate.startsWith("https://")) {
+          const parsed = new URL(candidate);
+          if (parsed.pathname.startsWith("/media/")) {
+            return `${API_BASE}${parsed.pathname}`;
+          }
+          return candidate;
+        }
+      } catch (e) {}
+
+      return `${API_BASE}${candidate.startsWith("/") ? "" : "/"}${candidate}`;
     }
 
     async function fetchServerFeedReels() {
-      const endpoints = [
-        `${API_BASE}/api/videos?all=1&_t=${Date.now()}`,
-        `${API_BASE}/api/videos?_t=${Date.now()}`,
-        `${API_BASE}/api/reels?_t=${Date.now()}`
-      ];
-      for (const ep of endpoints) {
-        try {
-          const res = await fetch(ep, { cache: "no-store" });
-          if (!res.ok) continue;
-          const data = await res.json();
-          const list = Array.isArray(data)
-            ? data
-            : (Array.isArray(data.videos) ? data.videos
-              : (Array.isArray(data.reels) ? data.reels
-                : (Array.isArray(data.items) ? data.items : [])));
-          if (list.length > 0) return list;
-        } catch (e) {}
-      }
+      try {
+        const res = await fetch(`${API_BASE}/api/videos?limit=50&offset=0&_t=${Date.now()}`, {
+          cache: "no-store"
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        if (Array.isArray(data.videos)) return data.videos;
+        if (Array.isArray(data)) return data;
+      } catch (e) {}
       return [];
     }
 
@@ -4307,29 +4397,48 @@
 
         const blocked = getBlockedUsersSet();
         const reported = getReportedReelsSet();
+        let addedAnyNewSlide = false;
 
-        // Reverse so newest video ends up on top when prepending to unified feed
+        // Worker returns ORDER BY created_at DESC; reverse so newest ends up at the top when prepended
         const orderedReels = [...reels].reverse();
 
         orderedReels.forEach((item) => {
-          const rawVideoUrl = item.video_url || item.url || item.videoUrl || item.r2Url || (item.r2_key ? `${API_BASE}/media/${encodeURIComponent(item.r2_key)}` : "");
-          if (!rawVideoUrl || typeof rawVideoUrl !== "string") return;
-          const videoUrl = rawVideoUrl.startsWith("http") ? rawVideoUrl : `${API_BASE}${rawVideoUrl.startsWith("/") ? "" : "/"}${rawVideoUrl}`;
+          const videoUrl = normalizeWorkerMediaUrl(
+            item.video_url || item.url || item.videoUrl || item.r2Url || "",
+            item.r2_key || ""
+          );
+          if (!videoUrl) return;
 
           const reelId = String(item.id || item.reelId || videoUrl);
-          const author = resolvePublicDisplayName(item.display_name || item.author || item.username || item.user || FOUNDER_DISPLAY_NAME);
+          const author = resolvePublicDisplayName(
+            item.display_name || item.author || item.username || item.user || FOUNDER_DISPLAY_NAME
+          );
           const serverViews = Math.max(0, Number(item.views_count ?? item.views ?? item.viewCount ?? item.plays ?? 0));
           const realViews = getRealVideoViewCount(reelId, serverViews);
+          const serverLikes = Math.max(0, Number(item.likes_count ?? item.likes ?? item.likeCount ?? 0));
+          const serverComments = Math.max(0, Number(item.comments_count ?? item.commentsCount ?? item.commentCount ?? 0));
 
           if (reported.has(reelId) || blocked.has(author)) return;
 
           const existingSlide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(reelId)}"]`);
           if (existingSlide) {
             existingSlide.dataset.views = String(realViews);
+            const idx = existingSlide.id ? existingSlide.id.replace("slide-", "") : "";
+            const likeEl = existingSlide.querySelector('[id^="like-"]');
+            if (likeEl && !likeEl.dataset.likedByMe) {
+              likeEl.innerText = String(Math.max(serverLikes, parseInt(likeEl.innerText || "0", 10) || 0));
+            }
+            const cmtEl = existingSlide.querySelector('[id^="comment-count-"]');
+            if (cmtEl) {
+              cmtEl.innerText = String(Math.max(serverComments, parseInt(cmtEl.innerText || "0", 10) || 0));
+            }
             const existingVid = existingSlide.querySelector("video");
-            if (existingVid && (!existingVid.getAttribute("src") || existingVid.error)) {
-              existingVid.src = videoUrl;
-              existingVid.load();
+            if (existingVid) {
+              const curSrc = existingVid.getAttribute("src") || "";
+              if (!curSrc || curSrc.startsWith("blob:") || existingVid.error) {
+                existingVid.src = videoUrl;
+                existingVid.load();
+              }
             }
             return;
           }
@@ -4337,21 +4446,25 @@
           loadedRemoteReelIds.add(reelId);
 
           const caption = item.caption || item.title || item.description || "2friend Reel #2friend";
-          const likes = Math.max(0, Number(item.likes_count ?? item.likes ?? item.likeCount ?? 0));
-          const comments = Math.max(0, Number(item.comments_count ?? item.commentsCount ?? item.commentCount ?? 0));
 
           appendVideoSlideToFeed(videoUrl, caption, author, true, {
             reelId,
-            likes,
-            comments,
+            likes: serverLikes,
+            comments: serverComments,
             views: realViews,
             audioTrack: item.audioTrack || "none",
             audioMode: item.audioMode || "both"
           });
+          addedAnyNewSlide = true;
         });
+
         enforceMaxTwoVideoPreload();
         renderBookmarkedVideos();
         renderProfileScreenForUser(viewingProfileUser || loggedInUser);
+
+        if (addedAnyNewSlide && document.getElementById("view-home")?.classList.contains("active")) {
+          syncFeedPlaybackOnScroll();
+        }
       } catch (err) {}
     }
 
@@ -7090,21 +7203,31 @@
       let finalPlaybackUrl = pendingVideoURL;
       let serverReelId = `reel-${Date.now()}`;
       let uploadedToServer = false;
+      let uploadErrorMsg = "";
       try {
+        const previewVidEl = document.getElementById('uploadPreviewVideo');
+        const measuredDur = previewVidEl && Number.isFinite(previewVidEl.duration) && previewVidEl.duration > 0
+          ? Math.min(MAX_VIDEO_DURATION_SEC, Math.round(previewVidEl.duration))
+          : MAX_VIDEO_DURATION_SEC;
+
         const uploadRes = await uploadVideo(pendingVideoFile, {
           caption: caption,
+          duration_sec: measuredDur,
           audioTrack: selectedTrack,
           audioMode: selectedMode
         });
-        if (uploadRes && (uploadRes.video_url || uploadRes.url || uploadRes.videoUrl || uploadRes.r2Url)) {
-          finalPlaybackUrl = uploadRes.video_url || uploadRes.url || uploadRes.videoUrl || uploadRes.r2Url;
+        const vObj = (uploadRes && uploadRes.video) ? uploadRes.video : uploadRes;
+        if (vObj && (vObj.video_url || vObj.url || vObj.r2_key)) {
+          finalPlaybackUrl = normalizeWorkerMediaUrl(vObj.video_url || vObj.url || "", vObj.r2_key || "");
           uploadedToServer = true;
         }
-        if (uploadRes && (uploadRes.id || uploadRes.reelId)) {
-          serverReelId = String(uploadRes.id || uploadRes.reelId);
+        if (vObj && (vObj.id || vObj.reelId)) {
+          serverReelId = String(vObj.id || vObj.reelId);
           loadedRemoteReelIds.add(serverReelId);
         }
-      } catch (err) {}
+      } catch (err) {
+        uploadErrorMsg = err && err.message ? err.message : "Server upload failed";
+      }
 
       if (!uploadedToServer) {
         await saveVideoToLocalDB(pendingVideoFile, caption, publicAuthor, selectedTrack, selectedMode);
@@ -7130,7 +7253,10 @@
       if (trackSel) trackSel.value = "none";
       onRoyaltyFreeTrackChange();
 
-      feedback.innerText = "✅ वीडियो सफलतापूर्वक Cloudflare R2 और D1 डेटाबेस में सेव हो गया!";
+      feedback.style.color = uploadedToServer ? "#4ade80" : "#fbbf24";
+      feedback.innerText = uploadedToServer
+        ? "✅ वीडियो सफलतापूर्वक Cloudflare R2 और D1 डेटाबेस में सेव हो गया — अब सभी यूज़र देख सकते हैं!"
+        : `⚠️ लोकल फ़ीड में जोड़ा गया (${uploadErrorMsg || "क्लाउड सिंक के लिए Google से साइन इन करें"})`;
       pendingVideoFile = null;
       pendingVideoURL = null;
 
