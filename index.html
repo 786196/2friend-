@@ -1934,6 +1934,53 @@
     }
     .comment-sheet.open { display: flex; }
   </style>
+  <!-- Firebase Web SDK (Project: friend-4d3de) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCqrE9XlQF9cWFc7YEXCrrGLxrQPMoAcHE",
+      authDomain: "friend-4d3de.firebaseapp.com",
+      projectId: "friend-4d3de",
+      storageBucket: "friend-4d3de.firebasestorage.app",
+      messagingSenderId: "288690662418",
+      appId: "1:288690662418:web:6113a19c7c67836152fccb"
+    };
+
+    const firebaseApp = initializeApp(firebaseConfig);
+    const firebaseAuth = getAuth(firebaseApp);
+    const googleProvider = new GoogleAuthProvider();
+    googleProvider.setCustomParameters({ prompt: "select_account" });
+
+    window._firebaseAuth = firebaseAuth;
+    window._firebaseGoogleProvider = googleProvider;
+    window._firebaseSignInWithPopup = signInWithPopup;
+    window._firebaseSignOut = signOut;
+    window._firebaseIdToken = "";
+
+    window.getFirebaseIdToken = async function(forceRefresh = false) {
+      try {
+        const user = firebaseAuth.currentUser;
+        if (user) {
+          const token = await user.getIdToken(forceRefresh);
+          window._firebaseIdToken = token;
+          return token;
+        }
+      } catch (e) {}
+      return window._firebaseIdToken || "";
+    };
+
+    onAuthStateChanged(firebaseAuth, async (user) => {
+      if (user) {
+        try {
+          window._firebaseIdToken = await user.getIdToken();
+        } catch (e) {}
+      } else {
+        window._firebaseIdToken = "";
+      }
+    });
+  </script>
 </head>
 <body oncontextmenu="return false;">
 
@@ -1945,6 +1992,10 @@
       <p style="color: #aaa; font-size: 12.5px; margin-bottom: 14px;" data-key="loginSub">एक बार नाम और पासवर्ड बनाएं, अगली बार अपने-आप खुलेगा</p>
 
       <div class="google-login-wrap" id="googleSignInContainer">
+        <button type="button" id="firebaseGoogleLoginBtn" onclick="signInWithFirebaseGoogle()" style="width:100%; background:#fff; color:#1f1f1f; border:none; border-radius:22px; padding:10px 16px; font-size:14px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:10px; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.35); margin-bottom:8px;">
+          <span style="font-size:16px; font-weight:900; color:#4285F4;">G</span>
+          <span>Google से साइन इन करें (Firebase)</span>
+        </button>
         <div id="g_id_onload"
              data-client_id="857463414976-qe5jfut213pj6mmjvml1hasmicc255q2.apps.googleusercontent.com"
              data-context="signin"
@@ -2667,11 +2718,13 @@
       } catch (e) {}
 
       try {
-        fetch(`${API_BASE}/api/videos/${encodeURIComponent(key)}/view`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: loggedInUser || "User", views: updated })
-        }).catch(() => {});
+        getAuthHeaders({ "Content-Type": "application/json" }).then(hdrs => {
+          fetch(`${API_BASE}/api/videos/${encodeURIComponent(key)}/view`, {
+            method: "POST",
+            headers: hdrs,
+            body: JSON.stringify({ user_id: loggedInUser || "User", views: updated })
+          }).catch(() => {});
+        });
       } catch (e) {}
 
       return updated;
@@ -2948,6 +3001,65 @@
       alert("🔗 लिंक: " + shareUrl);
     }
 
+    async function getAuthHeaders(extraHeaders = {}) {
+      const headers = { ...extraHeaders };
+      try {
+        const token = typeof window.getFirebaseIdToken === "function"
+          ? await window.getFirebaseIdToken(false)
+          : (window._firebaseIdToken || "");
+        if (token) {
+          headers["Authorization"] = `Bearer ${token}`;
+        }
+      } catch (e) {}
+      return headers;
+    }
+
+    async function signInWithFirebaseGoogle() {
+      const errEl = document.getElementById("authErrorMsg");
+      if (errEl) errEl.textContent = "";
+      try {
+        if (!window._firebaseAuth || !window._firebaseSignInWithPopup || !window._firebaseGoogleProvider) {
+          throw new Error("Firebase SDK लोड हो रहा है, कृपया 1 सेकंड बाद पुनः प्रयास करें।");
+        }
+        const cred = await window._firebaseSignInWithPopup(window._firebaseAuth, window._firebaseGoogleProvider);
+        const fbUser = cred.user;
+        const idToken = await fbUser.getIdToken(true);
+        window._firebaseIdToken = idToken;
+
+        const rawGoogleName = fbUser.displayName || fbUser.email || "User";
+        const email = fbUser.email || "";
+        const publicName = resolvePublicDisplayName(rawGoogleName);
+
+        saveRegisteredUserLocal(publicName.toLowerCase(), "firebase_google", publicName);
+
+        try {
+          localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
+            uid: fbUser.uid,
+            username: email || rawGoogleName,
+            publicName,
+            provider: "firebase_google",
+            loggedInAt: Date.now()
+          }));
+        } catch (e) {}
+
+        fetch(`${API_BASE}/api/auth/sync`, {
+          method: "POST",
+          headers: await getAuthHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            username: fbUser.uid,
+            display_name: publicName,
+            avatar_url: fbUser.photoURL || ""
+          })
+        }).catch(() => {});
+
+        await completeLoginSession(publicName);
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = "Firebase Google लॉगिन त्रुटि: " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।");
+        }
+      }
+    }
+
     /* --- Google OAuth लॉगिन --- */
     function initGoogleSignInSmooth() {
       try {
@@ -3157,11 +3269,13 @@
       syncFeedPlaybackOnScroll();
       try {
         const uid = loggedInUser.toLowerCase().replace(/\s+/g, "_");
-        fetch(`${API_BASE}/api/users`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: uid, username: uid, display_name: loggedInUser })
-        }).catch(() => {});
+        getAuthHeaders({ "Content-Type": "application/json" }).then(hdrs => {
+          fetch(`${API_BASE}/api/users`, {
+            method: "POST",
+            headers: hdrs,
+            body: JSON.stringify({ id: uid, username: uid, display_name: loggedInUser })
+          }).catch(() => {});
+        });
       } catch (e) {}
       sendUserPresenceHeartbeat();
 
@@ -3182,6 +3296,10 @@
       exitFeedFullscreen();
       pauseAllVideosAndMute();
       try {
+        if (window._firebaseAuth && window._firebaseSignOut) {
+          window._firebaseSignOut(window._firebaseAuth).catch(() => {});
+        }
+        window._firebaseIdToken = "";
         localStorage.removeItem(AUTH_SESSION_KEY);
       } catch (e) {}
       document.getElementById("loginPassword").value = "";
@@ -3242,7 +3360,7 @@
         const uid = isFounderAccount(currentUser) ? "2friend_founder" : (currentUser.toLowerCase().replace(/\s+/g, "_") || deviceId);
         await fetch(`${API_BASE}/api/presence`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: await getAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             user_id: uid,
             display_name: currentUser,
@@ -4098,7 +4216,7 @@
 
       const res = await fetch(`${API_BASE}/api/messages`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           sender_id: sId,
           sender_name: sName,
@@ -4119,7 +4237,9 @@
         user_id: aName.toLowerCase().replace(/\s+/g, "_"),
         peer_id: bName.toLowerCase().replace(/\s+/g, "_")
       });
-      const res = await fetch(`${API_BASE}/api/messages?${params.toString()}`);
+      const res = await fetch(`${API_BASE}/api/messages?${params.toString()}`, {
+        headers: await getAuthHeaders()
+      });
       if (!res.ok) throw new Error(`Chat fetch error: ${res.status}`);
       const data = await res.json();
       if (Array.isArray(data)) return data;
@@ -4150,6 +4270,7 @@
 
       const res = await fetch(`${API_BASE}/api/upload-video`, {
         method: "POST",
+        headers: await getAuthHeaders(),
         body: formData
       });
 
@@ -4248,7 +4369,7 @@
       const uid = pubAuthor.toLowerCase().replace(/\s+/g, "_");
       const res = await fetch(`${API_BASE}/api/videos/${encodeURIComponent(reelId)}/comment`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ user_id: uid, display_name: pubAuthor, text })
       });
       if (!res.ok) throw new Error(`Comment save error: ${res.status}`);
@@ -4259,7 +4380,7 @@
       try {
         await fetch(`${API_BASE}/api/videos/${encodeURIComponent(reelId)}/like`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: await getAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ user_id: loggedInUser, liked, likes: totalCount })
         });
       } catch (err) {}
@@ -5427,7 +5548,8 @@
       }
       try {
         await fetch(`${API_BASE}/api/videos/${encodeURIComponent(String(reelId))}`, {
-          method: "DELETE"
+          method: "DELETE",
+          headers: await getAuthHeaders()
         });
       } catch (e) {}
       renderProfileScreenForUser(viewingProfileUser || loggedInUser);
