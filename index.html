@@ -1988,66 +1988,6 @@
       <div class="stories-bar" id="storiesBarContainer"></div>
 
       <div class="reels-feed" id="reelsFeedContainer">
-        <div class="reel-slide" data-reel-id="reel-1" data-author="2friend founder" data-audio-track="none" data-audio-mode="both">
-          <video id="vid-1" src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4" poster="logo.png" loop playsinline webkit-playsinline preload="auto" onclick="handleSingleTapFullscreen(event, 'vid-1', 'ctrl-1', 'spk-1')" controlsList="nodownload" disablePictureInPicture oncontextmenu="return false;"></video>
-          <div class="center-controls-overlay" id="ctrl-1" style="display:none;">
-            <button class="center-speaker-btn" id="spk-1" onclick="event.stopPropagation(); toggleSpeakerOnly('vid-1', 'spk-1')" aria-label="Sound">🔊</button>
-            <div class="center-play-btn" onclick="event.stopPropagation(); togglePlayPauseOnly('vid-1', 'ctrl-1', 'spk-1')">▶</div>
-          </div>
-          <div class="reel-bottom-info">
-            <div class="reel-user">
-              <span class="reel-author-link" onclick="event.stopPropagation(); openPublicUserProfile('2friend founder')">2friend founder</span>
-              <button class="follow-chip" onclick="event.stopPropagation(); toggleFollow(this, '2friend founder')" data-key="followBtn">Follow</button>
-            </div>
-            <div class="reel-desc">2friend ऐप पर आपका स्वागत है! 720p / 1080p क्वालिटी, तेज़ लोडिंग और क्लाउड डेटाबेस सिंक। #2friend #India</div>
-            <div class="reel-music">🎵 Original Audio (Copyright-Free)</div>
-          </div>
-          <div class="reel-side-actions" onclick="event.stopPropagation()">
-            <div class="side-btn-wrap">
-              <button class="side-btn" onclick="toggleLike(this, 'like-1', 'reel-1')" title="Like">♥</button>
-              <span class="side-count" id="like-1">124</span>
-            </div>
-            <div class="side-btn-wrap">
-              <button class="side-btn" onclick="openComments('reel-1', 'comment-count-1')" title="Comment">💬</button>
-              <span class="side-count" id="comment-count-1">18</span>
-            </div>
-            <div class="side-btn-wrap">
-              <button class="side-btn" onclick="shareReel('reel-1', 'vid-1')" title="Share">➤</button>
-              <span class="side-count" data-key="shareLabel">Share</span>
-            </div>
-            <div class="side-btn-wrap">
-              <button class="side-btn" id="bm-btn-reel-1" onclick="toggleBookmark(this, 'reel-1')" title="Bookmark">🔖</button>
-              <span class="side-count" data-key="saveLabel">Save</span>
-            </div>
-            <div class="side-btn-wrap">
-              <button class="side-btn" onclick="openSafetyMenu('reel-1', '2friend founder')" title="Report / Block">⋮</button>
-              <span class="side-count" data-key="reportLabel">Report</span>
-            </div>
-          </div>
-          <!-- वीडियो के नीचे टाइम और प्रोग्रेस लाइन -->
-          <div class="reel-timeline-wrap" onclick="event.stopPropagation()">
-            <div class="reel-time-row">
-              <span id="time-cur-vid-1">00:00</span>
-              <span id="time-dur-vid-1">00:00</span>
-            </div>
-            <div class="reel-seek-bar" id="seek-bar-vid-1" onclick="seekVideoFromBar(event, 'vid-1')" ontouchstart="seekVideoFromBar(event, 'vid-1')" ontouchmove="seekVideoFromBar(event, 'vid-1')">
-              <div class="reel-seek-track">
-                <div class="reel-seek-fill" id="seek-fill-vid-1">
-                  <div class="reel-seek-thumb"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <!-- रील के नीचे विज्ञापन की पट्टी -->
-          <div class="reel-bottom-ad-bar" onclick="event.stopPropagation()">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="ad-tag-pill">AD</span>
-              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">AppLovin MAX • Google / Unity / Meta</span>
-            </div>
-            <span style="color:#60a5fa; font-weight:700; flex-shrink:0;">Sponsored</span>
-          </div>
-        </div>
-      </div>
     </div>
 
     <!-- 2. सर्च स्क्रीन -->
