@@ -2649,15 +2649,13 @@
 
     function resolvePublicDisplayName(rawName) {
       const val = String(rawName || "").trim();
-      if (!val) return FOUNDER_DISPLAY_NAME;
+      if (!val) return "User";
       const lower = val.toLowerCase();
       if (
         lower === "to friend founder" ||
         lower === "2friend founder" ||
         lower === "2friend_founder" ||
         lower === "@2friend_founder" ||
-        lower === "2friend" ||
-        lower === "founder" ||
         val === "टू फ्रेंड फाउंडर"
       ) {
         return FOUNDER_DISPLAY_NAME;
@@ -4023,7 +4021,7 @@
           if (!videoUrl) return;
 
           const reelId = String(item.id || item.reelId || item.videoId || videoUrl);
-          const author = resolvePublicDisplayName(item.display_name || item.author || item.username || item.user || item.uploader || FOUNDER_DISPLAY_NAME);
+          const author = resolvePublicDisplayName(item.display_name || item.author || item.username || item.user || item.uploader || "User");
 
           if (reported.has(reelId) || (author && blocked.has(author))) return;
           if (loadedRemoteReelIds.has(reelId)) return;
@@ -4181,7 +4179,7 @@
           reelId: key,
           videoSrc: vidEl ? (vidEl.currentSrc || vidEl.src || "") : "",
           caption: descEl ? descEl.textContent.trim() : "2friend Video",
-          author: resolvePublicDisplayName(authorEl ? authorEl.textContent : FOUNDER_DISPLAY_NAME),
+          author: resolvePublicDisplayName(authorEl ? authorEl.textContent : "User"),
           savedAt: Date.now()
         });
         if (btn) btn.classList.add("bookmarked");
@@ -4525,19 +4523,7 @@
     const STORIES_META_KEY = "2friend_circle_stories_meta_v6";
     const SEEN_STORIES_KEY = "2friend_seen_stories_v6";
 
-    const DEFAULT_STORIES = [
-      {
-        id: "story-founder",
-        user: FOUNDER_DISPLAY_NAME,
-        label: FOUNDER_DISPLAY_NAME,
-        mediaType: "video",
-        videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-        imageDataUrl: "",
-        text: "2friend • 24h Story",
-        isDefault: true,
-        createdAt: Date.now() - 2 * 60 * 60 * 1000
-      }
-    ];
+    const DEFAULT_STORIES = [];
 
     let storiesList = [];
     let seenStoryIds = new Set();
@@ -4666,7 +4652,7 @@
 
       if (metaArr.length > 0) {
         metaArr.forEach(m => {
-          if (!m || !m.id || !isStoryWithin24Hours(m)) return;
+          if (!m || !m.id || m.id === "story-founder" || m.isDefault || !isStoryWithin24Hours(m)) return;
           const dbRec = dbMap.get(m.id);
           const blob = (dbRec && dbRec.blob instanceof Blob) ? dbRec.blob : null;
           const remoteUrl = (dbRec && dbRec.remoteVideoUrl) || m.remoteVideoUrl || (m.videoUrl && !m.videoUrl.startsWith("blob:") ? m.videoUrl : "");
@@ -5573,7 +5559,7 @@
             appendVideoSlideToFeed(
               restoredUrl,
               item.caption,
-              resolvePublicDisplayName(item.author || FOUNDER_DISPLAY_NAME),
+              resolvePublicDisplayName(item.author || "User"),
               true,
               { audioTrack: item.audioTrack || "none", audioMode: item.audioMode || "both" }
             );
@@ -5589,6 +5575,7 @@
         }, { passive: true });
       }
 
+      navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
       try {
         const savedSessionRaw = localStorage.getItem(AUTH_SESSION_KEY);
         if (savedSessionRaw) {
@@ -5599,7 +5586,10 @@
         }
       } catch (e) {}
 
-      syncFeedFromD1AndR2().then(() => applyBlockedAndReportedFilters()).catch(() => {});
+      syncFeedFromD1AndR2().then(() => {
+        applyBlockedAndReportedFilters();
+        syncFeedPlaybackOnScroll();
+      }).catch(() => {});
       syncTop6FromServer().catch(() => {});
 
       setInterval(() => {
