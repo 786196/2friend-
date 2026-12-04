@@ -2364,7 +2364,8 @@
           <div class="ig-inbox-search-wrap">
             <div class="ig-inbox-search-box">
               <span style="font-size:14px; color:#9ca3af;">🔍</span>
-              <input type="text" id="igInboxSearchInput" placeholder="2friend यूज़र खोजें..." oninput="renderIgChatInbox()">
+              <input type="text" id="igInboxSearchInput" placeholder="Search" oninput="renderIgChatInbox()" onkeydown="if(event.key==='Enter'){ event.preventDefault(); renderIgChatInbox(); }">
+              <button type="button" id="igInboxSearchClearBtn" onclick="clearIgInboxSearch()" style="display:none; background:none; border:none; color:#9ca3af; font-size:14px; cursor:pointer; padding:0 2px;">✕</button>
             </div>
           </div>
 
@@ -6453,6 +6454,15 @@
       renderIgChatInbox();
     }
 
+    function clearIgInboxSearch() {
+      const inp = document.getElementById("igInboxSearchInput");
+      if (inp) {
+        inp.value = "";
+        inp.focus();
+      }
+      renderIgChatInbox();
+    }
+
     function renderIgChatInbox() {
       const me = resolvePublicDisplayName(loggedInUser || "User");
       const selfAvatarEl = document.getElementById("igInboxSelfAvatar");
@@ -6462,7 +6472,12 @@
         selfAvatarEl.innerHTML = `<img src="logo.png" alt="${me}" onerror="this.remove(); this.parentElement.textContent='${getAvatarInitials(me)}';">`;
       }
 
-      const searchQ = (document.getElementById("igInboxSearchInput")?.value || "").trim().toLowerCase();
+      const searchInputEl = document.getElementById("igInboxSearchInput");
+      const searchClearEl = document.getElementById("igInboxSearchClearBtn");
+      const searchQ = (searchInputEl?.value || "").trim().toLowerCase();
+      if (searchClearEl) {
+        searchClearEl.style.display = searchQ ? "inline-block" : "none";
+      }
       const blocked = getBlockedUsersSet();
 
       // 1. ऊपर गोल लाइन: सबसे पहले खुद का गोल बॉक्स (Note) + उस समय सभी ऑनलाइन/एक्टिव यूज़र्स
@@ -6543,12 +6558,20 @@
         : threadItems;
 
       if (filteredThreads.length === 0) {
-        listEl.innerHTML = `
-          <div style="padding:28px 18px; text-align:center; color:#9ca3af; font-size:13px; line-height:1.5;">
-            अभी किसी यूज़र से चैट नहीं हुई है।<br>
-            <span style="font-size:11.5px; color:#6b7280;">ऊपर <strong>All Users</strong> दबाकर ऐप के किसी भी यूज़र से 1-to-1 चैट शुरू करें।</span>
-          </div>
-        `;
+        if (searchQ) {
+          listEl.innerHTML = `
+            <div style="padding:24px 18px; text-align:center; color:#9ca3af; font-size:13px; line-height:1.5;">
+              "${searchInputEl.value.trim()}" नाम से कोई यूज़र नहीं मिला।
+            </div>
+          `;
+        } else {
+          listEl.innerHTML = `
+            <div style="padding:28px 18px; text-align:center; color:#9ca3af; font-size:13px; line-height:1.5;">
+              अभी किसी यूज़र से चैट नहीं हुई है।<br>
+              <span style="font-size:11.5px; color:#6b7280;">ऊपर <strong>All Users</strong> दबाकर ऐप के किसी भी यूज़र से 1-to-1 चैट शुरू करें।</span>
+            </div>
+          `;
+        }
         return;
       }
 
