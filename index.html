@@ -4531,8 +4531,22 @@
         if (document.getElementById("view-search")?.classList.contains("active")) {
           renderSearchScreen();
         }
-        if (feedContainer && addedAny) {
-          feedContainer.scrollTop = 0;
+        if (feedContainer) {
+          const emptyPlaceholder = document.getElementById("emptyFeedPlaceholder");
+          if (feedContainer.querySelectorAll(".reel-slide").length === 0) {
+            if (!emptyPlaceholder) {
+              const ph = document.createElement("div");
+              ph.id = "emptyFeedPlaceholder";
+              ph.style.cssText = "height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; color:#d1d5db; gap:12px;";
+              ph.innerHTML = `<div style="font-size:42px;">🎬</div><div style="font-size:15px; font-weight:700; color:#fff;">अभी कोई वीडियो उपलब्ध नहीं है</div><div style="font-size:12px; color:#9ca3af;">पहला 60-सेकंड वीडियो अपलोड करें</div><button type="button" onclick="navigateTab('create', document.querySelectorAll('.nav-tab')[2])" style="background:linear-gradient(45deg,#ff2a6d,#ff9933); color:#fff; border:none; padding:10px 18px; border-radius:10px; font-size:13px; font-weight:700; cursor:pointer;">+ नया वीडियो अपलोड करें</button>`;
+              feedContainer.appendChild(ph);
+            }
+          } else if (emptyPlaceholder) {
+            emptyPlaceholder.remove();
+          }
+          if (addedAny) {
+            feedContainer.scrollTop = 0;
+          }
         }
         syncFeedPlaybackOnScroll();
       } catch (err) {}
@@ -5671,7 +5685,6 @@
       if (!videoEl) return;
       videoEl.setAttribute("playsinline", "");
       videoEl.setAttribute("webkit-playsinline", "");
-      videoEl.preload = "auto";
       if (videoEl.dataset.universalBound === "true") return;
       videoEl.dataset.universalBound = "true";
 
@@ -5698,6 +5711,10 @@
           videoEl.src = retryUrl;
           videoEl.load();
           videoEl.play().catch(() => {});
+        } else {
+          const idx = videoEl.id ? videoEl.id.replace("vid-", "") : "";
+          const ctrl = idx ? document.getElementById("ctrl-" + idx) : null;
+          if (ctrl) ctrl.style.display = "flex";
         }
       });
     }
@@ -5800,7 +5817,7 @@
       newSlide.dataset.audioTrack = audioTrack;
       newSlide.dataset.audioMode = audioMode;
       newSlide.innerHTML = `
-        <video id="${newVidId}" src="${videoSrc}" poster="logo.png" loop playsinline webkit-playsinline preload="auto" onclick="handleSingleTapFullscreen(event, '${newVidId}', '${newCtrlId}', '${newSpkId}')" controlsList="nodownload" disablePictureInPicture oncontextmenu="return false;"></video>
+        <video id="${newVidId}" src="${videoSrc}" loop playsinline webkit-playsinline preload="metadata" onclick="handleSingleTapFullscreen(event, '${newVidId}', '${newCtrlId}', '${newSpkId}')" controlsList="nodownload" disablePictureInPicture oncontextmenu="return false;"></video>
         <div class="center-controls-overlay" id="${newCtrlId}" style="display:none;">
           <button class="center-speaker-btn" id="${newSpkId}" onclick="event.stopPropagation(); toggleSpeakerOnly('${newVidId}', '${newSpkId}')" aria-label="Sound">🔊</button>
           <div class="center-play-btn" onclick="event.stopPropagation(); togglePlayPauseOnly('${newVidId}', '${newCtrlId}', '${newSpkId}')">▶</div>
@@ -5867,6 +5884,8 @@
       prepareVideoFrame(createdVideoEl);
 
       const feed = document.getElementById('reelsFeedContainer');
+      const emptyPh = document.getElementById('emptyFeedPlaceholder');
+      if (emptyPh) emptyPh.remove();
       if (prepend && feed.firstChild) {
         feed.insertBefore(newSlide, feed.firstChild);
       } else {
@@ -6049,7 +6068,7 @@
       }
 
       const initialVid = document.getElementById('vid-1');
-      prepareVideoFrame(initialVid);
+      if (initialVid) prepareVideoFrame(initialVid);
 
       const savedList = await loadSavedVideosFromLocalDB();
       if (savedList.length > 0) {
@@ -6399,9 +6418,7 @@
       if (remoteId) {
         loadedRemoteReelIds.add(remoteId);
       }
-      if (!remoteUrl) {
-        await saveVideoToLocalDB(fileToPersist, caption, loggedInUser, selectedTrack, selectedMode);
-      }
+      await saveVideoToLocalDB(fileToPersist, caption, loggedInUser, selectedTrack, selectedMode);
 
       const feedVideoSrc = remoteUrl || videoSrcToAdd;
       const newVidId = appendVideoSlideToFeed(feedVideoSrc, caption, loggedInUser, true, {
