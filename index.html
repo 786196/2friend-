@@ -1753,7 +1753,28 @@
       background: #111;
       border: 1px solid #262626;
       border-radius: 10px;
-      padding: 12px;
+      padding: 10px;
+    }
+    .profile-visual-video-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .profile-visual-video-tile {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      background: #09090b;
+      border-radius: 6px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .profile-visual-video-tile video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
     }
 
     .bookmark-section-box {
@@ -2594,14 +2615,14 @@
           <div id="founderLiveSyncHint" style="font-size:10px; color:#9ca3af; margin-top:6px;">हर 60 सेकंड में ऑटो-अपडेट • सिर्फ़ 2friend founder को दिखता है</div>
         </div>
 
-        <!-- सिर्फ़ 2friend founder प्रोफाइल के लिए: स्क्रीन-टाइम इनाम नियंत्रण पैनल -->
+        <!-- सिर्फ़ 2friend founder प्रोफाइल के लिए: डाउनलोड यूज़र इनाम नियंत्रण पैनल -->
         <div class="founder-rewards-box" id="founderRewardsPanel">
           <div class="founder-rewards-header">
             <div>
-              <div style="font-size:13px; font-weight:800; color:#ffb74d;">🏆 सबसे ज़्यादा समय बिताने वाले यूज़र इनाम</div>
-              <div style="font-size:10.5px; color:#9ca3af;">तय राशि चुनें या खुद राशि लिखें, Paytm नंबर सेव करें और Approve करें</div>
+              <div style="font-size:13px; font-weight:800; color:#ffb74d;">🏆 ऐप डाउनलोड यूज़र इनाम सूची</div>
+              <div style="font-size:10.5px; color:#9ca3af;">कीबोर्ड से राशि बदलें (20 से 100, 200, 500), Paytm/UPI सेव करें, Approve और Paid करें</div>
             </div>
-            <button class="reward-clear-all-btn" onclick="clearAllRewardCandidates()">🗑️ आज डिलीट करें</button>
+            <button class="reward-clear-all-btn" onclick="clearAllRewardCandidates()">🗑️ सभी डिलीट करें</button>
           </div>
           <div id="founderRewardsList"></div>
         </div>
@@ -2616,13 +2637,22 @@
           </div>
         </div>
 
-        <!-- प्रोफ़ाइल के अपने वीडियो -->
+        <!-- प्रोफ़ाइल के अपने वीडियो (बिना नाम/टेक्स्ट लेबल के विज़ुअल प्रीव्यू ग्रिड) -->
         <div class="user-own-videos-box">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <span style="font-weight:bold; font-size:13px; color:#fff;">🎬 अपलोड किए गए वीडियो (Videos)</span>
             <span id="profileOwnVideosCount" style="font-size:11px; color:#9ca3af;">0</span>
           </div>
-          <div id="profileOwnVideosList" class="bookmark-grid"></div>
+          <div id="profileOwnVideosList" class="profile-visual-video-grid"></div>
+        </div>
+
+        <!-- डाउनलोड करने वाले सभी यूज़र्स के वीडियो (2friend के नीचे भी दिखें और चलें) -->
+        <div class="user-own-videos-box" id="profileDownloadedVideosBox">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-weight:bold; font-size:13px; color:#4ade80;">📥 डाउनलोड यूज़र्स के वीडियो (2friend)</span>
+            <span id="profileDownloadedVideosCount" style="font-size:11px; color:#9ca3af;">0</span>
+          </div>
+          <div id="profileDownloadedVideosList" class="profile-visual-video-grid"></div>
         </div>
 
         <div class="bookmark-section-box" id="profileBookmarksSection">
@@ -3629,6 +3659,26 @@
       if (dashViews) dashViews.textContent = String(userSlides.length * 48);
       if (dashSaved) dashSaved.textContent = String(bookmarkedVideosMap.size);
 
+      const buildVisualVideoTile = (slide) => {
+        const rId = slide.dataset.reelId || "";
+        const vidSrc = slide.querySelector("video")?.currentSrc || slide.querySelector("video")?.src || "";
+        const tile = document.createElement("div");
+        tile.className = "profile-visual-video-tile";
+        tile.onclick = () => playBookmarkedReelInHome(rId);
+        if (vidSrc) {
+          const v = document.createElement("video");
+          v.src = vidSrc;
+          v.muted = true;
+          v.playsInline = true;
+          v.preload = "metadata";
+          v.addEventListener("loadeddata", () => {
+            try { v.currentTime = 0.1; } catch (e) {}
+          }, { once: true });
+          tile.appendChild(v);
+        }
+        return tile;
+      };
+
       const ownVideosList = document.getElementById("profileOwnVideosList");
       const ownVideosCount = document.getElementById("profileOwnVideosCount");
       if (ownVideosCount) ownVideosCount.textContent = String(userSlides.length);
@@ -3639,17 +3689,29 @@
         } else {
           ownVideosList.innerHTML = "";
           userSlides.forEach(slide => {
-            const rId = slide.dataset.reelId || "";
-            const cap = slide.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
-            const card = document.createElement("div");
-            card.className = "bookmark-card";
-            card.onclick = () => playBookmarkedReelInHome(rId);
-            card.innerHTML = `
-              <div class="bookmark-card-title">${cap}</div>
-              <div class="bookmark-card-sub"><span>${profileOwner}</span><span>▶ देखें</span></div>
-            `;
-            ownVideosList.appendChild(card);
+            ownVideosList.appendChild(buildVisualVideoTile(slide));
           });
+        }
+      }
+
+      const dlBox = document.getElementById("profileDownloadedVideosBox");
+      const dlList = document.getElementById("profileDownloadedVideosList");
+      const dlCount = document.getElementById("profileDownloadedVideosCount");
+      if (dlBox && dlList && dlCount) {
+        if (isFounder) {
+          dlBox.style.display = "block";
+          const allUserSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide"));
+          dlCount.textContent = String(allUserSlides.length);
+          if (allUserSlides.length === 0) {
+            dlList.innerHTML = `<div style="grid-column: 1 / -1; font-size: 11.5px; color: #888; padding: 8px 0;">अभी तक कोई वीडियो उपलब्ध नहीं है।</div>`;
+          } else {
+            dlList.innerHTML = "";
+            allUserSlides.forEach(slide => {
+              dlList.appendChild(buildVisualVideoTile(slide));
+            });
+          }
+        } else {
+          dlBox.style.display = "none";
         }
       }
     }
@@ -3818,19 +3880,45 @@
       });
     }
 
-    /* --- फाउंडर स्क्रीन-टाइम इनाम पैनल (सिर्फ़ 2friend founder के लिए) --- */
-    const ALLOWED_REWARD_AMOUNTS = [20, 30, 40, 50, 100, 200];
+    /* --- फाउंडर डाउनलोड यूज़र इनाम पैनल (सिर्फ़ 2friend founder के लिए) --- */
+    const ALLOWED_REWARD_AMOUNTS = [20, 100, 200, 500];
 
     const DEFAULT_TOP6_REWARD_USERS = [
-      { id: "rwd-1", name: "@priya_jaipur", minutes: 128, amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-2", name: "@rohan_lucknow", minutes: 115, amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-3", name: "@neha_patna", minutes: 104, amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-4", name: "@aarav_mumbai", minutes: 98, amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-5", name: "@vikram_bhopal", minutes: 92, amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-6", name: "@kavita_pune", minutes: 87, amount: 20, approved: false, paytm: "", paid: false }
+      { id: "rwd-1", name: "@priya_jaipur", amount: 20, approved: false, paytm: "", paid: false },
+      { id: "rwd-2", name: "@rohan_lucknow", amount: 20, approved: false, paytm: "", paid: false },
+      { id: "rwd-3", name: "@neha_patna", amount: 20, approved: false, paytm: "", paid: false },
+      { id: "rwd-4", name: "@aarav_mumbai", amount: 20, approved: false, paytm: "", paid: false },
+      { id: "rwd-5", name: "@vikram_bhopal", amount: 20, approved: false, paytm: "", paid: false },
+      { id: "rwd-6", name: "@kavita_pune", amount: 20, approved: false, paytm: "", paid: false }
     ];
 
     let founderRewardCandidates = [];
+
+    function getDownloadedUsersForRewards() {
+      const merged = new Map();
+      founderRewardCandidates.forEach(u => {
+        if (u && u.name) merged.set(resolvePublicDisplayName(u.name), { ...u });
+      });
+
+      const regMap = getRegisteredUsersMap();
+      Object.values(regMap).forEach((u, idx) => {
+        if (!u || !u.publicName) return;
+        const pub = resolvePublicDisplayName(u.publicName);
+        if (isFounderAccount(pub)) return;
+        if (!merged.has(pub)) {
+          merged.set(pub, {
+            id: "rwd-reg-" + idx + "-" + pub,
+            name: pub,
+            amount: 20,
+            approved: false,
+            paytm: "",
+            paid: false
+          });
+        }
+      });
+
+      return Array.from(merged.values());
+    }
 
     function loadFounderRewardsState() {
       try {
@@ -3844,11 +3932,13 @@
               paytm: String(item.paytm || ""),
               paid: Boolean(item.paid)
             }));
+            founderRewardCandidates = getDownloadedUsersForRewards();
             return;
           }
         }
       } catch (e) {}
       founderRewardCandidates = DEFAULT_TOP6_REWARD_USERS.map(item => ({ ...item }));
+      founderRewardCandidates = getDownloadedUsersForRewards();
       saveFounderRewardsState();
     }
 
@@ -3865,32 +3955,34 @@
         const data = await res.json();
         const arr = Array.isArray(data) ? data : (Array.isArray(data.users) ? data.users : []);
         if (arr.length > 0) {
-          founderRewardCandidates = arr.slice(0, 6).map((u, idx) => {
+          founderRewardCandidates = arr.map((u, idx) => {
             const parsedAmt = Number(u.amount ?? u.rewardAmount ?? 20);
             return {
               id: String(u.id || `rwd-${idx + 1}`),
               name: String(u.name || u.username || `@user_${idx + 1}`),
-              minutes: Number(u.minutes || u.screenMinutes || 60),
               amount: Number.isFinite(parsedAmt) && parsedAmt > 0 ? parsedAmt : 20,
               approved: Boolean(u.approved),
               paytm: String(u.paytm || ""),
               paid: Boolean(u.paid)
             };
           });
+          founderRewardCandidates = getDownloadedUsersForRewards();
           saveFounderRewardsState();
           renderFounderRewardsPanel();
         }
       } catch (e) {}
     }
 
-    function selectRewardAmount(userId, amount) {
+    function selectRewardAmount(userId, amount, skipRerender = false) {
       const target = founderRewardCandidates.find(u => u.id === userId);
       const numericAmt = Number(amount);
       if (!target || !Number.isFinite(numericAmt) || numericAmt <= 0) return;
       target.amount = numericAmt;
       target.approved = false;
       saveFounderRewardsState();
-      renderFounderRewardsPanel();
+      if (!skipRerender) {
+        renderFounderRewardsPanel();
+      }
     }
 
     async function approveUserReward(userId) {
@@ -3902,6 +3994,13 @@
       saveFounderRewardsState();
       renderFounderRewardsPanel();
 
+      const userApprovalMessage = "आपका इनाम अप्रूव हो गया है";
+
+      appendChatBubbleForPartner(target.name, userApprovalMessage, true, true);
+      try {
+        await sendChatMessage(FOUNDER_DISPLAY_NAME, target.name, userApprovalMessage);
+      } catch (e) {}
+
       try {
         await fetch(`${API_BASE}/api/rewards/approve`, {
           method: "POST",
@@ -3912,12 +4011,12 @@
             username: target.name,
             amount: amountToSend,
             paytm: target.paytm || "",
-            minutes: target.minutes
+            notificationText: userApprovalMessage
           })
         });
       } catch (e) {}
 
-      alert(`✅ ${target.name} को ₹${amountToSend} का इनाम अप्रूव कर दिया गया है!`);
+      alert(`✅ ${target.name} को मैसेज भेज दिया गया है: "${userApprovalMessage}"`);
     }
 
     function saveUserPaytmNumber(userId, paytmValue) {
@@ -3963,7 +4062,7 @@
         });
       } catch (e) {}
 
-      alert("🗑️ आज की इनाम सूची डिलीट कर दी गई है।");
+      alert("🗑️ इनाम सूची डिलीट कर दी गई है।");
     }
 
     function renderFounderRewardsPanel() {
@@ -3971,12 +4070,12 @@
       if (!listEl) return;
 
       if (founderRewardCandidates.length === 0) {
-        listEl.innerHTML = `<div style="font-size:11.5px; color:#9ca3af; padding:8px 0; text-align:center;">आज के लिए कोई इनाम सूची सक्रिय नहीं है।</div>`;
+        listEl.innerHTML = `<div style="font-size:11.5px; color:#9ca3af; padding:8px 0; text-align:center;">कोई डाउनलोड यूज़र इनाम सूची सक्रिय नहीं है।</div>`;
         return;
       }
 
       listEl.innerHTML = "";
-      founderRewardCandidates.slice(0, 6).forEach((u, index) => {
+      founderRewardCandidates.forEach((u, index) => {
         const currentAmt = Number(u.amount) > 0 ? Number(u.amount) : 20;
         const card = document.createElement("div");
         card.className = "reward-user-card";
@@ -3985,7 +4084,7 @@
         topRow.className = "reward-user-top";
         topRow.innerHTML = `
           <span><strong style="color:#ffb74d;">#${index + 1}</strong> <strong>${u.name}</strong></span>
-          <span style="color:#4ade80; font-size:11px; font-weight:700;">⏱️ ${u.minutes} min</span>
+          <span style="color:#4ade80; font-size:11px; font-weight:700;">📲 App User</span>
         `;
 
         const amtRow = document.createElement("div");
@@ -4021,9 +4120,22 @@
         customBox.style.cssText = "display:flex; gap:6px; align-items:center; width:100%;";
         const customInput = document.createElement("input");
         customInput.type = "number";
+        customInput.inputMode = "numeric";
         customInput.min = "1";
-        customInput.placeholder = "खुद राशि टाइप करें (जैसे 50, 100, 200)";
+        customInput.value = String(currentAmt);
+        customInput.placeholder = "कीबोर्ड से राशि बदलें (20, 100, 200, 500)";
         customInput.style.cssText = "flex:1; min-width:0; padding:6px 8px; border-radius:7px; border:1px solid #374151; background:#14151c; color:#fff; font-size:12px;";
+        customInput.oninput = () => {
+          const val = parseInt(customInput.value.trim(), 10);
+          if (val > 0) {
+            selectRewardAmount(u.id, val, true);
+            appBtn.classList.remove("approved");
+            appBtn.textContent = `Approve ₹${val}`;
+            amtRow.querySelectorAll(".amt-chip-btn").forEach(c => {
+              c.classList.toggle("selected", c.textContent === `₹${val}`);
+            });
+          }
+        };
         const customSetBtn = document.createElement("button");
         customSetBtn.type = "button";
         customSetBtn.textContent = "राशि सेट करें";
@@ -4040,7 +4152,7 @@
         const paytmInput = document.createElement("input");
         paytmInput.type = "text";
         paytmInput.className = "reward-paytm-input";
-        paytmInput.placeholder = "यूज़र का Paytm फ़ोन नंबर या UPI डालें";
+        paytmInput.placeholder = "Paytm फ़ोन नंबर या UPI डालें";
         paytmInput.value = u.paytm || "";
         const paytmSaveBtn = document.createElement("button");
         paytmSaveBtn.type = "button";
@@ -7215,4 +7327,4 @@
     }
   </script>
 </body>
-    </html>
+  </html>
