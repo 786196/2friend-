@@ -564,6 +564,28 @@
       align-items: center;
       gap: 6px;
     }
+    .reel-user-avatar {
+      width: 30px;
+      height: 30px;
+      flex: 0 0 30px;
+      border-radius: 50%;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #ff9933, #ff2a6d, #00d2ff);
+      border: 1.5px solid rgba(255,255,255,.9);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      text-shadow: none;
+    }
+    .reel-user-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
     .reel-author-link {
       cursor: pointer;
       text-decoration: none;
@@ -2855,10 +2877,96 @@
     const BLOCKED_USERS_KEY = "2friend_blocked_users_v1";
     const REPORTED_REELS_KEY = "2friend_reported_reels_v1";
     const FOUNDER_REWARDS_KEY = "2friend_founder_top6_rewards_v2";
+    const DELETED_REWARD_USERS_KEY = "2friend_deleted_reward_users_v1";
     const SCREEN_TIME_SECONDS_KEY = "2friend_daily_screen_seconds_v1";
     const CHAT_PERSIST_KEY = "2friend_saved_chat_messages_v1";
+    const LIKES_STORAGE_KEY = "2friend_persisted_likes_v1";
+    const COMMENTS_STORAGE_KEY = "2friend_persisted_comments_v1";
     const FIRST_USED_AT_KEY = "2friend_first_used_at_v1";
-    const AD_GRACE_PERIOD_MS = 4 * 24 * 60 * 60 * 1000;
+    const AD_GRACE_PERIOD_MS = 0;
+
+    function read2FriendStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function write2FriendStorage(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    }
+
+    function getPersistedLikeState(reelId, userName = loggedInUser) {
+      const all = read2FriendStorage(LIKES_STORAGE_KEY, {});
+      const byReel = all && all[String(reelId)] ? all[String(reelId)] : {};
+      return byReel && byReel[String(userName || "User")] ? byReel[String(userName || "User")] : null;
+    }
+
+    function savePersistedLikeState(reelId, userName, liked, count) {
+      const all = read2FriendStorage(LIKES_STORAGE_KEY, {});
+      const key = String(reelId || "");
+      if (!key) return;
+      if (!all[key] || typeof all[key] !== "object") all[key] = {};
+      all[key][String(userName || "User")] = { liked: Boolean(liked), count: Math.max(0, Number(count) || 0), updatedAt: Date.now() };
+      write2FriendStorage(LIKES_STORAGE_KEY, all);
+    }
+
+    function getLocalReelComments(reelId) {
+      const all = read2FriendStorage(COMMENTS_STORAGE_KEY, {});
+      const rows = all && Array.isArray(all[String(reelId)]) ? all[String(reelId)] : [];
+      return rows;
+    }
+
+    function saveLocalReelComment(reelId, author, text) {
+      const key = String(reelId || "");
+      if (!key) return null;
+      const all = read2FriendStorage(COMMENTS_STORAGE_KEY, {});
+      if (!Array.isArray(all[key])) all[key] = [];
+      const item = { id: "local-comment-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8), author: String(author || "User"), text: String(text || ""), timestamp: Date.now() };
+      all[key].push(item);
+      all[key] = all[key].slice(-500);
+      write2FriendStorage(COMMENTS_STORAGE_KEY, all);
+      return item;
+    }
+
+    function mergeReelComments(serverComments, localComments) {
+      const merged = [];
+      const seen = new Set();
+      [...(Array.isArray(serverComments) ? serverComments : []), ...(Array.isArray(localComments) ? localComments : [])].forEach(c => {
+        if (!c) return;
+        const author = String(c.author || c.user || "User");
+        const body = String(c.text || c.comment || "");
+        const stamp = Number(c.timestamp || c.created_at || 0);
+        const key = author + "\u0000" + body + "\u0000" + (stamp ? String(stamp) : "");
+        if (seen.has(key)) return;
+        seen.add(key);
+        merged.push({ ...c, author, text: body, timestamp: stamp });
+      });
+      return merged.sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0));
+    }
+
+    function getUserAvatarDataUrl(userName) {
+      try { return localStorage.getItem("2friend_avatar_" + resolvePublicDisplayName(userName || "User")) || ""; }
+      catch (e) { return ""; }
+    }
+
+    function makeReelAvatar(userName) {
+      const avatar = document.createElement("span");
+      avatar.className = "reel-user-avatar";
+      const photo = getUserAvatarDataUrl(userName);
+      if (photo) {
+        const img = document.createElement("img");
+        img.src = photo;
+        img.alt = resolvePublicDisplayName(userName);
+        avatar.appendChild(img);
+      } else {
+        const name = resolvePublicDisplayName(userName || "User");
+        avatar.textContent = isFounderAccount(name) ? "2F" : (name.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
+      }
+      return avatar;
+    }
 
     function isFourDaysAdEligible() {
       try {
@@ -2867,9 +2975,9 @@
           firstUsed = Date.now();
           localStorage.setItem(FIRST_USED_AT_KEY, String(firstUsed));
         }
-        return (Date.now() - firstUsed) >= AD_GRACE_PERIOD_MS;
+        return true;
       } catch (e) {
-        return false;
+        return true;
       }
     }
 
@@ -3584,7 +3692,7 @@
       document.getElementById("profileUsername").innerText = profileOwner;
       const avatarPic = document.getElementById("profileAvatarPic");
       if (avatarPic) {
-        const savedPhoto = localStorage.getItem("2friend_avatar_" + profileOwner);
+        const savedPhoto = getUserAvatarDataUrl(profileOwner);
         avatarPic.innerHTML = savedPhoto
           ? `<div class="profile-pic-inner"><img src="${savedPhoto}" alt="${profileOwner}"></div>`
           : `<div class="profile-pic-inner">${initials}</div>`;
@@ -3699,21 +3807,10 @@
       const dlList = document.getElementById("profileDownloadedVideosList");
       const dlCount = document.getElementById("profileDownloadedVideosCount");
       if (dlBox && dlList && dlCount) {
-        if (isFounder) {
-          dlBox.style.display = "block";
-          const allUserSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide"));
-          dlCount.textContent = String(allUserSlides.length);
-          if (allUserSlides.length === 0) {
-            dlList.innerHTML = `<div style="grid-column: 1 / -1; font-size: 11.5px; color: #888; padding: 8px 0;">अभी तक कोई वीडियो उपलब्ध नहीं है।</div>`;
-          } else {
-            dlList.innerHTML = "";
-            allUserSlides.forEach(slide => {
-              dlList.appendChild(buildVisualVideoTile(slide));
-            });
-          }
-        } else {
-          dlBox.style.display = "none";
-        }
+        // किसी भी प्रोफाइल में दूसरे यूज़र्स के वीडियो नहीं दिखाने हैं।
+        dlBox.style.display = "none";
+        dlList.innerHTML = "";
+        dlCount.textContent = "0";
       }
     }
 
@@ -3884,27 +3981,53 @@
     const ALLOWED_REWARD_AMOUNTS = [20, 100, 200, 500];
 
     const DEFAULT_TOP6_REWARD_USERS = [
-      { id: "rwd-1", name: "@priya_jaipur", amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-2", name: "@rohan_lucknow", amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-3", name: "@neha_patna", amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-4", name: "@aarav_mumbai", amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-5", name: "@vikram_bhopal", amount: 20, approved: false, paytm: "", paid: false },
-      { id: "rwd-6", name: "@kavita_pune", amount: 20, approved: false, paytm: "", paid: false }
+      { id: "rwd-1", name: "@priya_jaipur", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
+      { id: "rwd-2", name: "@rohan_lucknow", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
+      { id: "rwd-3", name: "@neha_patna", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
+      { id: "rwd-4", name: "@aarav_mumbai", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
+      { id: "rwd-5", name: "@vikram_bhopal", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
+      { id: "rwd-6", name: "@kavita_pune", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 }
     ];
 
     let founderRewardCandidates = [];
 
+    function getDeletedRewardUsersSet() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(DELETED_REWARD_USERS_KEY) || "[]");
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch (e) {
+        return new Set();
+      }
+    }
+
+    function markRewardUserDeleted(userName) {
+      try {
+        const set = getDeletedRewardUsersSet();
+        set.add(resolvePublicDisplayName(userName));
+        localStorage.setItem(DELETED_REWARD_USERS_KEY, JSON.stringify(Array.from(set)));
+      } catch (e) {}
+    }
+
     function getDownloadedUsersForRewards() {
+      const deletedSet = getDeletedRewardUsersSet();
       const merged = new Map();
       founderRewardCandidates.forEach(u => {
-        if (u && u.name) merged.set(resolvePublicDisplayName(u.name), { ...u });
+        if (u && u.name) {
+          const pub = resolvePublicDisplayName(u.name);
+          if (!deletedSet.has(pub)) {
+            merged.set(pub, {
+              ...u,
+              rewardCount: Math.max(0, Number(u.rewardCount) || (u.paid ? 1 : 0))
+            });
+          }
+        }
       });
 
       const regMap = getRegisteredUsersMap();
       Object.values(regMap).forEach((u, idx) => {
         if (!u || !u.publicName) return;
         const pub = resolvePublicDisplayName(u.publicName);
-        if (isFounderAccount(pub)) return;
+        if (isFounderAccount(pub) || deletedSet.has(pub)) return;
         if (!merged.has(pub)) {
           merged.set(pub, {
             id: "rwd-reg-" + idx + "-" + pub,
@@ -3912,7 +4035,8 @@
             amount: 20,
             approved: false,
             paytm: "",
-            paid: false
+            paid: false,
+            rewardCount: 0
           });
         }
       });
@@ -3930,7 +4054,8 @@
               ...item,
               amount: Number(item.amount) > 0 ? Number(item.amount) : 20,
               paytm: String(item.paytm || ""),
-              paid: Boolean(item.paid)
+              paid: Boolean(item.paid),
+              rewardCount: Math.max(0, Number(item.rewardCount) || (item.paid ? 1 : 0))
             }));
             founderRewardCandidates = getDownloadedUsersForRewards();
             return;
@@ -3955,15 +4080,19 @@
         const data = await res.json();
         const arr = Array.isArray(data) ? data : (Array.isArray(data.users) ? data.users : []);
         if (arr.length > 0) {
+          const existingMap = new Map(founderRewardCandidates.map(x => [resolvePublicDisplayName(x.name), x]));
           founderRewardCandidates = arr.map((u, idx) => {
-            const parsedAmt = Number(u.amount ?? u.rewardAmount ?? 20);
+            const pubName = resolvePublicDisplayName(u.name || u.username || `@user_${idx + 1}`);
+            const prev = existingMap.get(pubName);
+            const parsedAmt = Number(u.amount ?? u.rewardAmount ?? (prev ? prev.amount : 20));
             return {
-              id: String(u.id || `rwd-${idx + 1}`),
-              name: String(u.name || u.username || `@user_${idx + 1}`),
+              id: String(u.id || (prev ? prev.id : `rwd-${idx + 1}`)),
+              name: pubName,
               amount: Number.isFinite(parsedAmt) && parsedAmt > 0 ? parsedAmt : 20,
-              approved: Boolean(u.approved),
-              paytm: String(u.paytm || ""),
-              paid: Boolean(u.paid)
+              approved: prev ? Boolean(prev.approved) : Boolean(u.approved),
+              paytm: String((prev && prev.paytm) || u.paytm || ""),
+              paid: prev ? Boolean(prev.paid) : Boolean(u.paid),
+              rewardCount: Math.max(Number(u.rewardCount || 0), prev ? Number(prev.rewardCount || 0) : (u.paid ? 1 : 0))
             };
           });
           founderRewardCandidates = getDownloadedUsersForRewards();
@@ -3979,6 +4108,7 @@
       if (!target || !Number.isFinite(numericAmt) || numericAmt <= 0) return;
       target.amount = numericAmt;
       target.approved = false;
+      target.paid = false;
       saveFounderRewardsState();
       if (!skipRerender) {
         renderFounderRewardsPanel();
@@ -3989,8 +4119,10 @@
       const target = founderRewardCandidates.find(u => u.id === userId);
       if (!target) return;
       const amountToSend = Number(target.amount) > 0 ? Number(target.amount) : 20;
+      const roundNumber = (Number(target.rewardCount) || 0) + 1;
       target.amount = amountToSend;
       target.approved = true;
+      target.paid = false;
       saveFounderRewardsState();
       renderFounderRewardsPanel();
 
@@ -4010,13 +4142,14 @@
             userId: target.id,
             username: target.name,
             amount: amountToSend,
+            round: roundNumber,
             paytm: target.paytm || "",
             notificationText: userApprovalMessage
           })
         });
       } catch (e) {}
 
-      alert(`✅ ${target.name} को मैसेज भेज दिया गया है: "${userApprovalMessage}"`);
+      alert(`✅ ${target.name} को इनाम #${roundNumber} के लिए मैसेज भेज दिया गया है: "${userApprovalMessage}"`);
     }
 
     function saveUserPaytmNumber(userId, paytmValue) {
@@ -4030,12 +4163,31 @@
     function markRewardAsPaid(userId) {
       const target = founderRewardCandidates.find(u => u.id === userId);
       if (!target) return;
-      target.paid = !target.paid;
+      if (!target.paid) {
+        target.paid = true;
+        target.rewardCount = (Number(target.rewardCount) || 0) + 1;
+      } else {
+        target.paid = false;
+        target.rewardCount = Math.max(0, (Number(target.rewardCount) || 1) - 1);
+      }
+      saveFounderRewardsState();
+      renderFounderRewardsPanel();
+    }
+
+    function startNextRewardRound(userId) {
+      const target = founderRewardCandidates.find(u => u.id === userId);
+      if (!target) return;
+      target.approved = false;
+      target.paid = false;
       saveFounderRewardsState();
       renderFounderRewardsPanel();
     }
 
     async function deleteRewardCandidate(userId) {
+      const target = founderRewardCandidates.find(u => u.id === userId);
+      if (target && target.name) {
+        markRewardUserDeleted(target.name);
+      }
       founderRewardCandidates = founderRewardCandidates.filter(u => u.id !== userId);
       saveFounderRewardsState();
       renderFounderRewardsPanel();
@@ -4050,6 +4202,9 @@
     }
 
     async function clearAllRewardCandidates() {
+      founderRewardCandidates.forEach(u => {
+        if (u && u.name) markRewardUserDeleted(u.name);
+      });
       founderRewardCandidates = [];
       saveFounderRewardsState();
       renderFounderRewardsPanel();
@@ -4077,6 +4232,8 @@
       listEl.innerHTML = "";
       founderRewardCandidates.forEach((u, index) => {
         const currentAmt = Number(u.amount) > 0 ? Number(u.amount) : 20;
+        const paidTimes = Math.max(0, Number(u.rewardCount) || 0);
+        const nextRoundNum = u.paid ? paidTimes : paidTimes + 1;
         const card = document.createElement("div");
         card.className = "reward-user-card";
 
@@ -4084,7 +4241,7 @@
         topRow.className = "reward-user-top";
         topRow.innerHTML = `
           <span><strong style="color:#ffb74d;">#${index + 1}</strong> <strong>${u.name}</strong></span>
-          <span style="color:#4ade80; font-size:11px; font-weight:700;">📲 App User</span>
+          <span style="color:#4ade80; font-size:11px; font-weight:700;">${paidTimes > 0 ? `🏆 ${paidTimes} बार इनाम मिला` : "📲 App User"}</span>
         `;
 
         const amtRow = document.createElement("div");
@@ -4104,7 +4261,9 @@
         const appBtn = document.createElement("button");
         appBtn.type = "button";
         appBtn.className = `reward-approve-btn ${u.approved ? "approved" : ""}`;
-        appBtn.textContent = u.approved ? `✓ Approved (₹${currentAmt})` : `Approve ₹${currentAmt}`;
+        appBtn.textContent = u.approved
+          ? `✓ Approved #${nextRoundNum} (₹${currentAmt})`
+          : `Approve #${nextRoundNum} (₹${currentAmt})`;
         appBtn.onclick = () => approveUserReward(u.id);
 
         const delBtn = document.createElement("button");
@@ -4126,11 +4285,13 @@
         customInput.placeholder = "कीबोर्ड से राशि बदलें (20, 100, 200, 500)";
         customInput.style.cssText = "flex:1; min-width:0; padding:6px 8px; border-radius:7px; border:1px solid #374151; background:#14151c; color:#fff; font-size:12px;";
         customInput.oninput = () => {
-          const val = parseInt(customInput.value.trim(), 10);
-          if (val > 0) {
+          const rawVal = customInput.value.trim();
+          if (!rawVal) return;
+          const val = parseInt(rawVal, 10);
+          if (Number.isFinite(val) && val > 0) {
             selectRewardAmount(u.id, val, true);
             appBtn.classList.remove("approved");
-            appBtn.textContent = `Approve ₹${val}`;
+            appBtn.textContent = `Approve #${paidTimes + 1} (₹${val})`;
             amtRow.querySelectorAll(".amt-chip-btn").forEach(c => {
               c.classList.toggle("selected", c.textContent === `₹${val}`);
             });
@@ -4142,7 +4303,7 @@
         customSetBtn.style.cssText = "padding:6px 10px; border-radius:7px; border:none; background:#d97706; color:#fff; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap;";
         customSetBtn.onclick = () => {
           const val = parseInt(customInput.value.trim(), 10);
-          if (val > 0) selectRewardAmount(u.id, val);
+          if (Number.isFinite(val) && val > 0) selectRewardAmount(u.id, val);
         };
         customBox.appendChild(customInput);
         customBox.appendChild(customSetBtn);
@@ -4157,7 +4318,7 @@
         const paytmSaveBtn = document.createElement("button");
         paytmSaveBtn.type = "button";
         paytmSaveBtn.className = "reward-save-paytm-btn";
-        paytmSaveBtn.textContent = "Save";
+        paytmSaveBtn.textContent = u.paytm ? "Saved ✓" : "Save";
         paytmSaveBtn.onclick = () => {
           saveUserPaytmNumber(u.id, paytmInput.value);
           alert("Paytm / UPI नंबर सेव हो गया है।");
@@ -4168,7 +4329,7 @@
         const paidBtn = document.createElement("button");
         paidBtn.type = "button";
         paidBtn.className = `reward-paid-btn ${u.paid ? "paid" : ""}`;
-        paidBtn.textContent = u.paid ? `✓ Paid (₹${currentAmt})` : "Paid मार्क करें";
+        paidBtn.textContent = u.paid ? `✓ Paid #${paidTimes} (₹${currentAmt})` : `Paid #${nextRoundNum} मार्क करें`;
         paidBtn.onclick = () => markRewardAsPaid(u.id);
 
         card.appendChild(topRow);
@@ -4177,6 +4338,16 @@
         card.appendChild(customBox);
         card.appendChild(paytmRow);
         card.appendChild(paidBtn);
+
+        if (u.paid) {
+          const nextRoundBtn = document.createElement("button");
+          nextRoundBtn.type = "button";
+          nextRoundBtn.style.cssText = "width:100%; background:#1f2937; color:#fbbf24; border:1px solid #d97706; padding:7px 10px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;";
+          nextRoundBtn.textContent = `🔄 अगला इनाम (#${paidTimes + 1}) देने के लिए नया राउंड शुरू करें`;
+          nextRoundBtn.onclick = () => startNextRewardRound(u.id);
+          card.appendChild(nextRoundBtn);
+        }
+
         listEl.appendChild(card);
       });
     }
@@ -4188,7 +4359,7 @@
           localStorage.setItem(SCREEN_TIME_SECONDS_KEY, String(cur + 10));
         } catch (e) {}
       }
-    }, 10000);
+    }, 30000);
 
     /* --- रिपोर्ट व ब्लॉक --- */
     function getBlockedUsersSet() {
@@ -4539,12 +4710,15 @@
     }
 
     async function fetchReelComments(reelId) {
-      const res = await fetch(`${API_BASE}/api/comments?reelId=${encodeURIComponent(reelId)}`);
-      if (!res.ok) throw new Error(`Comments fetch error: ${res.status}`);
-      const data = await res.json();
-      if (Array.isArray(data)) return data;
-      if (Array.isArray(data.comments)) return data.comments;
-      return [];
+      let serverComments = [];
+      try {
+        const res = await fetch(`${API_BASE}/api/comments?reelId=${encodeURIComponent(reelId)}`);
+        if (res.ok) {
+          const data = await res.json();
+          serverComments = Array.isArray(data) ? data : (Array.isArray(data.comments) ? data.comments : []);
+        }
+      } catch (e) {}
+      return mergeReelComments(serverComments, getLocalReelComments(reelId));
     }
 
     async function saveReelComment(reelId, author, text) {
@@ -5755,8 +5929,11 @@
       const reelId = meta.reelId || ("reel-" + videoCounter);
       const publicAuthor = resolvePublicDisplayName(author || FOUNDER_DISPLAY_NAME);
       const isBookmarked = bookmarkedVideosMap.has(String(reelId));
-      const likesVal = meta.likes ?? 0;
-      const commentsVal = meta.comments ?? 0;
+      const savedLikeState = getPersistedLikeState(reelId, loggedInUser);
+      const likesVal = savedLikeState && Number.isFinite(Number(savedLikeState.count))
+        ? Math.max(Number(meta.likes ?? 0), Number(savedLikeState.count))
+        : Number(meta.likes ?? 0);
+      const commentsVal = Math.max(Number(meta.comments ?? 0), getLocalReelComments(reelId).length);
       const audioTrack = meta.audioTrack || "none";
       const audioMode = meta.audioMode || "both";
       const trackInfo = ROYALTY_FREE_CATALOG[audioTrack];
@@ -5795,7 +5972,7 @@
         </div>
         <div class="reel-side-actions">
           <div class="side-btn-wrap">
-            <button class="side-btn" onclick="toggleLike(this, '${reelId}')">♥</button>
+            <button class="side-btn ${savedLikeState && savedLikeState.liked ? "liked" : ""}" onclick="toggleLike(this, '${reelId}')">♥</button>
             <span class="side-count">${likesVal}</span>
           </div>
           <div class="side-btn-wrap">
@@ -5830,6 +6007,9 @@
         </div>
         ${bottomAdHtml}
       `;
+
+      const reelUserRow = slide.querySelector(".reel-user");
+      if (reelUserRow) reelUserRow.insertBefore(makeReelAvatar(publicAuthor), reelUserRow.firstChild);
 
       const vidEl = slide.querySelector("video");
       vidEl.addEventListener("click", (e) => handleSingleTapFullscreen(e, vidId, ctrlId, spkId));
@@ -6331,7 +6511,10 @@
       const isLiked = btn.classList.contains("liked");
       count = isLiked ? count + 1 : Math.max(0, count - 1);
       countEl.innerText = count;
-      if (reelId) syncLikeToServer(reelId, isLiked, count);
+      if (reelId) {
+        savePersistedLikeState(reelId, loggedInUser, isLiked, count);
+        syncLikeToServer(reelId, isLiked, count);
+      }
     }
 
     function toggleFollow(btn, targetUser) {
@@ -6361,17 +6544,26 @@
         } else {
           comments.forEach(c => {
             const div = document.createElement("div");
-            const author = resolvePublicDisplayName(c.author || c.user || "User");
-            const text = c.text || c.comment || "";
-            div.innerHTML = `<strong>${author}:</strong> ${text}`;
+            const strong = document.createElement("strong");
+            strong.textContent = resolvePublicDisplayName(c.author || c.user || "User") + ": ";
+            div.appendChild(strong);
+            div.appendChild(document.createTextNode(c.text || c.comment || ""));
             list.appendChild(div);
           });
         }
-        if (currentCommentCountEl) {
-          currentCommentCountEl.innerText = comments.length;
-        }
+        if (currentCommentCountEl) currentCommentCountEl.innerText = String(comments.length);
       } catch (err) {
-        list.innerHTML = `<div><strong>@rahul_delhi:</strong> बहुत ही तेज़ और साफ वीडियो चल रहा है! 🔥</div>`;
+        const comments = getLocalReelComments(currentActiveReelId);
+        list.innerHTML = "";
+        comments.forEach(c => {
+          const div = document.createElement("div");
+          const strong = document.createElement("strong");
+          strong.textContent = resolvePublicDisplayName(c.author || "User") + ": ";
+          div.appendChild(strong);
+          div.appendChild(document.createTextNode(c.text || ""));
+          list.appendChild(div);
+        });
+        if (currentCommentCountEl) currentCommentCountEl.innerText = String(comments.length);
       }
     }
 
@@ -6383,11 +6575,15 @@
       if (!text) return;
       const list = document.getElementById("commentsList");
       const div = document.createElement("div");
-      div.innerHTML = `<strong>${loggedInUser}:</strong> ${text}`;
+      const strong = document.createElement("strong");
+      strong.textContent = resolvePublicDisplayName(loggedInUser) + ": ";
+      div.appendChild(strong);
+      div.appendChild(document.createTextNode(text));
       list.appendChild(div);
+      saveLocalReelComment(currentActiveReelId, loggedInUser, text);
       input.value = "";
       if (currentCommentCountEl) {
-        currentCommentCountEl.innerText = (parseInt(currentCommentCountEl.innerText) || 0) + 1;
+        currentCommentCountEl.innerText = String(getLocalReelComments(currentActiveReelId).length);
       }
       try {
         await saveReelComment(currentActiveReelId, loggedInUser, text);
@@ -6593,7 +6789,7 @@
 
       if (selfNameEl) selfNameEl.textContent = currentUser;
       if (selfAvatarEl) {
-        const selfPhoto = localStorage.getItem("2friend_avatar_" + currentUser);
+        const selfPhoto = getUserAvatarDataUrl(currentUser);
         selfAvatarEl.innerHTML = selfPhoto
           ? `<img src="${selfPhoto}" alt="${currentUser}">`
           : getUserInitials(currentUser);
@@ -6637,7 +6833,7 @@
           }
         };
         const savedNote = localStorage.getItem("2friend_user_note_" + currentUser) || "नोट लिखें...";
-        const selfPhoto = localStorage.getItem("2friend_avatar_" + currentUser);
+        const selfPhoto = getUserAvatarDataUrl(currentUser);
         selfNode.innerHTML = `
           <div class="ig-note-bubble">${savedNote}</div>
           <div class="ig-circle-avatar-wrap">
@@ -6653,7 +6849,7 @@
           const node = document.createElement("div");
           node.className = "ig-online-node";
           node.onclick = () => openIgChatThread(u.name);
-          const uPhoto = localStorage.getItem("2friend_avatar_" + u.name);
+          const uPhoto = getUserAvatarDataUrl(u.name);
           node.innerHTML = `
             <div class="ig-note-bubble">Active</div>
             <div class="ig-circle-avatar-wrap">
@@ -6728,7 +6924,7 @@
           const timeStr = t.timestamp > 0
             ? new Date(t.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
             : "";
-          const tPhoto = localStorage.getItem("2friend_avatar_" + t.name);
+          const tPhoto = getUserAvatarDataUrl(t.name);
           row.innerHTML = `
             <div class="ig-thread-avatar">
               ${tPhoto ? `<img src="${tPhoto}" alt="${t.name}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">` : getUserInitials(t.name)}
@@ -6769,7 +6965,7 @@
       if (detailView) detailView.style.display = "flex";
       if (nameEl) nameEl.textContent = activeChatPartner;
       if (avatarEl) {
-        const pPhoto = localStorage.getItem("2friend_avatar_" + activeChatPartner);
+        const pPhoto = getUserAvatarDataUrl(activeChatPartner);
         avatarEl.innerHTML = pPhoto
           ? `<img src="${pPhoto}" alt="${activeChatPartner}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`
           : getUserInitials(activeChatPartner);
@@ -7014,4 +7210,4 @@
     })();
   </script>
 </body>
-</html>
+  </html>
