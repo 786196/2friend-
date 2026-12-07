@@ -1764,10 +1764,13 @@
     .profile-visual-video-tile {
       position: relative;
       aspect-ratio: 9 / 16;
-      background: #09090b;
+      background: linear-gradient(145deg, #161822, #1f2937 60%, #0f172a);
       border-radius: 6px;
       overflow: hidden;
       cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .profile-visual-video-tile video {
       width: 100%;
@@ -2889,7 +2892,7 @@
       track_desh_beats: { label: "🎶 Desh Ki Dhadkan (Copyright-Free)", type: "melody", notes: [261.63, 329.63, 392.00, 523.25, 392.00, 329.63], tempoMs: 360, wave: "triangle" },
       track_happy_vlog: { label: "🎸 Khushiyon Ka Safar (Copyright-Free)", type: "melody", notes: [293.66, 369.99, 440.00, 587.33, 440.00, 369.99], tempoMs: 320, wave: "sine" },
       track_emotional_flute: { label: "🪈 Shant Bansuri Dhun (Copyright-Free)", type: "melody", notes: [329.63, 392.00, 493.88, 587.33, 493.88, 392.00], tempoMs: 520, wave: "sine" },
-      track_motivational: { label: "🔥 Jeet Ki Udaan (Copyright-Free)", type: "melody", notes: [220.00, 277.18, 329.63, 440.00, 554.37, 440.00], tempoMs: 300, wave: "triangle" },
+      track_motivational: { label: "🔥 Jeet Ki Udaan (Motivational Tune)", type: "melody", notes: [220.00, 277.18, 329.63, 440.00, 554.37, 440.00], tempoMs: 300, wave: "triangle" },
       dialogue_shukriya: { label: "🎙️ Dil Se Shukriya Dosto! (Royalty-Free)", type: "dialogue", speechText: "Dil se shukriya dosto, 2friend par judne ke liye!" },
       dialogue_namaste: { label: "🎙️ Namaste India, Swagat Hai 2friend Par!", type: "dialogue", speechText: "Namaste India, swagat hai 2friend par!" }
     };
@@ -3094,7 +3097,12 @@
       if (video.paused || video.ended) {
         pauseAndMuteOtherVideos(videoId);
         if (video.ended || video.currentTime >= MAX_VIDEO_DURATION_SEC) video.currentTime = 0;
-        if (video.readyState === 0) video.load();
+        if (!video.getAttribute("src") && video.dataset.videoSrc) {
+          video.src = video.dataset.videoSrc;
+          video.load();
+        } else if (video.readyState === 0) {
+          video.load();
+        }
         video.muted = userPrefersMuted;
         if (spk) spk.innerText = video.muted ? "🔇" : "🔊";
         video.play().then(() => {
@@ -3121,8 +3129,9 @@
       const slide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
       const desc = slide?.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
       const vid = document.getElementById(videoId);
-      const shareUrl = (vid && vid.currentSrc && !vid.currentSrc.startsWith("blob:"))
-        ? vid.currentSrc
+      const rawCand = (vid && (vid.currentSrc || vid.dataset.videoSrc)) || "";
+      const shareUrl = (rawCand && !rawCand.startsWith("blob:"))
+        ? rawCand
         : window.location.href;
 
       if (navigator.share) {
@@ -3661,21 +3670,13 @@
 
       const buildVisualVideoTile = (slide) => {
         const rId = slide.dataset.reelId || "";
-        const vidSrc = slide.querySelector("video")?.currentSrc || slide.querySelector("video")?.src || "";
         const tile = document.createElement("div");
         tile.className = "profile-visual-video-tile";
         tile.onclick = () => playBookmarkedReelInHome(rId);
-        if (vidSrc) {
-          const v = document.createElement("video");
-          v.src = vidSrc;
-          v.muted = true;
-          v.playsInline = true;
-          v.preload = "metadata";
-          v.addEventListener("loadeddata", () => {
-            try { v.currentTime = 0.1; } catch (e) {}
-          }, { once: true });
-          tile.appendChild(v);
-        }
+        const playCircle = document.createElement("div");
+        playCircle.style.cssText = "width:34px; height:34px; border-radius:50%; background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); display:flex; align-items:center; justify-content:center; font-size:14px; color:#fff;";
+        playCircle.textContent = "▶";
+        tile.appendChild(playCircle);
         return tile;
       };
 
@@ -3846,7 +3847,6 @@
         const rId = slide.dataset.reelId || "";
         const author = resolvePublicDisplayName(slide.dataset.author || FOUNDER_DISPLAY_NAME);
         const desc = slide.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
-        const src = slide.querySelector("video")?.currentSrc || slide.querySelector("video")?.src || "";
 
         const card = document.createElement("div");
         card.className = "search-video-card";
@@ -4427,7 +4427,7 @@
 
       for (const ep of endpoints) {
         try {
-          const res = await fetch(`${ep}?all=1&limit=200&_t=${Date.now()}`, {
+          const res = await fetch(`${ep}?all=1&limit=60&_t=${Date.now()}`, {
             method: "GET",
             headers: { "Accept": "application/json" }
           });
@@ -4531,22 +4531,8 @@
         if (document.getElementById("view-search")?.classList.contains("active")) {
           renderSearchScreen();
         }
-        if (feedContainer) {
-          const emptyPlaceholder = document.getElementById("emptyFeedPlaceholder");
-          if (feedContainer.querySelectorAll(".reel-slide").length === 0) {
-            if (!emptyPlaceholder) {
-              const ph = document.createElement("div");
-              ph.id = "emptyFeedPlaceholder";
-              ph.style.cssText = "height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; color:#d1d5db; gap:12px;";
-              ph.innerHTML = `<div style="font-size:42px;">🎬</div><div style="font-size:15px; font-weight:700; color:#fff;">अभी कोई वीडियो उपलब्ध नहीं है</div><div style="font-size:12px; color:#9ca3af;">पहला 60-सेकंड वीडियो अपलोड करें</div><button type="button" onclick="navigateTab('create', document.querySelectorAll('.nav-tab')[2])" style="background:linear-gradient(45deg,#ff2a6d,#ff9933); color:#fff; border:none; padding:10px 18px; border-radius:10px; font-size:13px; font-weight:700; cursor:pointer;">+ नया वीडियो अपलोड करें</button>`;
-              feedContainer.appendChild(ph);
-            }
-          } else if (emptyPlaceholder) {
-            emptyPlaceholder.remove();
-          }
-          if (addedAny) {
-            feedContainer.scrollTop = 0;
-          }
+        if (feedContainer && addedAny) {
+          feedContainer.scrollTop = 0;
         }
         syncFeedPlaybackOnScroll();
       } catch (err) {}
@@ -4673,7 +4659,7 @@
 
         bookmarkedVideosMap.set(key, {
           reelId: key,
-          videoSrc: vidEl ? (vidEl.currentSrc || vidEl.src || "") : "",
+          videoSrc: vidEl ? (vidEl.currentSrc || vidEl.dataset.videoSrc || vidEl.src || "") : "",
           caption: descEl ? descEl.textContent.trim() : "2friend Video",
           author: resolvePublicDisplayName(authorEl ? authorEl.textContent : "User"),
           savedAt: Date.now()
@@ -4807,6 +4793,7 @@
 
     setInterval(() => {
       document.querySelectorAll("#reelsFeedContainer video").forEach(video => {
+        if (video.paused && !video.getAttribute("src")) return;
         const vidId = video.id;
         const curEl = document.getElementById("time-cur-" + vidId);
         const durEl = document.getElementById("time-dur-" + vidId);
@@ -4832,7 +4819,10 @@
       const bar = document.getElementById("seek-bar-" + videoId);
       if (!video || !bar) return;
 
-      if (video.readyState === 0) {
+      if (!video.getAttribute("src") && video.dataset.videoSrc) {
+        video.src = video.dataset.videoSrc;
+        video.load();
+      } else if (video.readyState === 0) {
         video.load();
       }
       const effDur = getEffectiveVideoDuration(video);
@@ -4863,11 +4853,28 @@
       slides.forEach((slide, idx) => {
         const vid = slide.querySelector("video");
         if (!vid) return;
+        const storedSrc = vid.dataset.videoSrc || vid.getAttribute("src") || "";
+        if (storedSrc && !vid.dataset.videoSrc) {
+          vid.dataset.videoSrc = storedSrc;
+        }
+
         if (idx === activeIdx) {
+          if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) {
+            vid.src = vid.dataset.videoSrc;
+          }
           vid.preload = "auto";
         } else if (idx > activeIdx && idx <= activeIdx + MAX_PRELOAD_VIDEOS) {
+          if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) {
+            vid.src = vid.dataset.videoSrc;
+          }
           vid.preload = "metadata";
         } else {
+          // मोबाइल Chrome/WebView की RAM बचाने के लिए दूर के वीडियो की मेमोरी खाली करें
+          try { vid.pause(); } catch (e) {}
+          if (vid.hasAttribute("src")) {
+            vid.removeAttribute("src");
+            try { vid.load(); } catch (e) {}
+          }
           vid.preload = "none";
         }
       });
@@ -5094,20 +5101,6 @@
       return "";
     }
 
-    function getThumbnailVideoSrc(story) {
-      if (!story) return "";
-      if (story.blob instanceof Blob && story.mediaType === "video") {
-        return URL.createObjectURL(story.blob);
-      }
-      if (story.remoteVideoUrl && !story.remoteVideoUrl.startsWith("blob:")) {
-        return story.remoteVideoUrl;
-      }
-      if (story.videoUrl && !story.videoUrl.startsWith("blob:")) {
-        return story.videoUrl;
-      }
-      return "";
-    }
-
     async function pruneExpiredStoriesAutomatically() {
       const dbRecords = await loadStoryRecordsFromDB();
       for (const rec of dbRecords) {
@@ -5252,21 +5245,10 @@
         img.alt = yourStoryLabel;
         yourInner.appendChild(img);
       } else if (ownStory && ownStory.mediaType === "video") {
-        const vidThumbSrc = getThumbnailVideoSrc(ownStory);
-        if (vidThumbSrc) {
-          const thumbVid = document.createElement("video");
-          thumbVid.src = vidThumbSrc;
-          thumbVid.muted = true;
-          thumbVid.playsInline = true;
-          thumbVid.preload = "metadata";
-          thumbVid.addEventListener("loadeddata", () => {
-            try { thumbVid.currentTime = 0.2; } catch (e) {}
-            if (ownStory.blob instanceof Blob) {
-              try { URL.revokeObjectURL(vidThumbSrc); } catch (e) {}
-            }
-          });
-          yourInner.appendChild(thumbVid);
-        }
+        const initDiv = document.createElement("div");
+        initDiv.className = "circle-story-initial";
+        initDiv.textContent = "▶";
+        yourInner.appendChild(initDiv);
       } else {
         const logoImg = document.createElement("img");
         logoImg.src = "logo.png";
@@ -5315,28 +5297,7 @@
           img.src = story.imageDataUrl;
           img.alt = pubName;
           inner.appendChild(img);
-        } else if (story.mediaType === "video" || story.blob || story.remoteVideoUrl || story.videoUrl) {
-          const vidThumbSrc = getThumbnailVideoSrc(story);
-          if (vidThumbSrc) {
-            const thumbVid = document.createElement("video");
-            thumbVid.src = vidThumbSrc;
-            thumbVid.muted = true;
-            thumbVid.playsInline = true;
-            thumbVid.preload = "metadata";
-            thumbVid.addEventListener("loadeddata", () => {
-              try { thumbVid.currentTime = 0.2; } catch (e) {}
-              if (story.blob instanceof Blob) {
-                try { URL.revokeObjectURL(vidThumbSrc); } catch (e) {}
-              }
-            });
-            inner.appendChild(thumbVid);
-          } else {
-            const initDiv = document.createElement("div");
-            initDiv.className = "circle-story-initial";
-            initDiv.textContent = isFounderAccount(pubName) ? "2F" : (pubName.replace(/^@/, "").slice(0, 2).toUpperCase() || "2F");
-            inner.appendChild(initDiv);
-          }
-        } else if (story.text) {
+        } else if (story.text && story.mediaType !== "video") {
           const txtThumb = document.createElement("div");
           txtThumb.className = "circle-story-text-thumb";
           txtThumb.textContent = story.text;
@@ -5701,9 +5662,9 @@
       });
 
       videoEl.addEventListener("error", function () {
-        if (!videoEl.dataset.retriedOnce && videoEl.src) {
+        const currentSrc = videoEl.getAttribute("src") || "";
+        if (!videoEl.dataset.retriedOnce && currentSrc) {
           videoEl.dataset.retriedOnce = "true";
-          const currentSrc = videoEl.src;
           const sep = currentSrc.includes("?") ? "&" : "?";
           const retryUrl = currentSrc.startsWith("blob:") ? currentSrc : `${currentSrc}${sep}_retry=${Date.now()}`;
           videoEl.removeAttribute("src");
@@ -5711,10 +5672,6 @@
           videoEl.src = retryUrl;
           videoEl.load();
           videoEl.play().catch(() => {});
-        } else {
-          const idx = videoEl.id ? videoEl.id.replace("vid-", "") : "";
-          const ctrl = idx ? document.getElementById("ctrl-" + idx) : null;
-          if (ctrl) ctrl.style.display = "flex";
         }
       });
     }
@@ -5771,685 +5728,438 @@
     }
 
     function openFounderModerationDelete(categoryLabel) {
-      const targetInput = prompt(
-        `${categoryLabel} वाला वीडियो हटाने के लिए वीडियो का कैप्शन/शब्द या यूज़र का नाम लिखें (सभी होम फ़ीड वीडियो में से मैच होने वाला वीडियो हटेगा):`
-      );
-      if (!targetInput || !targetInput.trim()) return;
-      const q = targetInput.trim().toLowerCase();
-      let removedCount = 0;
-      document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => {
-        const rId = slide.dataset.reelId || "";
-        const author = (slide.dataset.author || "").toLowerCase();
-        const desc = (slide.querySelector(".reel-desc")?.textContent || "").toLowerCase();
-        if (rId !== "reel-1" && (author.includes(q) || desc.includes(q))) {
-          deleteReelSlide(rId, slide.dataset.author || "");
-          removedCount++;
-        }
-      });
-      if (removedCount > 0) {
-        alert(`✅ ${categoryLabel} के आधार पर ${removedCount} वीडियो होम फ़ीड से हटा दिया गया है।`);
-      } else {
-        alert("⚠️ इस नाम या कैप्शन से कोई अतिरिक्त वीडियो नहीं मिला।");
+      const targetSlide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(String(currentActiveReelId))}"]`)
+        || document.querySelector("#reelsFeedContainer .reel-slide");
+      if (!targetSlide) {
+        alert("अभी डिलीट करने के लिए कोई वीडियो उपलब्ध नहीं है।");
+        return;
       }
+      const rId = targetSlide.dataset.reelId || "";
+      const author = targetSlide.dataset.author || "";
+      const desc = (targetSlide.querySelector(".reel-desc")?.textContent || "").trim().slice(0, 60);
+      const ok = confirm(`क्या आप "${categoryLabel}" नियम के तहत यह वीडियो स्थायी रूप से डिलीट करना चाहती हैं?\n\nक्रिएटर: ${author}\nविवरण: ${desc}`);
+      if (!ok) return;
+      deleteReelSlide(rId, author);
+      alert(`✅ "${categoryLabel}" के तहत वीडियो हटा दिया गया है।`);
     }
 
-    function appendVideoSlideToFeed(videoSrc, caption, author, prepend = true, options = {}) {
-      videoCounter++;
-      const newVidId = 'vid-' + videoCounter;
-      const newCtrlId = 'ctrl-' + videoCounter;
-      const newSpkId = 'spk-' + videoCounter;
-      const newLikeId = 'like-' + videoCounter;
-      const newCommentCountId = 'comment-count-' + videoCounter;
-      const reelId = options.reelId || ('reel-' + videoCounter);
-      const initialLikes = Number.isFinite(options.likes) ? options.likes : 1;
-      const initialComments = Number.isFinite(options.comments) ? options.comments : 0;
-      const audioTrack = options.audioTrack || "none";
-      const audioMode = options.audioMode || "both";
-      const audioInfo = ROYALTY_FREE_CATALOG[audioTrack] || ROYALTY_FREE_CATALOG.none;
-      const publicAuthor = resolvePublicDisplayName(author);
-      const isBookmarked = bookmarkedVideosMap.has(String(reelId));
-      const dict = translations[document.getElementById('languageSelect')?.value] || translations.hi;
+    function appendVideoSlideToFeed(videoUrl, caption, author, prepend = false, meta = {}) {
+      const feed = document.getElementById("reelsFeedContainer");
+      const currentSlideCount = feed.querySelectorAll(".reel-slide").length;
+      const showBottomAd = isFourDaysAdEligible() && ((currentSlideCount + 1) % 4 === 0);
 
-      const newSlide = document.createElement('div');
-      newSlide.className = 'reel-slide' + (isFeedFullscreenMode ? ' tf-slide-fullscreen' : '');
-      newSlide.dataset.reelId = reelId;
-      newSlide.dataset.author = publicAuthor;
-      newSlide.dataset.audioTrack = audioTrack;
-      newSlide.dataset.audioMode = audioMode;
-      newSlide.innerHTML = `
-        <video id="${newVidId}" src="${videoSrc}" loop playsinline webkit-playsinline preload="metadata" onclick="handleSingleTapFullscreen(event, '${newVidId}', '${newCtrlId}', '${newSpkId}')" controlsList="nodownload" disablePictureInPicture oncontextmenu="return false;"></video>
-        <div class="center-controls-overlay" id="${newCtrlId}" style="display:none;">
-          <button class="center-speaker-btn" id="${newSpkId}" onclick="event.stopPropagation(); toggleSpeakerOnly('${newVidId}', '${newSpkId}')" aria-label="Sound">🔊</button>
-          <div class="center-play-btn" onclick="event.stopPropagation(); togglePlayPauseOnly('${newVidId}', '${newCtrlId}', '${newSpkId}')">▶</div>
+      videoCounter++;
+      const vidId = "vid-" + videoCounter;
+      const ctrlId = "ctrl-" + videoCounter;
+      const spkId = "spk-" + videoCounter;
+      const reelId = meta.reelId || ("reel-" + videoCounter);
+      const publicAuthor = resolvePublicDisplayName(author || FOUNDER_DISPLAY_NAME);
+      const isBookmarked = bookmarkedVideosMap.has(String(reelId));
+      const likesVal = meta.likes ?? 0;
+      const commentsVal = meta.comments ?? 0;
+      const audioTrack = meta.audioTrack || "none";
+      const audioMode = meta.audioMode || "both";
+      const trackInfo = ROYALTY_FREE_CATALOG[audioTrack];
+      const musicLabel = (trackInfo && audioTrack !== "none")
+        ? `${trackInfo.label} • ${audioMode === "music_only" ? "Music Only" : "Original + Music"}`
+        : "🎵 Original Audio (Copyright-Free)";
+
+      const slide = document.createElement("div");
+      slide.className = "reel-slide" + (isFeedFullscreenMode ? " tf-slide-fullscreen" : "");
+      slide.dataset.reelId = reelId;
+      slide.dataset.author = publicAuthor;
+      slide.dataset.audioTrack = audioTrack;
+      slide.dataset.audioMode = audioMode;
+
+      const followBtnHtml = (publicAuthor !== loggedInUser)
+        ? `<button class="follow-chip" onclick="toggleFollow(this, '${publicAuthor.replace(/'/g, "\\'")}')">+ Follow</button>`
+        : "";
+
+      const bottomAdHtml = showBottomAd
+        ? `<div class="reel-bottom-ad-bar"><span><span class="ad-tag-pill">AD</span> AppLovin MAX • Google / Unity / Meta</span><span>Sponsored</span></div>`
+        : "";
+
+      slide.innerHTML = `
+        <video id="${vidId}" src="${videoUrl}" data-video-src="${videoUrl}" loop playsinline webkit-playsinline preload="metadata" controlsList="nodownload" disablePictureInPicture></video>
+        <div class="center-controls-overlay" id="${ctrlId}">
+          <button class="center-speaker-btn" id="${spkId}" onclick="event.stopPropagation(); toggleMuteOnly('${vidId}', '${spkId}')">🔊</button>
+          <button class="center-play-btn" onclick="event.stopPropagation(); togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</button>
         </div>
         <div class="reel-bottom-info">
           <div class="reel-user">
-            <span class="reel-author-link" onclick="event.stopPropagation(); openPublicUserProfile('${publicAuthor.replace(/'/g, "\'")}')">${publicAuthor}</span>
-            <button class="follow-chip" onclick="event.stopPropagation(); toggleFollow(this, '${publicAuthor.replace(/'/g, "\'")}')" data-key="followBtn">${dict.followBtn}</button>
+            <span class="reel-author-link" onclick="event.stopPropagation(); openPublicUserProfile('${publicAuthor.replace(/'/g, "\\'")}')">${publicAuthor}</span>
+            ${followBtnHtml}
           </div>
-          <div class="reel-desc"></div>
-          <div class="reel-music">${audioInfo.label}</div>
+          <div class="reel-desc">${caption || "2friend Creator Video #2friend"}</div>
+          <div class="reel-music">${musicLabel}</div>
         </div>
-        <div class="reel-side-actions" onclick="event.stopPropagation()">
+        <div class="reel-side-actions">
           <div class="side-btn-wrap">
-            <button class="side-btn" onclick="toggleLike(this, '${newLikeId}', '${reelId}')" title="Like">♥</button>
-            <span class="side-count" id="${newLikeId}">${initialLikes}</span>
+            <button class="side-btn" onclick="toggleLike(this, '${reelId}')">♥</button>
+            <span class="side-count">${likesVal}</span>
           </div>
           <div class="side-btn-wrap">
-            <button class="side-btn" onclick="openComments('${reelId}', '${newCommentCountId}')" title="Comment">💬</button>
-            <span class="side-count" id="${newCommentCountId}">${initialComments}</span>
+            <button class="side-btn" onclick="openComments(this, '${reelId}')">💬</button>
+            <span class="side-count">${commentsVal}</span>
           </div>
           <div class="side-btn-wrap">
-            <button class="side-btn" onclick="shareReel('${reelId}', '${newVidId}')" title="Share">➤</button>
-            <span class="side-count" data-key="shareLabel">${dict.shareLabel || 'Share'}</span>
+            <button class="side-btn ${isBookmarked ? "bookmarked" : ""}" id="bm-btn-${reelId}" onclick="toggleBookmark(this, '${reelId}')">🔖</button>
+            <span class="side-count" style="font-size:9px;">Save</span>
           </div>
           <div class="side-btn-wrap">
-            <button class="side-btn ${isBookmarked ? 'bookmarked' : ''}" id="bm-btn-${reelId}" onclick="toggleBookmark(this, '${reelId}')" title="Bookmark">🔖</button>
-            <span class="side-count" data-key="saveLabel">${dict.saveLabel || 'Save'}</span>
+            <button class="side-btn" onclick="shareReel('${reelId}', '${vidId}')">↗</button>
+            <span class="side-count" style="font-size:9px;">Share</span>
           </div>
           <div class="side-btn-wrap">
-            <button class="side-btn" onclick="openSafetyMenu('${reelId}', '${publicAuthor.replace(/'/g, "\'")}')" title="Report / Block">⋮</button>
-            <span class="side-count" data-key="reportLabel">${dict.reportLabel || 'Report'}</span>
+            <button class="side-btn" onclick="openSafetyMenu('${reelId}', '${publicAuthor.replace(/'/g, "\\'")}')">⚠️</button>
+            <span class="side-count" style="font-size:9px;">Report</span>
           </div>
-          ${(isFounderAccount(loggedInUser) || resolvePublicDisplayName(loggedInUser) === publicAuthor) ? `
-          <div class="side-btn-wrap">
-            <button class="side-btn" style="border-color:#ef4444; color:#fca5a5;" onclick="deleteReelSlide('${reelId}', '${publicAuthor.replace(/'/g, "\'")}')" title="Delete">🗑</button>
-            <span class="side-count">Delete</span>
-          </div>` : ''}
         </div>
         <div class="reel-timeline-wrap" onclick="event.stopPropagation()">
           <div class="reel-time-row">
-            <span id="time-cur-${newVidId}">00:00</span>
-            <span id="time-dur-${newVidId}">00:00</span>
+            <span id="time-cur-${vidId}">00:00</span>
+            <span id="time-dur-${vidId}">00:00</span>
           </div>
-          <div class="reel-seek-bar" id="seek-bar-${newVidId}" onclick="seekVideoFromBar(event, '${newVidId}')" ontouchstart="seekVideoFromBar(event, '${newVidId}')" ontouchmove="seekVideoFromBar(event, '${newVidId}')">
+          <div class="reel-seek-bar" id="seek-bar-${vidId}" onclick="seekVideoFromBar(event, '${vidId}')" ontouchstart="seekVideoFromBar(event, '${vidId}')">
             <div class="reel-seek-track">
-              <div class="reel-seek-fill" id="seek-fill-${newVidId}">
+              <div class="reel-seek-fill" id="seek-fill-${vidId}">
                 <div class="reel-seek-thumb"></div>
               </div>
             </div>
           </div>
         </div>
-        <div class="reel-bottom-ad-bar" onclick="event.stopPropagation()">
-          <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-            <span class="ad-tag-pill">AD</span>
-            <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">AppLovin MAX • Google / Unity / Meta</span>
-          </div>
-          <span style="color:#60a5fa; font-weight:700; flex-shrink:0;">Sponsored</span>
-        </div>
+        ${bottomAdHtml}
       `;
-      newSlide.querySelector('.reel-desc').textContent = caption;
 
-      const createdVideoEl = newSlide.querySelector('video');
-      prepareVideoFrame(createdVideoEl);
+      const vidEl = slide.querySelector("video");
+      vidEl.addEventListener("click", (e) => handleSingleTapFullscreen(e, vidId, ctrlId, spkId));
+      prepareVideoFrame(vidEl);
 
-      const feed = document.getElementById('reelsFeedContainer');
-      const emptyPh = document.getElementById('emptyFeedPlaceholder');
-      if (emptyPh) emptyPh.remove();
       if (prepend && feed.firstChild) {
-        feed.insertBefore(newSlide, feed.firstChild);
+        feed.insertBefore(slide, feed.firstChild);
       } else {
-        feed.appendChild(newSlide);
+        feed.appendChild(slide);
       }
-      try {
-        const savedLikes = JSON.parse(localStorage.getItem("2friend_persisted_likes_v1") || "{}");
-        const st = savedLikes[String(reelId)];
-        if (st) {
-          const likeBtn = newSlide.querySelector('button[title="Like"]');
-          const countSpan = document.getElementById(newLikeId);
-          if (likeBtn && st.liked) likeBtn.classList.add("liked");
-          if (countSpan && typeof st.count === "number") countSpan.innerText = String(st.count);
-        }
-        const cMap = JSON.parse(localStorage.getItem("2friend_persisted_comments_v1") || "{}");
-        const localC = Array.isArray(cMap[String(reelId)]) ? cMap[String(reelId)] : [];
-        const cSpan = document.getElementById(newCommentCountId);
-        if (cSpan && localC.length > 0) {
-          const baseC = parseInt(cSpan.innerText, 10) || 0;
-          if (localC.length > baseC) cSpan.innerText = String(localC.length);
-        }
-      } catch (e) {}
+
       enforceMaxTwoVideoPreload();
-      applyFourDayAdVisibility();
       renderProfileScreenForUser(viewingProfileUser || loggedInUser);
-      return newVidId;
+      return { vidId, ctrlId, spkId };
     }
 
-    function playActiveVideoWithSound(video) {
-      if (!video) return;
-      const creatorOpen = document.getElementById('storyCreatorModal')?.classList.contains('open');
-      const storyOpen = document.getElementById('storyModal')?.classList.contains('open');
-      if (creatorOpen || storyOpen) {
-        pauseAllVideosAndMute();
+    async function hydrateSavedVideos() {
+      const saved = await loadSavedVideosFromLocalDB();
+      if (saved.length > 0) {
+        saved.forEach(item => {
+          if (item.blob) {
+            const url = URL.createObjectURL(item.blob);
+            appendVideoSlideToFeed(url, item.caption, item.author, true, {
+              reelId: "local-" + item.id,
+              likes: 1,
+              comments: 0,
+              audioTrack: item.audioTrack || "none",
+              audioMode: item.audioMode || "both"
+            });
+          }
+        });
+      }
+      applyBlockedAndReportedFilters();
+      renderBookmarkedVideos();
+      renderProfileScreenForUser(viewingProfileUser || loggedInUser);
+    }
+
+    const translations = {
+      hi: {
+        loginSub: "एक बार नाम और पासवर्ड बनाएं, अगली बार अपने-आप खुलेगा",
+        signInTab: "लॉगिन (Sign In)",
+        signUpTab: "नया अकाउंट (Sign Up)",
+        userPlaceholder: "अपना नाम दर्ज करें (जैसे Verender Rawat)",
+        passPlaceholder: "पासवर्ड बनाएं (कम से कम 4 अक्षर)",
+        loginBtn: "अकाउंट बनाएं और शुरू करें",
+        yourStory: "Your story",
+        uploadTitle: "नया वीडियो अपलोड करें",
+        maxDuration: "अधिकतम समय:",
+        maxDurationVal: "1 मिनट (60 सेकंड) — लंबा वीडियो अपने-आप 60s पर सेट होगा",
+        qualityRule: "क्वालिटी सपोर्ट:",
+        qualityRuleVal: "720p / 1080p (हर मोबाइल वीडियो चलेगा)",
+        pickVideo: "मोबाइल से वीडियो चुनें",
+        videoHint: "कोई भी क्वालिटी या फ़ॉर्मेट • 1 मिनट से लंबा वीडियो 60 सेकंड में चलेगा",
+        captionPlaceholder: "वीडियो का कैप्शन लिखें (#hashtags)...",
+        publishBtn: "Cloudflare R2 पर सेव करें",
+        chatHeader: "1-to-1 टेक्स्ट चैट",
+        chatPlaceholder: "यहाँ संदेश टाइप करें...",
+        sendBtn: "भेजें",
+        notifTitle: "Notifications",
+        enableNotifBtn: "🔔 Enable Push",
+        notifNew: "New",
+        notifBtnLabel: "Notifications",
+        bookmarksBtnLabel: "Bookmarks",
+        savedVideosTitle: "🔖 बुकमार्क किए गए वीडियो (Saved Videos)",
+        noBookmarksYet: "अभी कोई वीडियो बुकमार्क नहीं किया गया है। वीडियो के दाईं तरफ 🔖 दबाएं।",
+        postsLabel: "Posts",
+        followersLabel: "Followers",
+        langsLabel: "Languages",
+        accountSafetyTitle: "🔐 अकाउंट सेटिंग्स और सुरक्षा:",
+        logoutBtn: "लॉगआउट (Log Out)",
+        deleteAccountBtn: "Delete Account",
+        chatSafetyBtn: "🛡️ Report / Block",
+        storyModalTitle: "नई स्टोरी डालें (24 घंटे के लिए)",
+        storyPickVideo: "स्टोरी के लिए फोटो या वीडियो चुनें",
+        storyHint: "फोटो या अधिकतम 60 सेकंड का वीडियो • 24 घंटे बाद स्वतः हट जाएगी",
+        storyMsgPlaceholder: "या स्टोरी का संदेश लिखें...",
+        storyShareBtn: "स्टोरी शेयर करें",
+        commentsTitle: "Comments (क्लाउड डेटाबेस सिंक)",
+        commentPlaceholder: "कमेंट लिखें...",
+        postBtn: "Post"
+      },
+      en: {
+        loginSub: "Create your name and password once, opens automatically next time",
+        signInTab: "Sign In",
+        signUpTab: "Sign Up",
+        userPlaceholder: "Enter your name (e.g. Verender Rawat)",
+        passPlaceholder: "Create password (min 4 characters)",
+        loginBtn: "Create Account & Start",
+        yourStory: "Your story",
+        uploadTitle: "Upload New Video",
+        maxDuration: "Max Duration:",
+        maxDurationVal: "1 Minute (60 seconds) — Longer videos auto-play first 60s",
+        qualityRule: "Quality Support:",
+        qualityRuleVal: "720p / 1080p (All mobile formats supported)",
+        pickVideo: "Select Video from Phone",
+        videoHint: "Any mobile video • Max 60s playback",
+        captionPlaceholder: "Write a caption (#hashtags)...",
+        publishBtn: "Save to Cloudflare R2",
+        chatHeader: "1-to-1 Text Chat",
+        chatPlaceholder: "Type a message here...",
+        sendBtn: "Send",
+        notifTitle: "Notifications",
+        enableNotifBtn: "🔔 Enable Push",
+        notifNew: "New",
+        notifBtnLabel: "Notifications",
+        bookmarksBtnLabel: "Bookmarks",
+        savedVideosTitle: "🔖 Bookmarked Videos (Saved)",
+        noBookmarksYet: "No videos bookmarked yet. Tap 🔖 on the right side of any video.",
+        postsLabel: "Posts",
+        followersLabel: "Followers",
+        langsLabel: "Languages",
+        accountSafetyTitle: "🔐 Account Settings & Safety:",
+        logoutBtn: "Log Out",
+        deleteAccountBtn: "Delete Account",
+        chatSafetyBtn: "🛡️ Report / Block",
+        storyModalTitle: "Add New Story (24 Hours)",
+        storyPickVideo: "Select Photo or Video for Story",
+        storyHint: "Photo or max 60s video • Disappears after 24 hours",
+        storyMsgPlaceholder: "Or write a story message...",
+        storyShareBtn: "Share Story",
+        commentsTitle: "Comments (Cloud DB Sync)",
+        commentPlaceholder: "Write a comment...",
+        postBtn: "Post"
+      }
+    };
+
+    function applyLanguage() {
+      const lang = document.getElementById("languageSelect").value;
+      const baseLang = lang.startsWith("en") ? "en" : (translations[lang] ? lang : "en");
+      const dict = translations[baseLang] || translations.en;
+      document.body.dir = (lang === "ur" || lang.startsWith("ar")) ? "rtl" : "ltr";
+
+      document.querySelectorAll("[data-key]").forEach(el => {
+        const k = el.getAttribute("data-key");
+        if (dict[k]) el.innerText = dict[k];
+      });
+      document.querySelectorAll("[data-key-placeholder]").forEach(el => {
+        const k = el.getAttribute("data-key-placeholder");
+        if (dict[k]) el.placeholder = dict[k];
+      });
+      renderStoriesBar();
+    }
+
+    async function checkAndSyncPushStatus(OneSignal) {
+      const btn = document.getElementById("profileNotifToggleBtn");
+      const label = document.getElementById("profileNotifBtnLabel");
+      try {
+        const isPushEnabled = OneSignal.User.PushSubscription.optedIn;
+        const playerId = OneSignal.User.PushSubscription.id;
+
+        if (isPushEnabled) {
+          btn.classList.add("enabled");
+          label.innerText = "Notifications On ✓";
+        } else {
+          btn.classList.remove("enabled");
+          label.innerText = "Notifications";
+        }
+
+        if (playerId) {
+          await fetch(`${API_BASE}/api/save-push-token`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              user: loggedInUser,
+              playerId: playerId,
+              optedIn: isPushEnabled
+            })
+          });
+        }
+      } catch (e) {}
+    }
+
+    function triggerEnableNotificationsFromProfile() {
+      if (pushPromptRequested) return;
+      pushPromptRequested = true;
+
+      if (!window.OneSignalDeferred) {
+        pushPromptRequested = false;
         return;
       }
 
-      const idx = video.id.replace('vid-', '');
-      const ctrl = document.getElementById('ctrl-' + idx);
-      const spk = document.getElementById('spk-' + idx);
-      const slide = video.closest('.reel-slide');
-
-      if (video.ended || video.currentTime >= MAX_VIDEO_DURATION_SEC) {
-        video.currentTime = 0;
-      }
-      if (video.readyState === 0) {
-        video.load();
-      }
-
-      video.muted = userPrefersMuted;
-      if (spk) spk.innerText = video.muted ? "🔇" : "🔊";
-
-      const playPromise = video.play();
-      if (playPromise !== undefined) {
-        playPromise.then(() => {
-          if (ctrl) ctrl.style.display = 'none';
-          syncSlideOverlayAudio(slide, video);
-        }).catch(() => {
-          video.muted = true;
-          if (spk) spk.innerText = "🔇";
-          video.play().then(() => {
-            if (ctrl) ctrl.style.display = 'none';
-          }).catch(() => {
-            if (ctrl) ctrl.style.display = 'flex';
-          });
-        });
-      }
+      window.OneSignalDeferred.push(async function(OneSignal) {
+        try {
+          await OneSignal.Notifications.requestPermission();
+          await OneSignal.User.PushSubscription.optIn();
+          await checkAndSyncPushStatus(OneSignal);
+        } catch (err) {} finally {
+          pushPromptRequested = false;
+        }
+      });
     }
 
     function pauseAndMuteOtherVideos(activeVideoId) {
-      stopRoyaltyFreeAudio();
-      document.querySelectorAll('#reelsFeedContainer video').forEach(v => {
+      document.querySelectorAll("#reelsFeedContainer video").forEach(v => {
         if (v.id !== activeVideoId) {
           v.pause();
           v.muted = true;
-          const idx = v.id.replace('vid-', '');
-          const ctrl = document.getElementById('ctrl-' + idx);
-          if (ctrl) ctrl.style.display = 'none';
+          const slide = v.closest(".reel-slide");
+          const ctrl = slide ? slide.querySelector(".center-controls-overlay") : null;
+          const spk = slide ? slide.querySelector(".center-speaker-btn") : null;
+          if (ctrl) ctrl.style.display = "flex";
+          if (spk) spk.innerText = "🔇";
         }
       });
     }
 
     function syncFeedPlaybackOnScroll() {
-      const creatorOpen = document.getElementById('storyCreatorModal')?.classList.contains('open');
-      const storyOpen = document.getElementById('storyModal')?.classList.contains('open');
-      if (creatorOpen || storyOpen) {
+      const homeView = document.getElementById("view-home");
+      const storyModalOpen = document.getElementById("storyModal")?.classList.contains("open");
+      if (!homeView || !homeView.classList.contains("active") || storyModalOpen) {
         pauseAllVideosAndMute();
         return;
       }
 
-      const feed = document.getElementById('reelsFeedContainer');
-      if (!feed || !document.getElementById('view-home').classList.contains('active')) return;
-      const slides = Array.from(feed.querySelectorAll('.reel-slide'));
-      if (!slides.length) return;
+      const feed = document.getElementById("reelsFeedContainer");
+      if (!feed) return;
+
+      const slides = Array.from(feed.querySelectorAll(".reel-slide"));
+      if (slides.length === 0) return;
 
       const feedRect = feed.getBoundingClientRect();
-      let bestSlide = slides[0];
-      let minDist = Infinity;
+      const feedMid = feedRect.top + feedRect.height / 2;
+
+      let activeSlide = slides[0];
+      let bestDist = Infinity;
 
       slides.forEach(slide => {
-        const r = slide.getBoundingClientRect();
-        const dist = Math.abs(r.top - feedRect.top);
-        if (dist < minDist) {
-          minDist = dist;
-          bestSlide = slide;
+        const rect = slide.getBoundingClientRect();
+        const mid = rect.top + rect.height / 2;
+        const dist = Math.abs(mid - feedMid);
+        if (dist < bestDist) {
+          bestDist = dist;
+          activeSlide = slide;
         }
       });
 
-      if (bestSlide && bestSlide.dataset.reelId) {
-        currentActiveReelId = bestSlide.dataset.reelId;
-      }
+      const activeVid = activeSlide.querySelector("video");
+      if (!activeVid) return;
 
+      currentActiveReelId = activeSlide.dataset.reelId || "reel-1";
       enforceMaxTwoVideoPreload();
+      pauseAndMuteOtherVideos(activeVid.id);
 
-      const activeVid = bestSlide.querySelector('video');
-      if (activeVid) {
-        pauseAndMuteOtherVideos(activeVid.id);
-        playActiveVideoWithSound(activeVid);
-      }
-    }
+      const ctrl = activeSlide.querySelector(".center-controls-overlay");
+      const spk = activeSlide.querySelector(".center-speaker-btn");
 
-    async function triggerEnableNotificationsFromProfile() {
-      const btn = document.getElementById("profileNotifToggleBtn");
-      const lbl = document.getElementById("profileNotifBtnLabel");
-      try {
-        if (window.OneSignalDeferred) {
-          window.OneSignalDeferred.push(async function(OneSignal) {
-            try {
-              await syncOneSignalProfileIdentity(OneSignal);
-              if (OneSignal.Notifications && typeof OneSignal.Notifications.requestPermission === "function") {
-                await OneSignal.Notifications.requestPermission();
-              }
-              if (OneSignal.User && OneSignal.User.PushSubscription) {
-                await OneSignal.User.PushSubscription.optIn();
-              }
-            } catch (e) {}
-          });
-        }
-        if ("Notification" in window) {
-          const perm = await Notification.requestPermission();
-          if (perm === "granted") {
-            if (btn) btn.classList.add("enabled");
-            if (lbl) lbl.textContent = "Notifications On ✓";
-            alert("🔔 Push Notifications चालू हो गए हैं!");
-            return;
-          }
-        }
-      } catch (err) {}
-      const notifTabBtn = document.querySelectorAll(".nav-tab")[4];
-      navigateTab("notifications", notifTabBtn);
-    }
-
-    document.addEventListener('DOMContentLoaded', async () => {
-      loadBookmarkedVideos();
-      loadFounderRewardsState();
-      loadPersistedChatMessages();
-      applyFourDayAdVisibility();
-      await initStories();
-      initGoogleSignInSmooth();
-
-      const langSel = document.getElementById('languageSelect');
-      const statEl = document.getElementById('langCountStat');
-      if (langSel && statEl) {
-        statEl.innerText = langSel.options.length;
+      if (!activeVid.getAttribute("src") && activeVid.dataset.videoSrc) {
+        activeVid.src = activeVid.dataset.videoSrc;
+        activeVid.load();
+      } else if (activeVid.readyState === 0) {
+        activeVid.load();
       }
 
-      try {
-        const savedLang = localStorage.getItem("2friend_selected_lang");
-        if (savedLang && translations[savedLang] && langSel) {
-          langSel.value = savedLang;
-        }
-      } catch (e) {}
-      applyLanguage();
-
-      if ("Notification" in window && Notification.permission === "granted") {
-        const btn = document.getElementById("profileNotifToggleBtn");
-        const lbl = document.getElementById("profileNotifBtnLabel");
-        if (btn) btn.classList.add("enabled");
-        if (lbl) lbl.textContent = "Notifications On ✓";
+      if (activeVid.currentTime >= MAX_VIDEO_DURATION_SEC) {
+        activeVid.currentTime = 0;
       }
 
-      const initialVid = document.getElementById('vid-1');
-      if (initialVid) prepareVideoFrame(initialVid);
+      activeVid.muted = userPrefersMuted;
+      if (spk) spk.innerText = activeVid.muted ? "🔇" : "🔊";
 
-      const savedList = await loadSavedVideosFromLocalDB();
-      if (savedList.length > 0) {
-        savedList.forEach(item => {
-          if (item.blob) {
-            const restoredUrl = URL.createObjectURL(item.blob);
-            appendVideoSlideToFeed(
-              restoredUrl,
-              item.caption,
-              resolvePublicDisplayName(item.author || "User"),
-              true,
-              { audioTrack: item.audioTrack || "none", audioMode: item.audioMode || "both" }
-            );
-          }
+      activeVid.play().then(() => {
+        if (ctrl) ctrl.style.display = "none";
+        syncSlideOverlayAudio(activeSlide, activeVid);
+      }).catch(() => {
+        activeVid.muted = true;
+        if (spk) spk.innerText = "🔇";
+        activeVid.play().then(() => {
+          if (ctrl) ctrl.style.display = "none";
+        }).catch(() => {
+          if (ctrl) ctrl.style.display = "flex";
         });
-      }
+      });
+    }
 
-      const feed = document.getElementById('reelsFeedContainer');
-      if (feed) {
-        feed.addEventListener('scroll', () => {
-          clearTimeout(feed._scrollTimer);
-          feed._scrollTimer = setTimeout(syncFeedPlaybackOnScroll, 60);
-        }, { passive: true });
-      }
+    let scrollSyncDebounce = null;
+    document.getElementById("reelsFeedContainer")?.addEventListener("scroll", () => {
+      clearTimeout(scrollSyncDebounce);
+      scrollSyncDebounce = setTimeout(syncFeedPlaybackOnScroll, 90);
+    }, { passive: true });
 
-      navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
-      try {
-        const savedSessionRaw = localStorage.getItem(AUTH_SESSION_KEY);
-        if (savedSessionRaw) {
-          const sessionObj = JSON.parse(savedSessionRaw);
-          if (sessionObj && sessionObj.publicName) {
-            await completeLoginSession(sessionObj.publicName);
-          }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        pauseAllVideosAndMute();
+        if (storyTimer) {
+          clearInterval(storyTimer);
         }
-      } catch (e) {}
-
-      syncFeedFromD1AndR2().then(() => {
-        applyBlockedAndReportedFilters();
-        syncFeedPlaybackOnScroll();
-      }).catch(() => {});
-      syncTop6FromServer().catch(() => {});
-
-      setInterval(() => {
-        if (document.visibilityState === "visible" && document.getElementById("view-home")?.classList.contains("active")) {
-          syncFeedFromD1AndR2().then(() => applyBlockedAndReportedFilters()).catch(() => {});
+      } else {
+        const storyModalOpen = document.getElementById("storyModal")?.classList.contains("open");
+        if (storyModalOpen && activeStoryIndex >= 0) {
+          openStoryAtIndex(activeStoryIndex);
+        } else {
+          syncFeedPlaybackOnScroll();
         }
-      }, 45000);
+      }
     });
 
-    async function syncOneSignalProfileIdentity(oneSignalInstance) {
-      try {
-        if (!oneSignalInstance) return;
-        const activeUser = typeof loggedInUser !== "undefined" ? String(loggedInUser || "").trim() : "";
-        const isFounder = typeof isFounderAccount === "function"
-          ? isFounderAccount(activeUser)
-          : (activeUser.toLowerCase() === "2friend founder");
-
-        let externalId = "";
-        let profileRole = "user";
-
-        if (isFounder) {
-          externalId = "2friend_founder";
-          profileRole = "2friend founder";
-        } else if (activeUser && activeUser.toLowerCase() !== "user") {
-          const slug = activeUser.toLowerCase().replace(/[^a-z0-9_\-]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
-          externalId = "user_" + (slug || "member");
-          profileRole = "user";
-        } else {
-          let guestId = "";
-          try {
-            guestId = localStorage.getItem("tf_onesignal_guest_id") || "";
-            if (!guestId) {
-              guestId = "guest_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
-              localStorage.setItem("tf_onesignal_guest_id", guestId);
-            }
-          } catch (e) {
-            guestId = "guest_visitor";
-          }
-          externalId = guestId;
-          profileRole = "user";
-        }
-
-        if (typeof oneSignalInstance.login === "function" && externalId) {
-          await oneSignalInstance.login(externalId);
-        }
-
-        if (oneSignalInstance.User && typeof oneSignalInstance.User.addTags === "function") {
-          await oneSignalInstance.User.addTags({
-            profile_role: profileRole,
-            profile_id: externalId,
-            broadcast_group: "all_2friend_users"
-          });
-        }
-      } catch (err) {
-        console.log("OneSignal profile sync error:", err);
-      }
-    }
-
-    async function checkAndSyncPushStatus(oneSignalInstance) {
-      try {
-        if (!oneSignalInstance) return;
-        await syncOneSignalProfileIdentity(oneSignalInstance);
-
-        if (!("Notification" in window)) return;
-
-        if (Notification.permission === "granted") {
-          const btn = document.getElementById("profileNotifToggleBtn");
-          const lbl = document.getElementById("profileNotifBtnLabel");
-          if (btn) btn.classList.add("enabled");
-          if (lbl) lbl.textContent = "Notifications On ✓";
-          if (oneSignalInstance && oneSignalInstance.User && oneSignalInstance.User.PushSubscription) {
-            await oneSignalInstance.User.PushSubscription.optIn();
-          }
-          return;
-        }
-
-        if (Notification.permission === "default" && !pushPromptRequested) {
-          pushPromptRequested = true;
-          if (oneSignalInstance && oneSignalInstance.Notifications && typeof oneSignalInstance.Notifications.requestPermission === "function") {
-            await oneSignalInstance.Notifications.requestPermission();
-            if (oneSignalInstance.User && oneSignalInstance.User.PushSubscription) {
-              await oneSignalInstance.User.PushSubscription.optIn();
-            }
-          }
-        }
-      } catch (err) {}
-    }
-
-    function navigateTab(tabId, btnElement) {
-      stopRoyaltyFreeAudio();
-      if (tabId !== "home") {
+    function navigateTab(viewName, btnElement) {
+      if (viewName !== "home" && isFeedFullscreenMode) {
         exitFeedFullscreen();
       }
-      document.querySelectorAll('.screen-view').forEach(view => view.classList.remove('active'));
-      document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
-      
-      document.getElementById('view-' + tabId).classList.add('active');
-      if (btnElement) btnElement.classList.add('active');
-
-      if (tabId === 'search') {
-        renderSearchScreen();
+      if (viewName !== "create") {
+        const prevVid = document.getElementById("uploadPreviewVideo");
+        if (prevVid) prevVid.pause();
+        stopRoyaltyFreeAudio();
       }
 
-      if (tabId === 'chat') {
-        loadPersistedChatMessages();
-        renderIgChatInbox();
-        loadChatHistoryFromServer();
-      }
+      document.querySelectorAll(".screen-view").forEach(v => v.classList.remove("active"));
+      document.getElementById("view-" + viewName).classList.add("active");
 
-      if (tabId === 'profile') {
-        if (!viewingProfileUser) {
-          renderProfileScreenForUser(loggedInUser);
-        }
-        renderBookmarkedVideos();
-      } else {
-        viewingProfileUser = null;
-      }
+      document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
+      if (btnElement) btnElement.classList.add("active");
 
-      if (tabId === 'notifications') {
-        const badge = document.getElementById('notifCountBadge');
-        if (badge) badge.style.display = 'none';
-        if (window.OneSignalDeferred) {
-          window.OneSignalDeferred.push(async function(OneSignal) {
-            await checkAndSyncPushStatus(OneSignal);
-          });
-        }
-      }
-
-      if (tabId !== 'home') {
-        pauseAllVideosAndMute();
-      } else {
-        renderStoriesBar();
-        syncFeedFromD1AndR2();
-        applyBlockedAndReportedFilters();
+      if (viewName === "home") {
         syncFeedPlaybackOnScroll();
-      }
-    }
-
-    function toggleSpeakerOnly(videoId, spkId) {
-      const video = document.getElementById(videoId);
-      const spk = document.getElementById(spkId);
-      const slide = video ? video.closest('.reel-slide') : null;
-      if (!video || !spk) return;
-      userPrefersMuted = !video.muted;
-      video.muted = userPrefersMuted;
-      spk.innerText = video.muted ? "🔇" : "🔊";
-      syncSlideOverlayAudio(slide, video);
-    }
-
-    function toggleFollow(btn, targetUser = FOUNDER_DISPLAY_NAME) {
-      if (!btn) return;
-      let isFollowing = false;
-      if (btn.dataset.following === "true") {
-        btn.dataset.following = "false";
-        btn.innerText = "Follow";
-        btn.style.background = "#ff2a6d";
-        isFollowing = false;
       } else {
-        btn.dataset.following = "true";
-        btn.innerText = "Following ✓";
-        btn.style.background = "#333";
-        isFollowing = true;
-      }
-      syncFollowToServer(targetUser, isFollowing);
-    }
-
-    function toggleLike(btn, countId, reelId = "reel-1") {
-      const countEl = document.getElementById(countId);
-      if (!countEl) return;
-      let count = parseInt(countEl.innerText, 10) || 0;
-      let liked = false;
-      if (btn.classList.contains('liked')) {
-        btn.classList.remove('liked');
-        count = Math.max(0, count - 1);
-        liked = false;
-      } else {
-        btn.classList.add('liked');
-        count = count + 1;
-        liked = true;
-      }
-      countEl.innerText = count;
-      try {
-        const likesMap = JSON.parse(localStorage.getItem("2friend_persisted_likes_v1") || "{}");
-        likesMap[String(reelId)] = { liked: Boolean(liked), count: Number(count) || 0 };
-        localStorage.setItem("2friend_persisted_likes_v1", JSON.stringify(likesMap));
-      } catch (e) {}
-      syncLikeToServer(reelId, liked, count);
-    }
-
-    /* --- वीडियो चयन: हर क्वालिटी (720p / 1080p) चलेगा, 2-4 मिनट के वीडियो को 1 मिनट (60s) में काटेगा और काला फ़्रेम नहीं आने देगा --- */
-    function validateSelectedVideo(input) {
-      const file = input.files && input.files[0];
-      const feedback = document.getElementById('uploadFeedback');
-      const publishBtn = document.getElementById('publishBtn');
-      const fileNameDisplay = document.getElementById('selectedFileName');
-      const previewBox = document.getElementById('uploadPreviewBox');
-      const previewVid = document.getElementById('uploadPreviewVideo');
-      const durBadge = document.getElementById('uploadDurationBadge');
-
-      pendingVideoFile = null;
-      pendingVideoURL = null;
-      publishBtn.disabled = true;
-
-      if (!file) {
-        fileNameDisplay.innerText = (translations[document.getElementById('languageSelect')?.value] || translations.hi).pickVideo;
-        feedback.innerText = "";
-        if (previewBox) previewBox.style.display = "none";
-        return;
+        pauseAllVideosAndMute();
       }
 
-      const blobUrl = URL.createObjectURL(file);
-      pendingVideoFile = file;
-      pendingVideoURL = blobUrl;
-      fileNameDisplay.innerText = "✅ " + file.name;
-      feedback.style.color = "#4ade80";
-      feedback.innerText = "वीडियो तैयार है! (हर क्वालिटी और फ़ॉर्मेट का वीडियो चलेगा)";
-      publishBtn.disabled = false;
-
-      if (previewBox && previewVid) {
-        previewBox.style.display = "flex";
-        previewVid.src = blobUrl;
-        previewVid.muted = true;
-        previewVid.load();
-
-        previewVid.onloadedmetadata = function () {
-          try { previewVid.currentTime = 0.08; } catch (e) {}
-          if (isFinite(previewVid.duration) && previewVid.duration > 0) {
-            const rawSec = Math.round(previewVid.duration);
-            const effSec = Math.min(rawSec, MAX_VIDEO_DURATION_SEC);
-            if (durBadge) durBadge.textContent = formatVideoTime(effSec);
-
-            if (rawSec > MAX_VIDEO_DURATION_SEC) {
-              fileNameDisplay.innerText = `✅ ${file.name} (${rawSec}s → 60s कट)`;
-              feedback.style.color = "#4ade80";
-              feedback.innerText = `✂️ यह वीडियो ${rawSec} सेकंड का है — इसे अपने-आप काटकर 1 मिनट (60 सेकंड) का कर दिया गया है!`;
-            } else {
-              fileNameDisplay.innerText = `✅ ${file.name} (${rawSec}s)`;
-            }
-          }
-        };
-
-        previewVid.ontimeupdate = function () {
-          if (previewVid.currentTime >= MAX_VIDEO_DURATION_SEC) {
-            previewVid.currentTime = 0;
-            previewVid.pause();
-          }
-        };
+      if (viewName === "notifications") {
+        document.getElementById("notifCountBadge").style.display = "none";
       }
-    }
-
-    async function publishVideoToFeed() {
-      if (!pendingVideoURL || !pendingVideoFile) return;
-
-      stopRoyaltyFreeAudio();
-      const previewVid = document.getElementById('uploadPreviewVideo');
-      if (previewVid) {
-        try { previewVid.pause(); } catch (e) {}
+      if (viewName === "chat") {
+        initIgChatView();
       }
-
-      const caption = document.getElementById('videoCaptionInput').value.trim() || "मेरा नया वीडियो #2friend";
-      const trackSelect = document.getElementById('royaltyFreeTrackSelect');
-      const selectedTrack = trackSelect ? trackSelect.value : "none";
-      const selectedMode = selectedTrack === "none" ? "both" : selectedUploadAudioMixMode;
-
-      const feedback = document.getElementById('uploadFeedback');
-      const publishBtn = document.getElementById('publishBtn');
-      const videoSrcToAdd = pendingVideoURL;
-      const fileToPersist = pendingVideoFile;
-
-      publishBtn.disabled = true;
-      feedback.style.color = "#4ade80";
-      feedback.innerText = "वीडियो सेव हो रहा है...";
-
-      let measuredDurSec = 0;
-      let measuredResolution = "auto";
-      if (previewVid) {
-        if (Number.isFinite(previewVid.duration) && previewVid.duration > 0) {
-          measuredDurSec = Math.min(Math.round(previewVid.duration), MAX_VIDEO_DURATION_SEC);
-        }
-        const minDim = Math.min(previewVid.videoWidth || 0, previewVid.videoHeight || 0);
-        if (minDim >= 1080) measuredResolution = "1080p";
-        else if (minDim >= 720) measuredResolution = "720p";
-        else if (minDim >= 480) measuredResolution = "480p";
-        else if (minDim > 0) measuredResolution = `${minDim}p`;
+      if (viewName === "profile") {
+        renderBookmarkedVideos();
+        renderProfileScreenForUser(viewingProfileUser || loggedInUser);
       }
-
-      let remoteUrl = null;
-      let remoteId = null;
-      try {
-        const uploadResult = await uploadVideo(fileToPersist, {
-          caption: caption,
-          duration_sec: measuredDurSec,
-          resolution: measuredResolution,
-          audioTrack: selectedTrack,
-          audioMode: selectedMode
-        });
-        if (uploadResult && typeof uploadResult.url === "string" && uploadResult.url.trim() !== "") {
-          remoteUrl = resolvePlayableVideoUrl(uploadResult.url.trim());
-        } else if (uploadResult && typeof uploadResult.video_url === "string" && uploadResult.video_url.trim() !== "") {
-          remoteUrl = resolvePlayableVideoUrl(uploadResult.video_url.trim());
-        }
-        if (uploadResult && (uploadResult.id || uploadResult.reelId)) {
-          remoteId = String(uploadResult.id || uploadResult.reelId);
-        }
-      } catch (err) {}
-
-      if (remoteId) {
-        loadedRemoteReelIds.add(remoteId);
-      }
-      await saveVideoToLocalDB(fileToPersist, caption, loggedInUser, selectedTrack, selectedMode);
-
-      const feedVideoSrc = remoteUrl || videoSrcToAdd;
-      const newVidId = appendVideoSlideToFeed(feedVideoSrc, caption, loggedInUser, true, {
-        reelId: remoteId || undefined,
-        likes: 0,
-        comments: 0,
-        audioTrack: selectedTrack,
-        audioMode: selectedMode
-      });
-      pauseAndMuteOtherVideos(newVidId);
-
-      const feed = document.getElementById('reelsFeedContainer');
-      feed.scrollTop = 0;
-
-      document.getElementById('videoCaptionInput').value = "";
-      document.getElementById('selectedFileName').innerText = (translations[document.getElementById('languageSelect')?.value] || translations.hi).pickVideo;
-      document.getElementById('videoFileInput').value = "";
-      if (trackSelect) trackSelect.value = "none";
-      onRoyaltyFreeTrackChange();
-      const previewBox = document.getElementById('uploadPreviewBox');
-      if (previewBox) previewBox.style.display = "none";
-
-      feedback.innerText = "";
-      pendingVideoFile = null;
-      pendingVideoURL = null;
-
-      alert(remoteUrl ? "🎉 बधाई हो! वीडियो (अधिकतम 1 मिनट नियम सहित) Cloudflare R2 पर अपलोड हो गया है।" : "🎉 बधाई हो! आपका वीडियो सेव हो गया है और चलने के लिए तैयार है।");
-      navigateTab('home', document.querySelectorAll('.nav-tab')[0]);
-      const createdVid = document.getElementById(newVidId);
-      if (createdVid) {
-        playActiveVideoWithSound(createdVid);
+      if (viewName === "search") {
+        renderSearchScreen();
       }
     }
 
@@ -6458,212 +6168,396 @@
       pendingStoryMediaFile = null;
       pendingStoryMediaType = "";
       pendingStoryImageDataUrl = "";
-      const btn = document.getElementById('storyShareBtnEl');
-      if (btn) btn.disabled = false;
-      document.getElementById('storyVideoFileName').innerText = (translations[document.getElementById('languageSelect')?.value] || translations.hi).storyPickVideo;
-      document.getElementById('storyCaptionInput').value = "";
-      document.getElementById('storyCreatorStatus').innerText = "";
-      document.getElementById('storyMediaInput').value = "";
-      document.getElementById('storyCreatorModal').classList.add('open');
+      document.getElementById("storyMediaInput").value = "";
+      document.getElementById("storyVideoFileName").innerText = "स्टोरी के लिए फोटो या वीडियो चुनें";
+      document.getElementById("storyCaptionInput").value = "";
+      document.getElementById("storyCreatorStatus").innerText = "";
+      document.getElementById("storyCreatorModal").classList.add("open");
     }
 
     function closeStoryCreator() {
-      document.getElementById('storyCreatorModal').classList.remove('open');
-      if (!document.getElementById('storyModal')?.classList.contains('open')) {
-        syncFeedPlaybackOnScroll();
-      }
+      document.getElementById("storyCreatorModal").classList.remove("open");
+      syncFeedPlaybackOnScroll();
     }
 
     async function handleStoryMediaSelect(input) {
-      const file = input.files && input.files[0];
-      const status = document.getElementById('storyCreatorStatus');
-      const label = document.getElementById('storyVideoFileName');
-      pendingStoryMediaFile = null;
-      pendingStoryMediaType = "";
-      pendingStoryImageDataUrl = "";
+      if (!input.files || input.files.length === 0) return;
+      const file = input.files[0];
+      const status = document.getElementById("storyCreatorStatus");
+      const shareBtn = document.getElementById("storyShareBtnEl");
 
-      if (!file) {
-        label.innerText = (translations[document.getElementById('languageSelect')?.value] || translations.hi).storyPickVideo;
-        status.innerText = "";
-        return;
-      }
+      document.getElementById("storyVideoFileName").innerText = file.name;
 
       if (file.type && file.type.startsWith("image/")) {
-        status.style.color = "#facc15";
-        status.innerText = "फोटो तैयार की जा रही है...";
-        const dataUrl = await readImageFileAsCompressedDataUrl(file);
-        if (!dataUrl) {
-          status.style.color = "#f87171";
-          status.innerText = "❌ यह फोटो लोड नहीं हो सकी।";
-          input.value = "";
-          return;
-        }
         pendingStoryMediaFile = file;
         pendingStoryMediaType = "image";
-        pendingStoryImageDataUrl = dataUrl;
-        label.innerText = "✅ फोटो: " + file.name;
         status.style.color = "#4ade80";
-        status.innerText = "फोटो स्टोरी तैयार है! (24 घंटे बाद स्वतः हट जाएगी)";
+        status.innerText = "फ़ोटो तैयार है...";
+        if (shareBtn) shareBtn.disabled = true;
+        pendingStoryImageDataUrl = await readImageFileAsCompressedDataUrl(file);
+        if (shareBtn) shareBtn.disabled = false;
+        status.innerText = "✅ फ़ोटो स्टोरी तैयार है (24 घंटे के लिए)";
         return;
       }
 
       pendingStoryMediaFile = file;
       pendingStoryMediaType = "video";
-      label.innerText = "✅ वीडियो: " + file.name;
+      pendingStoryImageDataUrl = "";
       status.style.color = "#4ade80";
-      status.innerText = "स्टोरी वीडियो तैयार है! (अधिकतम 60s • 24 घंटे बाद स्वतः हट जाएगी)";
+      status.innerText = "✅ वीडियो स्टोरी तैयार है (अधिकतम 60 सेकंड चलेगी)";
     }
 
     async function publishNewStory() {
-      const txt = document.getElementById('storyCaptionInput').value.trim();
-      if (!pendingStoryMediaFile && !pendingStoryImageDataUrl && !txt) {
-        alert("कृपया स्टोरी के लिए कोई फोटो/वीडियो चुनें या संदेश लिखें।");
+      const msg = document.getElementById("storyCaptionInput").value.trim();
+      const status = document.getElementById("storyCreatorStatus");
+      const shareBtn = document.getElementById("storyShareBtnEl");
+
+      if (!pendingStoryMediaFile && !msg) {
+        status.style.color = "#f87171";
+        status.innerText = "कृपया स्टोरी के लिए फोटो, वीडियो चुनें या संदेश लिखें।";
         return;
       }
 
-      const btn = document.getElementById('storyShareBtnEl');
-      const status = document.getElementById('storyCreatorStatus');
-      if (btn) btn.disabled = true;
-      if (status) {
-        status.style.color = "#4ade80";
-        status.innerText = "स्टोरी सेव हो रही है...";
+      if (shareBtn) {
+        shareBtn.disabled = true;
+        shareBtn.innerText = "सेव हो रहा है...";
       }
 
-      const mediaFileToSave = pendingStoryMediaFile || null;
-      const mediaType = pendingStoryMediaType || (txt ? "text" : "");
-      const imageDataUrl = pendingStoryImageDataUrl || "";
-      const captionToSave = txt || "";
+      const publicAuthor = resolvePublicDisplayName(loggedInUser);
       const storyId = "story-" + Date.now();
       const createdAt = Date.now();
-
       let remoteVideoUrl = "";
-      if (mediaFileToSave && mediaType === "video") {
+      let mediaType = "text";
+
+      if (pendingStoryMediaFile && pendingStoryMediaType === "image") {
+        mediaType = "image";
+        if (!pendingStoryImageDataUrl) {
+          pendingStoryImageDataUrl = await readImageFileAsCompressedDataUrl(pendingStoryMediaFile);
+        }
+      } else if (pendingStoryMediaFile && pendingStoryMediaType === "video") {
+        mediaType = "video";
         try {
-          const upRes = await uploadVideo(mediaFileToSave, {
-            isStory: true,
-            caption: "__STORY_ONLY__"
+          const uploadRes = await uploadVideo(pendingStoryMediaFile, {
+            caption: `${msg || "2friend 24h Story"} __STORY_ONLY__`,
+            duration_sec: 60,
+            resolution: "720p",
+            isStory: true
           });
-          if (upRes && typeof upRes.url === "string" && upRes.url.trim() !== "") {
-            remoteVideoUrl = upRes.url.trim();
-          }
-        } catch (e) {}
+          remoteVideoUrl = uploadRes.url || uploadRes.videoUrl || "";
+        } catch (err) {
+          remoteVideoUrl = "";
+        }
       }
 
-      const storyObj = {
+      const newStory = {
         id: storyId,
-        user: loggedInUser,
-        label: loggedInUser,
+        user: publicAuthor,
+        label: publicAuthor,
         mediaType: mediaType,
-        blob: mediaType === "video" ? mediaFileToSave : null,
-        hasBlob: Boolean(mediaType === "video" && mediaFileToSave),
+        blob: mediaType === "video" ? pendingStoryMediaFile : null,
+        hasBlob: mediaType === "video" && Boolean(pendingStoryMediaFile),
         remoteVideoUrl: remoteVideoUrl,
         videoUrl: remoteVideoUrl,
-        imageDataUrl: imageDataUrl,
-        text: captionToSave,
+        imageDataUrl: mediaType === "image" ? pendingStoryImageDataUrl : "",
+        text: msg,
         isDefault: false,
         createdAt: createdAt
       };
 
       await saveStoryRecordToDB({
-        id: storyId,
-        user: storyObj.user,
-        label: storyObj.label,
-        mediaType: mediaType,
-        blob: mediaType === "video" ? mediaFileToSave : null,
-        remoteVideoUrl: remoteVideoUrl,
-        imageDataUrl: imageDataUrl,
-        text: captionToSave,
-        createdAt: createdAt
+        id: newStory.id,
+        user: newStory.user,
+        mediaType: newStory.mediaType,
+        blob: newStory.blob,
+        remoteVideoUrl: newStory.remoteVideoUrl,
+        imageDataUrl: newStory.imageDataUrl,
+        text: newStory.text,
+        createdAt: newStory.createdAt
       });
 
-      storiesList.unshift(storyObj);
+      storiesList.unshift(newStory);
       persistStoriesMetadata();
       renderStoriesBar();
 
       pendingStoryMediaFile = null;
       pendingStoryMediaType = "";
       pendingStoryImageDataUrl = "";
-      document.getElementById('storyMediaInput').value = "";
-      if (btn) btn.disabled = false;
-
-      document.getElementById('storyCreatorModal').classList.remove('open');
-      openStoryAtIndex(0);
+      if (shareBtn) {
+        shareBtn.disabled = false;
+        shareBtn.innerText = "स्टोरी शेयर करें";
+      }
+      closeStoryCreator();
     }
 
     function closeStory() {
-      clearInterval(storyTimer);
       activeStoryPlaybackSession++;
+      clearInterval(storyTimer);
       activeStoryIndex = -1;
       closeStoryReplyOverlay();
-      const vidEl = document.getElementById('storyModalVideo');
-      const posterEl = document.getElementById('storyModalPoster');
-      const heartsLayer = document.getElementById('storyHeartsLayer');
-      if (heartsLayer) heartsLayer.innerHTML = "";
+      const vidEl = document.getElementById("storyModalVideo");
+      const posterEl = document.getElementById("storyModalPoster");
       vidEl.pause();
-      vidEl.onloadedmetadata = null;
-      vidEl.onloadeddata = null;
-      vidEl.oncanplay = null;
-      vidEl.onended = null;
-      vidEl.onerror = null;
-      vidEl.removeAttribute('src');
+      vidEl.removeAttribute("src");
       vidEl.load();
+      vidEl.style.display = "none";
       if (posterEl) {
-        posterEl.removeAttribute('src');
-        posterEl.style.display = 'none';
+        posterEl.removeAttribute("src");
+        posterEl.style.display = "none";
       }
       revokeActiveStoryObjectUrl();
-      document.getElementById('storyModal').classList.remove('open');
+      document.getElementById("storyModal").classList.remove("open");
       syncFeedPlaybackOnScroll();
     }
 
-    const USER_SELF_NOTE_KEY = "2friend_user_chat_note_v1";
-    let activeChatPartner = "";
-    let igInboxFilterMode = "primary";
-    let chatThreadsStore = {};
-
-    function getUserSelfNote() {
-      try {
-        return localStorage.getItem(USER_SELF_NOTE_KEY) || "";
-      } catch (e) {
-        return "";
+    function toggleMuteOnly(videoId, spkId) {
+      const video = document.getElementById(videoId);
+      const spk = document.getElementById(spkId);
+      const slide = video ? video.closest(".reel-slide") : null;
+      if (!video || !spk) return;
+      video.muted = !video.muted;
+      userPrefersMuted = video.muted;
+      spk.innerText = video.muted ? "🔇" : "🔊";
+      if (video.muted) {
+        stopRoyaltyFreeAudio();
+      } else {
+        syncSlideOverlayAudio(slide, video);
       }
     }
 
-    function promptEditSelfNote() {
-      const cur = getUserSelfNote();
-      const next = prompt("अपना छोटा स्टेटस / नोट लिखें (सभी को दिखेगा):", cur);
-      if (next === null) return;
-      try {
-        localStorage.setItem(USER_SELF_NOTE_KEY, next.trim().slice(0, 40));
-      } catch (e) {}
-      renderIgChatInbox();
+    function toggleLike(btn, reelId) {
+      btn.classList.toggle("liked");
+      const countEl = btn.nextElementSibling;
+      let count = parseInt(countEl.innerText) || 0;
+      const isLiked = btn.classList.contains("liked");
+      count = isLiked ? count + 1 : Math.max(0, count - 1);
+      countEl.innerText = count;
+      if (reelId) syncLikeToServer(reelId, isLiked, count);
     }
 
-    function getAvatarInitials(name) {
-      const pub = resolvePublicDisplayName(name);
-      if (isFounderAccount(pub)) return "2F";
-      return pub.replace(/^@/, "").slice(0, 2).toUpperCase() || "U";
+    function toggleFollow(btn, targetUser) {
+      const isFollowing = btn.innerText === "Following";
+      if (isFollowing) {
+        btn.innerText = "+ Follow";
+        btn.style.background = "#ff2a6d";
+      } else {
+        btn.innerText = "Following";
+        btn.style.background = "#333";
+      }
+      if (targetUser) syncFollowToServer(targetUser, !isFollowing);
     }
 
-    function getOnlineActiveUsersForChat() {
-      const now = Date.now();
-      const me = resolvePublicDisplayName(loggedInUser || "User");
-      const onlineMap = new Map();
+    async function openComments(btn, reelId) {
+      currentCommentCountEl = btn.nextElementSibling;
+      currentActiveReelId = reelId || "reel-1";
+      const list = document.getElementById("commentsList");
+      list.innerHTML = `<div style="color:#aaa;">कमेंट लोड हो रहे हैं...</div>`;
+      document.getElementById("commentSheet").classList.add("open");
 
       try {
-        const raw = localStorage.getItem(PRESENCE_STORAGE_KEY);
-        const map = raw ? JSON.parse(raw) : {};
-        Object.values(map).forEach(entry => {
-          if (!entry || !entry.name) return;
-          const pub = resolvePublicDisplayName(entry.name);
-          if (pub === me) return;
-          if ((now - (entry.lastSeen || 0)) <= ONLINE_WINDOW_MS) {
-            onlineMap.set(pub, { name: pub, lastSeen: entry.lastSeen || now });
+        const comments = await fetchReelComments(currentActiveReelId);
+        list.innerHTML = "";
+        if (comments.length === 0) {
+          list.innerHTML = `<div style="color:#888;">अभी तक कोई कमेंट नहीं है। पहला कमेंट करें!</div>`;
+        } else {
+          comments.forEach(c => {
+            const div = document.createElement("div");
+            const author = resolvePublicDisplayName(c.author || c.user || "User");
+            const text = c.text || c.comment || "";
+            div.innerHTML = `<strong>${author}:</strong> ${text}`;
+            list.appendChild(div);
+          });
+        }
+        if (currentCommentCountEl) {
+          currentCommentCountEl.innerText = comments.length;
+        }
+      } catch (err) {
+        list.innerHTML = `<div><strong>@rahul_delhi:</strong> बहुत ही तेज़ और साफ वीडियो चल रहा है! 🔥</div>`;
+      }
+    }
+
+    function closeComments() { document.getElementById("commentSheet").classList.remove("open"); }
+
+    async function postComment() {
+      const input = document.getElementById("commentInput");
+      const text = input.value.trim();
+      if (!text) return;
+      const list = document.getElementById("commentsList");
+      const div = document.createElement("div");
+      div.innerHTML = `<strong>${loggedInUser}:</strong> ${text}`;
+      list.appendChild(div);
+      input.value = "";
+      if (currentCommentCountEl) {
+        currentCommentCountEl.innerText = (parseInt(currentCommentCountEl.innerText) || 0) + 1;
+      }
+      try {
+        await saveReelComment(currentActiveReelId, loggedInUser, text);
+      } catch (err) {}
+    }
+
+    function validateSelectedVideo(input) {
+      if (!input.files || input.files.length === 0) return;
+      const file = input.files[0];
+      const feedback = document.getElementById("uploadFeedback");
+      const publishBtn = document.getElementById("publishBtn");
+      const previewBox = document.getElementById("uploadPreviewBox");
+      const previewVid = document.getElementById("uploadPreviewVideo");
+      const durBadge = document.getElementById("uploadDurationBadge");
+
+      document.getElementById("selectedFileName").innerText = file.name;
+      pendingVideoFile = file;
+      if (pendingVideoURL) {
+        try { URL.revokeObjectURL(pendingVideoURL); } catch (e) {}
+      }
+      pendingVideoURL = URL.createObjectURL(file);
+
+      // प्रीव्यू वीडियो तुरंत दिखाएं ताकि यूज़र अपने वीडियो को देख सके
+      if (previewBox && previewVid) {
+        previewBox.style.display = "flex";
+        previewVid.src = pendingVideoURL;
+        previewVid.load();
+      }
+
+      publishBtn.disabled = false;
+      feedback.style.color = "#4ade80";
+      feedback.innerText = "✅ वीडियो तैयार है! आप अभी अपलोड कर सकते हैं।";
+
+      const tempVideo = document.createElement("video");
+      tempVideo.preload = "metadata";
+      tempVideo.onloadedmetadata = function() {
+        const rawDur = isFinite(tempVideo.duration) ? tempVideo.duration : 0;
+        const cappedDur = Math.min(rawDur, MAX_VIDEO_DURATION_SEC);
+        if (durBadge && cappedDur > 0) {
+          durBadge.textContent = `00:00 / ${formatVideoTime(cappedDur)}`;
+        }
+        if (rawDur > MAX_VIDEO_DURATION_SEC) {
+          feedback.style.color = "#4ade80";
+          feedback.innerText = `✅ वीडियो ${Math.round(rawDur)}s का है — अपने-आप पहले 60 सेकंड (1 मिनट) पर चलेगा।`;
+        }
+      };
+      tempVideo.onerror = function() {
+        // कुछ मोबाइल फ़ोन फ़ॉर्मेट मेटाडेटा बाद में पढ़ते हैं — अपलोड ब्लॉक नहीं करेंगे
+        publishBtn.disabled = false;
+      };
+      tempVideo.src = pendingVideoURL;
+    }
+
+    async function publishVideoToFeed() {
+      if (!pendingVideoFile || !pendingVideoURL) return;
+
+      const caption = document.getElementById("videoCaptionInput").value.trim() || "2friend Creator Video #2friend";
+      const feedback = document.getElementById("uploadFeedback");
+      const publishBtn = document.getElementById("publishBtn");
+      const selectedTrack = document.getElementById("royaltyFreeTrackSelect")?.value || "none";
+      const audioMode = selectedTrack === "none" ? "both" : selectedUploadAudioMixMode;
+
+      publishBtn.disabled = true;
+      publishBtn.innerText = "Cloudflare R2 पर सेव हो रहा है...";
+      feedback.style.color = "#4ade80";
+      feedback.innerText = "वीडियो अपलोड और प्रोसेस हो रहा है...";
+
+      try {
+        const previewEl = document.getElementById("uploadPreviewVideo");
+        const measuredDur = (previewEl && isFinite(previewEl.duration) && previewEl.duration > 0)
+          ? Math.min(Math.round(previewEl.duration), MAX_VIDEO_DURATION_SEC)
+          : 60;
+        const measuredRes = (previewEl && previewEl.videoHeight > 0)
+          ? `${previewEl.videoHeight}p`
+          : "720p";
+
+        await saveVideoToLocalDB(pendingVideoFile, caption, loggedInUser, selectedTrack, audioMode);
+
+        let finalVideoUrl = pendingVideoURL;
+        let uploadedReelId = null;
+
+        try {
+          const uploadRes = await uploadVideo(pendingVideoFile, {
+            caption,
+            duration_sec: measuredDur,
+            resolution: measuredRes,
+            audioTrack: selectedTrack,
+            audioMode: audioMode
+          });
+          if (uploadRes && uploadRes.url) {
+            finalVideoUrl = uploadRes.url;
           }
-        });
-      } catch (e) {}
+          if (uploadRes && (uploadRes.id || uploadRes.reelId)) {
+            uploadedReelId = String(uploadRes.id || uploadRes.reelId);
+            loadedRemoteReelIds.add(uploadedReelId);
+          }
+        } catch (cloudErr) {
+          console.warn("Cloud upload warning, local playback kept:", cloudErr);
+        }
 
-      return Array.from(onlineMap.values());
+        const { vidId, ctrlId, spkId } = appendVideoSlideToFeed(finalVideoUrl, caption, loggedInUser, true, {
+          reelId: uploadedReelId || ("reel-" + Date.now()),
+          likes: 0,
+          comments: 0,
+          audioTrack: selectedTrack,
+          audioMode: audioMode
+        });
+
+        // फॉर्म रीसेट करें
+        const prevBox = document.getElementById("uploadPreviewBox");
+        const prevVid = document.getElementById("uploadPreviewVideo");
+        if (prevVid) { prevVid.pause(); prevVid.removeAttribute("src"); }
+        if (prevBox) prevBox.style.display = "none";
+        document.getElementById("videoCaptionInput").value = "";
+        document.getElementById("videoFileInput").value = "";
+        document.getElementById("selectedFileName").innerText = "मोबाइल से वीडियो चुनें";
+        const trackSel = document.getElementById("royaltyFreeTrackSelect");
+        if (trackSel) trackSel.value = "none";
+        onRoyaltyFreeTrackChange();
+
+        pendingVideoFile = null;
+        pendingVideoURL = null;
+
+        publishBtn.innerText = "Cloudflare R2 पर सेव करें";
+        feedback.innerText = "";
+
+        navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
+        document.getElementById("reelsFeedContainer").scrollTop = 0;
+        syncFeedPlaybackOnScroll();
+        setTimeout(() => {
+          const vidEl = document.getElementById(vidId);
+          if (vidEl && vidEl.paused) {
+            togglePlayPauseOnly(vidId, ctrlId, spkId);
+          }
+        }, 120);
+      } catch (err) {
+        publishBtn.disabled = false;
+        publishBtn.innerText = "Cloudflare R2 पर सेव करें";
+        feedback.style.color = "#f87171";
+        feedback.innerText = "अपलोड विफल: " + err.message;
+      }
+    }
+
+    /* --- Instagram स्टाइल चैट सिस्टम (असली नाम/लोगो + केवल ऑनलाइन/एक्टिव यूज़र + चैट यूज़र सूची + स्थायी मैसेज) --- */
+    let activeChatPartner = FOUNDER_DISPLAY_NAME;
+    let igInboxFilterMode = "primary";
+    let savedChatMessages = [];
+
+    function loadPersistedChatMessages() {
+      try {
+        const raw = localStorage.getItem(CHAT_PERSIST_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(arr)) {
+          savedChatMessages = arr;
+        }
+      } catch (e) {
+        savedChatMessages = [];
+      }
+    }
+
+    function savePersistedChatMessages() {
+      try {
+        localStorage.setItem(CHAT_PERSIST_KEY, JSON.stringify(savedChatMessages.slice(-500)));
+      } catch (e) {}
+    }
+
+    function getUserInitials(name) {
+      const clean = resolvePublicDisplayName(name || "U");
+      if (isFounderAccount(clean)) return "2F";
+      return clean.replace(/^@/, "").slice(0, 2).toUpperCase() || "U";
     }
 
     function setIgInboxFilter(mode) {
@@ -6683,170 +6577,209 @@
     }
 
     function renderIgChatInbox() {
-      const me = resolvePublicDisplayName(loggedInUser || "User");
-      const selfAvatarEl = document.getElementById("igInboxSelfAvatar");
       const selfNameEl = document.getElementById("igInboxSelfName");
-      if (selfNameEl) selfNameEl.textContent = me;
-      if (selfAvatarEl) {
-        selfAvatarEl.innerHTML = `<img src="logo.png" alt="${me}" onerror="this.remove(); this.parentElement.textContent='${getAvatarInitials(me)}';">`;
-      }
-
+      const selfAvatarEl = document.getElementById("igInboxSelfAvatar");
+      const onlineStripEl = document.getElementById("igOnlineUsersStrip");
+      const threadsListEl = document.getElementById("igChatThreadsList");
       const searchInputEl = document.getElementById("igInboxSearchInput");
       const searchClearEl = document.getElementById("igInboxSearchClearBtn");
-      const searchQ = (searchInputEl?.value || "").trim().toLowerCase();
+
+      const currentUser = resolvePublicDisplayName(loggedInUser || "User");
+      const rawQuery = searchInputEl ? searchInputEl.value : "";
+      const query = rawQuery.trim().toLowerCase();
       if (searchClearEl) {
-        searchClearEl.style.display = searchQ ? "inline-block" : "none";
+        searchClearEl.style.display = rawQuery.length > 0 ? "inline-block" : "none";
       }
-      const blocked = getBlockedUsersSet();
 
-      // 1. ऊपर गोल लाइन: सबसे पहले खुद का गोल बॉक्स (Note) + उस समय सभी ऑनलाइन/एक्टिव यूज़र्स
-      const stripEl = document.getElementById("igOnlineUsersStrip");
-      if (stripEl) {
-        stripEl.innerHTML = "";
+      if (selfNameEl) selfNameEl.textContent = currentUser;
+      if (selfAvatarEl) {
+        const selfPhoto = localStorage.getItem("2friend_avatar_" + currentUser);
+        selfAvatarEl.innerHTML = selfPhoto
+          ? `<img src="${selfPhoto}" alt="${currentUser}">`
+          : getUserInitials(currentUser);
+      }
 
-        const selfNoteText = getUserSelfNote() || "Your note...";
+      // केवल अभी ऑनलाइन / एक्टिव यूज़र (2 मिनट के भीतर हार्टबीट वाले + 2friend founder)
+      const activeOnlineMap = new Map();
+      try {
+        const raw = localStorage.getItem(PRESENCE_STORAGE_KEY);
+        const map = raw ? JSON.parse(raw) : {};
+        const now = Date.now();
+        Object.values(map).forEach(entry => {
+          if (!entry || !entry.name) return;
+          const pub = resolvePublicDisplayName(entry.name);
+          if (pub === currentUser) return;
+          if ((now - (entry.lastSeen || 0)) <= ONLINE_WINDOW_MS) {
+            activeOnlineMap.set(pub, { name: pub, isOnline: true });
+          }
+        });
+      } catch (e) {}
+
+      if (!isFounderAccount(currentUser) && !activeOnlineMap.has(FOUNDER_DISPLAY_NAME)) {
+        activeOnlineMap.set(FOUNDER_DISPLAY_NAME, { name: FOUNDER_DISPLAY_NAME, isOnline: true });
+      }
+
+      const onlineUsers = Array.from(activeOnlineMap.values()).filter(u =>
+        !query || u.name.toLowerCase().includes(query)
+      );
+
+      if (onlineStripEl) {
+        onlineStripEl.innerHTML = "";
+
+        // सबसे पहला गोला: खुद यूज़र का "Your note" + अपना फोटो/लोगो
         const selfNode = document.createElement("div");
         selfNode.className = "ig-online-node";
-        selfNode.onclick = promptEditSelfNote;
+        selfNode.onclick = () => {
+          const noteText = prompt("अपना छोटा नोट लिखें (जैसे: नमस्ते 2friend!):", localStorage.getItem("2friend_user_note_" + currentUser) || "");
+          if (noteText !== null) {
+            localStorage.setItem("2friend_user_note_" + currentUser, noteText.trim());
+            renderIgChatInbox();
+          }
+        };
+        const savedNote = localStorage.getItem("2friend_user_note_" + currentUser) || "नोट लिखें...";
+        const selfPhoto = localStorage.getItem("2friend_avatar_" + currentUser);
         selfNode.innerHTML = `
-          <div class="ig-note-bubble">${selfNoteText}</div>
+          <div class="ig-note-bubble">${savedNote}</div>
           <div class="ig-circle-avatar-wrap">
-            <img src="logo.png" alt="${me}" onerror="this.remove(); this.parentElement.textContent='${getAvatarInitials(me)}';">
+            ${selfPhoto ? `<img src="${selfPhoto}" alt="${currentUser}">` : getUserInitials(currentUser)}
+            <span class="ig-green-dot"></span>
           </div>
-          <div class="ig-online-label">Your note</div>
+          <div class="ig-online-label">${currentUser}</div>
         `;
-        stripEl.appendChild(selfNode);
+        onlineStripEl.appendChild(selfNode);
 
-        const onlineUsers = getOnlineActiveUsersForChat().filter(u => !blocked.has(u.name));
+        // बाकी सभी अभी ऑनलाइन/एक्टिव यूज़र (एक भी ऑफ़लाइन/नकली यूज़र नहीं)
         onlineUsers.forEach(u => {
-          if (searchQ && !u.name.toLowerCase().includes(searchQ)) return;
           const node = document.createElement("div");
           node.className = "ig-online-node";
           node.onclick = () => openIgChatThread(u.name);
+          const uPhoto = localStorage.getItem("2friend_avatar_" + u.name);
           node.innerHTML = `
-            <div class="ig-note-bubble" style="color:#4ade80;">Online</div>
+            <div class="ig-note-bubble">Active</div>
             <div class="ig-circle-avatar-wrap">
-              <span>${getAvatarInitials(u.name)}</span>
+              ${uPhoto ? `<img src="${uPhoto}" alt="${u.name}">` : getUserInitials(u.name)}
               <span class="ig-green-dot"></span>
             </div>
             <div class="ig-online-label">${u.name}</div>
           `;
-          stripEl.appendChild(node);
+          onlineStripEl.appendChild(node);
         });
       }
 
-      // 2. नीचे चैट लिस्ट: जिन-जिन से चैट या स्टोरी रिप्लाई हुआ है (या All Users में सभी रजिस्टर्ड ऐप यूज़र्स)
-      const listEl = document.getElementById("igChatThreadsList");
-      if (!listEl) return;
+      // नीचे चैट यूज़र सूची (जिनसे मैसेज/स्टोरी रिप्लाई हुआ है + All Users मोड में सभी यूज़र)
+      const threadMap = new Map();
+      savedChatMessages.forEach(m => {
+        if (!m) return;
+        const s = resolvePublicDisplayName(m.sender || "");
+        const r = resolvePublicDisplayName(m.receiver || "");
+        let partner = "";
+        if (s === currentUser && r && r !== currentUser) partner = r;
+        else if (r === currentUser && s && s !== currentUser) partner = s;
+        if (!partner) return;
 
-      const threadItems = [];
-      const addedNames = new Set();
-
-      Object.keys(chatThreadsStore).forEach(partnerRaw => {
-        const partner = resolvePublicDisplayName(partnerRaw);
-        if (!partner || partner === me || blocked.has(partner)) return;
-        const msgs = chatThreadsStore[partnerRaw] || [];
-        if (msgs.length === 0) return;
-        const lastMsg = msgs[msgs.length - 1];
-        addedNames.add(partner);
-        threadItems.push({
-          name: partner,
-          preview: lastMsg.text || "",
-          timestamp: lastMsg.timestamp || 0,
-          hasHistory: true
-        });
+        const prev = threadMap.get(partner);
+        const ts = Number(m.timestamp || 0);
+        if (!prev || ts >= prev.timestamp) {
+          threadMap.set(partner, {
+            name: partner,
+            lastText: m.text || "नया संदेश",
+            timestamp: ts,
+            isOnline: activeOnlineMap.has(partner)
+          });
+        }
       });
 
-      if (igInboxFilterMode === "all" || searchQ) {
-        getAllKnownProfiles().forEach(prof => {
-          const partner = resolvePublicDisplayName(prof.name);
-          if (!partner || partner === me || blocked.has(partner) || addedNames.has(partner)) return;
-          addedNames.add(partner);
-          threadItems.push({
-            name: partner,
-            preview: "2friend यूज़र • चैट शुरू करें",
+      if (!isFounderAccount(currentUser) && !threadMap.has(FOUNDER_DISPLAY_NAME)) {
+        threadMap.set(FOUNDER_DISPLAY_NAME, {
+          name: FOUNDER_DISPLAY_NAME,
+          lastText: "2friend Official Chat • संदेश भेजें",
+          timestamp: 0,
+          isOnline: true
+        });
+      }
+
+      if (igInboxFilterMode === "all" || query) {
+        getAllKnownProfiles().forEach(p => {
+          const pub = resolvePublicDisplayName(p.name);
+          if (!pub || pub === currentUser || threadMap.has(pub)) return;
+          threadMap.set(pub, {
+            name: pub,
+            lastText: p.subtitle || "2friend पर संदेश भेजें",
             timestamp: 0,
-            hasHistory: false
+            isOnline: activeOnlineMap.has(pub)
           });
         });
       }
 
-      threadItems.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      const filteredThreads = searchQ
-        ? threadItems.filter(t => t.name.toLowerCase().includes(searchQ))
-        : threadItems;
+      const threads = Array.from(threadMap.values())
+        .filter(t => !query || t.name.toLowerCase().includes(query) || t.lastText.toLowerCase().includes(query))
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
-      if (filteredThreads.length === 0) {
-        if (searchQ) {
-          listEl.innerHTML = `
-            <div style="padding:24px 18px; text-align:center; color:#9ca3af; font-size:13px; line-height:1.5;">
-              "${searchInputEl.value.trim()}" नाम से कोई यूज़र नहीं मिला।
-            </div>
-          `;
-        } else {
-          listEl.innerHTML = `
-            <div style="padding:28px 18px; text-align:center; color:#9ca3af; font-size:13px; line-height:1.5;">
-              अभी किसी यूज़र से चैट नहीं हुई है।<br>
-              <span style="font-size:11.5px; color:#6b7280;">ऊपर <strong>All Users</strong> दबाकर ऐप के किसी भी यूज़र से 1-to-1 चैट शुरू करें।</span>
-            </div>
-          `;
+      if (threadsListEl) {
+        if (threads.length === 0) {
+          threadsListEl.innerHTML = `<div style="padding:24px 16px; text-align:center; color:#888; font-size:12.5px;">अभी कोई चैट नहीं है। ऊपर ऑनलाइन यूज़र या "All Users" पर टैप करके चैट शुरू करें।</div>`;
+          return;
         }
-        return;
+        threadsListEl.innerHTML = "";
+        threads.forEach(t => {
+          const row = document.createElement("div");
+          row.className = "ig-thread-row";
+          row.onclick = () => openIgChatThread(t.name);
+          const timeStr = t.timestamp > 0
+            ? new Date(t.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : "";
+          const tPhoto = localStorage.getItem("2friend_avatar_" + t.name);
+          row.innerHTML = `
+            <div class="ig-thread-avatar">
+              ${tPhoto ? `<img src="${tPhoto}" alt="${t.name}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">` : getUserInitials(t.name)}
+              ${t.isOnline ? `<span class="ig-green-dot"></span>` : ""}
+            </div>
+            <div class="ig-thread-info">
+              <div class="ig-thread-name">${t.name}</div>
+              <div class="ig-thread-preview">${t.lastText}</div>
+            </div>
+            <div class="ig-thread-meta">${timeStr}</div>
+          `;
+          threadsListEl.appendChild(row);
+        });
       }
+    }
 
-      const onlineSet = new Set(getOnlineActiveUsersForChat().map(u => u.name));
-      listEl.innerHTML = "";
-      filteredThreads.forEach(item => {
-        const row = document.createElement("div");
-        row.className = "ig-thread-row";
-        row.onclick = () => openIgChatThread(item.name);
-
-        const isOnline = onlineSet.has(item.name);
-        const timeText = item.timestamp
-          ? new Date(item.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-          : "";
-
-        row.innerHTML = `
-          <div class="ig-thread-avatar">
-            <span>${getAvatarInitials(item.name)}</span>
-            ${isOnline ? '<span class="ig-green-dot"></span>' : ''}
-          </div>
-          <div class="ig-thread-info">
-            <div class="ig-thread-name">${item.name}</div>
-            <div class="ig-thread-preview">${item.preview}</div>
-          </div>
-          <div class="ig-thread-meta">${isOnline ? '<span style="color:#4ade80;">Active</span>' : timeText}</div>
-        `;
-        listEl.appendChild(row);
-      });
+    function initIgChatView() {
+      const inboxView = document.getElementById("igChatInboxView");
+      const detailView = document.getElementById("igChatDetailView");
+      if (detailView && detailView.style.display === "flex" && activeChatPartner) {
+        syncChatHistory(activeChatPartner);
+      } else {
+        if (inboxView) inboxView.style.display = "flex";
+        if (detailView) detailView.style.display = "none";
+        renderIgChatInbox();
+      }
+      syncAllUserChatsFromServer();
     }
 
     function openIgChatThread(partnerName) {
-      const cleanPartner = resolvePublicDisplayName(partnerName || FOUNDER_DISPLAY_NAME);
-      activeChatPartner = cleanPartner;
-
+      activeChatPartner = resolvePublicDisplayName(partnerName || FOUNDER_DISPLAY_NAME);
       const inboxView = document.getElementById("igChatInboxView");
       const detailView = document.getElementById("igChatDetailView");
-      if (inboxView) inboxView.style.display = "none";
-      if (detailView) detailView.style.display = "flex";
-
       const nameEl = document.getElementById("igActivePartnerName");
       const avatarEl = document.getElementById("igActivePartnerAvatar");
-      const statusEl = document.getElementById("igActivePartnerStatus");
-      if (nameEl) nameEl.textContent = cleanPartner;
-      if (avatarEl) avatarEl.textContent = getAvatarInitials(cleanPartner);
 
-      const isOnline = getOnlineActiveUsersForChat().some(u => u.name === cleanPartner);
-      if (statusEl) {
-        statusEl.textContent = isOnline ? "🟢 Active now • 1-to-1 टेक्स्ट चैट" : "💬 1-to-1 टेक्स्ट चैट (सुरक्षित)";
+      if (inboxView) inboxView.style.display = "none";
+      if (detailView) detailView.style.display = "flex";
+      if (nameEl) nameEl.textContent = activeChatPartner;
+      if (avatarEl) {
+        const pPhoto = localStorage.getItem("2friend_avatar_" + activeChatPartner);
+        avatarEl.innerHTML = pPhoto
+          ? `<img src="${pPhoto}" alt="${activeChatPartner}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`
+          : getUserInitials(activeChatPartner);
       }
 
-      renderActiveThreadMessages();
-      loadChatHistoryFromServer(cleanPartner);
+      renderPartnerChatHistoryFromLocal(activeChatPartner);
+      syncChatHistory(activeChatPartner);
     }
 
     function closeIgChatThread() {
-      activeChatPartner = "";
       const inboxView = document.getElementById("igChatInboxView");
       const detailView = document.getElementById("igChatDetailView");
       if (detailView) detailView.style.display = "none";
@@ -6854,494 +6787,231 @@
       renderIgChatInbox();
     }
 
-    function renderActiveThreadMessages() {
+    function renderPartnerChatHistoryFromLocal(partnerName) {
       const box = document.getElementById("chatHistory");
-      if (!box || !activeChatPartner) return;
+      if (!box) return;
+      const currentUser = resolvePublicDisplayName(loggedInUser || "User");
+      const partner = resolvePublicDisplayName(partnerName || activeChatPartner);
+
       box.innerHTML = "";
-      const msgs = chatThreadsStore[activeChatPartner] || [];
-      msgs.forEach(m => {
-        const div = document.createElement("div");
-        div.className = "msg-bubble " + (m.isSent ? "msg-sent" : "msg-received");
-        div.textContent = m.text;
-        box.appendChild(div);
+      renderedChatKeys.clear();
+
+      const threadMsgs = savedChatMessages.filter(m => {
+        const s = resolvePublicDisplayName(m.sender || "");
+        const r = resolvePublicDisplayName(m.receiver || "");
+        return (s === currentUser && r === partner) || (s === partner && r === currentUser);
       });
+
+      if (threadMsgs.length === 0) {
+        const emptyHint = document.createElement("div");
+        emptyHint.style.cssText = "text-align:center; color:#6b7280; font-size:12px; margin:auto 0;";
+        emptyHint.textContent = `${partner} के साथ सुरक्षित 1-to-1 टेक्स्ट चैट शुरू करें।`;
+        box.appendChild(emptyHint);
+        return;
+      }
+
+      threadMsgs.forEach(m => {
+        const s = resolvePublicDisplayName(m.sender || "");
+        const isSentByMe = s === currentUser;
+        appendChatBubble(m.text, isSentByMe, m.id || `${s}|${m.receiver}|${m.text}|${m.timestamp}`, false);
+      });
+    }
+
+    function appendChatBubbleForPartner(partnerName, text, isSentByMe, persist = true) {
+      const currentUser = resolvePublicDisplayName(loggedInUser || "User");
+      const partner = resolvePublicDisplayName(partnerName || activeChatPartner);
+      const sender = isSentByMe ? currentUser : partner;
+      const receiver = isSentByMe ? partner : currentUser;
+      const msgKey = `${sender}|${receiver}|${text}`;
+
+      if (persist) {
+        const exists = savedChatMessages.some(m =>
+          resolvePublicDisplayName(m.sender) === sender &&
+          resolvePublicDisplayName(m.receiver) === receiver &&
+          m.text === text &&
+          Math.abs(Date.now() - (m.timestamp || 0)) < 5000
+        );
+        if (!exists) {
+          savedChatMessages.push({
+            id: "msg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+            sender,
+            receiver,
+            text,
+            timestamp: Date.now()
+          });
+          savePersistedChatMessages();
+        }
+      }
+
+      if (activeChatPartner === partner && document.getElementById("igChatDetailView")?.style.display === "flex") {
+        appendChatBubble(text, isSentByMe, msgKey, false);
+      }
+      renderIgChatInbox();
+    }
+
+    function appendChatBubble(text, isSentByMe, dedupKey = null, persist = false) {
+      if (dedupKey) {
+        if (renderedChatKeys.has(dedupKey)) return;
+        renderedChatKeys.add(dedupKey);
+      }
+      const box = document.getElementById("chatHistory");
+      if (!box) return;
+      const msgDiv = document.createElement("div");
+      msgDiv.className = `msg-bubble ${isSentByMe ? "msg-sent" : "msg-received"}`;
+      msgDiv.innerText = text;
+      box.appendChild(msgDiv);
       box.scrollTop = box.scrollHeight;
     }
 
-    function persistChatMessageToStorage(partner, text, isSent, timestamp = Date.now()) {
+    async function syncAllUserChatsFromServer() {
+      const currentUser = resolvePublicDisplayName(loggedInUser || "User");
       try {
-        localStorage.setItem(CHAT_PERSIST_KEY, JSON.stringify(chatThreadsStore));
-      } catch (e) {}
-    }
-
-    function loadPersistedChatMessages() {
-      try {
-        const raw = localStorage.getItem(CHAT_PERSIST_KEY);
-        const parsed = raw ? JSON.parse(raw) : {};
-        if (parsed && !Array.isArray(parsed) && typeof parsed === "object") {
-          chatThreadsStore = parsed;
-        } else if (Array.isArray(parsed)) {
-          chatThreadsStore = {};
-          parsed.forEach(m => {
-            if (m && typeof m.text === "string" && m.text.trim()) {
-              appendChatBubbleForPartner(FOUNDER_DISPLAY_NAME, m.text.trim(), Boolean(m.isSent), false);
-            }
-          });
+        const res = await fetch(`${API_BASE}/api/chat?user1=${encodeURIComponent(currentUser)}&all=1`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const msgs = Array.isArray(data) ? data : (Array.isArray(data.messages) ? data.messages : []);
+        let changed = false;
+        msgs.forEach(m => {
+          const text = (m.text || m.message || "").trim();
+          const sender = resolvePublicDisplayName(m.sender || "");
+          const receiver = resolvePublicDisplayName(m.receiver || "");
+          if (!text || (!sender && !receiver)) return;
+          const id = String(m.id || `${sender}|${receiver}|${text}|${m.created_at || ""}`);
+          if (!savedChatMessages.some(x => String(x.id) === id)) {
+            savedChatMessages.push({
+              id,
+              sender: sender || FOUNDER_DISPLAY_NAME,
+              receiver: receiver || currentUser,
+              text,
+              timestamp: Number(m.created_at || m.timestamp || Date.now())
+            });
+            changed = true;
+          }
+        });
+        if (changed) {
+          savePersistedChatMessages();
+          renderIgChatInbox();
         }
       } catch (e) {}
     }
 
-    function appendChatBubbleForPartner(partnerName, text, isSent, shouldPersist = true, timestamp = Date.now()) {
-      const partner = resolvePublicDisplayName(partnerName || FOUNDER_DISPLAY_NAME);
-      const clean = typeof text === "string" ? text.trim() : "";
-      if (!clean || !partner) return;
-
-      if (!Array.isArray(chatThreadsStore[partner])) {
-        chatThreadsStore[partner] = [];
-      }
-
-      const key = `${partner}:${isSent ? "S" : "R"}:${clean}`;
-      if (renderedChatKeys.has(key)) return;
-      renderedChatKeys.add(key);
-
-      chatThreadsStore[partner].push({ text: clean, isSent: Boolean(isSent), timestamp });
-      if (chatThreadsStore[partner].length > 200) {
-        chatThreadsStore[partner] = chatThreadsStore[partner].slice(-200);
-      }
-
-      if (shouldPersist) {
-        persistChatMessageToStorage(partner, clean, isSent, timestamp);
-      }
-
-      if (activeChatPartner === partner) {
-        renderActiveThreadMessages();
-      } else {
-        renderIgChatInbox();
-      }
-    }
-
-    function appendChatBubble(text, isSent, shouldPersist = true) {
-      const target = activeChatPartner || FOUNDER_DISPLAY_NAME;
-      appendChatBubbleForPartner(target, text, isSent, shouldPersist);
-    }
-
-    async function loadChatHistoryFromServer(specificPartner = null) {
-      const me = resolvePublicDisplayName(loggedInUser || "User");
-      const targets = specificPartner
-        ? [resolvePublicDisplayName(specificPartner)]
-        : Array.from(new Set([FOUNDER_DISPLAY_NAME, ...Object.keys(chatThreadsStore)])).filter(n => n && n !== me);
-
-      for (const partner of targets) {
-        try {
-          const msgs = await fetchChatMessages(me, partner);
-          msgs.forEach((m) => {
-            const txt = m.text || m.message || "";
-            const sender = m.sender || "";
-            const isSent = resolvePublicDisplayName(sender) === me;
-            appendChatBubbleForPartner(partner, txt, isSent, true, m.timestamp || Date.now());
+    async function syncChatHistory(partnerOverride = null) {
+      const currentUser = resolvePublicDisplayName(loggedInUser || "User");
+      const partner = resolvePublicDisplayName(partnerOverride || activeChatPartner || FOUNDER_DISPLAY_NAME);
+      try {
+        const messages = await fetchChatMessages(currentUser, partner);
+        if (Array.isArray(messages) && messages.length > 0) {
+          let changed = false;
+          messages.forEach(m => {
+            const text = (m.text || m.message || "").trim();
+            if (!text) return;
+            const sender = resolvePublicDisplayName(m.sender || partner);
+            const receiver = resolvePublicDisplayName(m.receiver || currentUser);
+            const id = String(m.id || `${sender}|${receiver}|${text}|${m.created_at || ""}`);
+            if (!savedChatMessages.some(x => String(x.id) === id)) {
+              savedChatMessages.push({
+                id,
+                sender,
+                receiver,
+                text,
+                timestamp: Number(m.created_at || m.timestamp || Date.now())
+              });
+              changed = true;
+            }
           });
-        } catch (err) {}
-      }
+          if (changed) savePersistedChatMessages();
+          renderPartnerChatHistoryFromLocal(partner);
+        }
+      } catch (err) {}
     }
 
     async function sendChatMsg() {
-      const input = document.getElementById('chatTextInput');
-      const msg = input.value.trim();
-      if (!msg) return;
-      const partner = activeChatPartner || FOUNDER_DISPLAY_NAME;
-      appendChatBubbleForPartner(partner, msg, true, true);
-      input.value = '';
-
-      try {
-        await sendChatMessage(loggedInUser, partner, msg);
-      } catch (err) {}
-    }
-
-    function appendCommentRow(author, text) {
-      const list = document.getElementById('commentsList');
-      if (!list) return;
-      const item = document.createElement('div');
-      const strongEl = document.createElement('strong');
-      strongEl.textContent = `${resolvePublicDisplayName(author)}: `;
-      item.appendChild(strongEl);
-      item.appendChild(document.createTextNode(text));
-      list.appendChild(item);
-      list.scrollTop = list.scrollHeight;
-    }
-
-    async function openComments(reelId = "reel-1", countElId = "comment-count-1") {
-      currentActiveReelId = reelId || "reel-1";
-      currentCommentCountEl = document.getElementById(countElId) || null;
-      document.getElementById('commentSheet').classList.add('open');
-
-      const list = document.getElementById('commentsList');
-      if (list) list.innerHTML = "";
-      try {
-        const serverComments = await fetchReelComments(currentActiveReelId);
-        if (Array.isArray(serverComments) && serverComments.length > 0) {
-          serverComments.forEach((c) => {
-            appendCommentRow(c.author || c.user || "@user", c.text || c.comment || "");
-          });
-        }
-      } catch (err) {}
-      try {
-        const cMap = JSON.parse(localStorage.getItem("2friend_persisted_comments_v1") || "{}");
-        const localComments = Array.isArray(cMap[String(currentActiveReelId)]) ? cMap[String(currentActiveReelId)] : [];
-        const existingTexts = new Set(Array.from(list.children).map(el => el.textContent || ""));
-        localComments.forEach((c) => {
-          const authorDisp = resolvePublicDisplayName(c.author || loggedInUser);
-          const label = `${authorDisp}: ${c.text || ""}`;
-          if (c.text && !existingTexts.has(label)) {
-            appendCommentRow(c.author || loggedInUser, c.text);
-          }
-        });
-      } catch (e) {}
-    }
-
-    function closeComments() { document.getElementById('commentSheet').classList.remove('open'); }
-
-    async function postComment() {
-      const input = document.getElementById('commentInput');
+      const input = document.getElementById("chatTextInput");
       const text = input.value.trim();
       if (!text) return;
-      appendCommentRow(loggedInUser, text);
-      input.value = '';
+      const partner = resolvePublicDisplayName(activeChatPartner || FOUNDER_DISPLAY_NAME);
 
-      if (currentCommentCountEl) {
-        const cur = parseInt(currentCommentCountEl.innerText, 10) || 0;
-        currentCommentCountEl.innerText = cur + 1;
-      }
+      appendChatBubbleForPartner(partner, text, true, true);
+      input.value = "";
 
       try {
-        const cMap = JSON.parse(localStorage.getItem("2friend_persisted_comments_v1") || "{}");
-        const k = String(currentActiveReelId);
-        if (!Array.isArray(cMap[k])) cMap[k] = [];
-        cMap[k].push({ author: loggedInUser, text, createdAt: Date.now() });
-        localStorage.setItem("2friend_persisted_comments_v1", JSON.stringify(cMap));
-      } catch (e) {}
-
-      try {
-        await saveReelComment(currentActiveReelId, loggedInUser, text);
+        await sendChatMessage(loggedInUser, partner, text);
       } catch (err) {}
     }
 
-    const translations = {
-      hi: {
-        loginSub: "एक बार नाम और पासवर्ड बनाएं, अगली बार अपने-आप खुलेगा",
-        signInTab: "लॉगिन (Sign In)",
-        signUpTab: "नया अकाउंट (Sign Up)",
-        userPlaceholder: "अपना नाम दर्ज करें (जैसे Verender Rawat)",
-        passPlaceholder: "पासवर्ड बनाएं (कम से कम 4 अक्षर)",
-        loginBtn: "अकाउंट बनाएं और शुरू करें",
-        yourStory: "Your story",
-        followBtn: "Follow",
-        shareLabel: "Share",
-        saveLabel: "Save",
-        reportLabel: "Report",
-        uploadTitle: "नया वीडियो अपलोड करें",
-        maxDuration: "अधिकतम समय:",
-        maxDurationVal: "1 मिनट (60 सेकंड) — लंबा वीडियो अपने-आप 60s पर सेट होगा",
-        qualityRule: "क्वालिटी सपोर्ट:",
-        qualityRuleVal: "720p / 1080p (हर मोबाइल वीडियो चलेगा)",
-        pickVideo: "मोबाइल से वीडियो चुनें",
-        videoHint: "कोई भी क्वालिटी या फ़ॉर्मेट • 1 मिनट से लंबा वीडियो 60 सेकंड में चलेगा",
-        captionPlaceholder: "वीडियो का कैप्शन लिखें (#hashtags)...",
-        publishBtn: "Cloudflare R2 पर सेव करें",
-        chatHeaderLeft: "💬 1-to-1 टेक्स्ट चैट (सुरक्षित)",
-        chatSafetyBtn: "🛡️ Report / Block",
-        chatPlaceholder: "यहाँ संदेश टाइप करें...",
-        sendBtn: "भेजें",
-        notifTitle: "Notifications",
-        enableNotifBtn: "🔔 Enable Push",
-        notifNew: "New",
-        notifBtnLabel: "Notifications",
-        bookmarksBtnLabel: "Bookmarks",
-        postsLabel: "Posts",
-        followersLabel: "Followers",
-        langsLabel: "Languages",
-        savedVideosTitle: "🔖 बुकमार्क किए गए वीडियो (Saved Videos)",
-        noBookmarksYet: "अभी कोई वीडियो बुकमार्क नहीं किया गया है। वीडियो के दाईं तरफ 🔖 दबाएं।",
-        accountSafetyTitle: "🔐 अकाउंट सेटिंग्स और सुरक्षा:",
-        logoutBtn: "लॉगआउट (Log Out)",
-        deleteAccountBtn: "Delete Account",
-        storyModalTitle: "नई स्टोरी डालें (24 घंटे के लिए)",
-        storyPickVideo: "स्टोरी के लिए फोटो या वीडियो चुनें",
-        storyHint: "फोटो या अधिकतम 60 सेकंड का वीडियो • 24 घंटे बाद स्वतः हट जाएगी",
-        storyMsgPlaceholder: "या स्टोरी का संदेश लिखें...",
-        storyShareBtn: "स्टोरी शेयर करें",
-        commentsTitle: "Comments (क्लाउड डेटाबेस सिंक)",
-        commentPlaceholder: "कमेंट लिखें...",
-        postBtn: "Post"
-      },
-      en: {
-        loginSub: "Sign up once with name & password, opens automatically next time",
-        signInTab: "Sign In",
-        signUpTab: "Sign Up",
-        userPlaceholder: "Enter your name (e.g. Verender Rawat)",
-        passPlaceholder: "Create password (min 4 chars)",
-        loginBtn: "Create Account & Start",
-        yourStory: "Your story",
-        followBtn: "Follow",
-        shareLabel: "Share",
-        saveLabel: "Save",
-        reportLabel: "Report",
-        uploadTitle: "Upload New Video",
-        maxDuration: "Max Duration:",
-        maxDurationVal: "1 Minute (60 Seconds) — Longer videos auto-trim to 60s",
-        qualityRule: "Quality Support:",
-        qualityRuleVal: "720p / 1080p (All mobile videos supported)",
-        pickVideo: "Select Video from Mobile",
-        videoHint: "Any Quality • Videos over 1 min cap at 60 seconds",
-        captionPlaceholder: "Write video caption (#hashtags)...",
-        publishBtn: "Save to Cloudflare R2",
-        chatHeaderLeft: "💬 1-to-1 Text Chat (Safe)",
-        chatSafetyBtn: "🛡️ Report / Block",
-        chatPlaceholder: "Type message here...",
-        sendBtn: "Send",
-        notifTitle: "Notifications",
-        enableNotifBtn: "🔔 Enable Push",
-        notifNew: "New",
-        notifBtnLabel: "Notifications",
-        bookmarksBtnLabel: "Bookmarks",
-        postsLabel: "Posts",
-        followersLabel: "Followers",
-        langsLabel: "Languages",
-        savedVideosTitle: "🔖 Saved Videos (Bookmarks)",
-        noBookmarksYet: "No videos bookmarked yet. Tap 🔖 on the right of any video.",
-        accountSafetyTitle: "🔐 Account Settings & Safety:",
-        logoutBtn: "Log Out",
-        deleteAccountBtn: "Delete Account",
-        storyModalTitle: "Add New Story (24 Hours)",
-        storyPickVideo: "Select Photo or Video for Story",
-        storyHint: "Photo or max 60s video • Disappears after 24 hours",
-        storyMsgPlaceholder: "Or write a story message...",
-        storyShareBtn: "Share Story",
-        commentsTitle: "Comments (Cloud Sync)",
-        commentPlaceholder: "Write a comment...",
-        postBtn: "Post"
-      },
-      "en-US": {
-        loginSub: "Sign up once with name & password, opens automatically next time",
-        signInTab: "Sign In",
-        signUpTab: "Sign Up",
-        userPlaceholder: "Enter your name (e.g. Verender Rawat)",
-        passPlaceholder: "Create password (min 4 chars)",
-        loginBtn: "Create Account & Start",
-        yourStory: "Your story",
-        followBtn: "Follow",
-        shareLabel: "Share",
-        saveLabel: "Save",
-        reportLabel: "Report",
-        uploadTitle: "Upload New Video",
-        maxDuration: "Max Duration:",
-        maxDurationVal: "1 Minute (60 Seconds) — Longer videos auto-trim to 60s",
-        qualityRule: "Quality Support:",
-        qualityRuleVal: "720p / 1080p",
-        pickVideo: "Select Video from Phone",
-        videoHint: "Any Quality • Max 60 seconds",
-        captionPlaceholder: "Write video caption (#hashtags)...",
-        publishBtn: "Save to Cloudflare R2",
-        chatHeaderLeft: "💬 1-to-1 Text Chat",
-        chatSafetyBtn: "🛡️ Report / Block",
-        chatPlaceholder: "Type a message...",
-        sendBtn: "Send",
-        notifTitle: "Notifications",
-        enableNotifBtn: "🔔 Enable Push",
-        notifNew: "New",
-        notifBtnLabel: "Notifications",
-        bookmarksBtnLabel: "Bookmarks",
-        postsLabel: "Posts",
-        followersLabel: "Followers",
-        langsLabel: "Languages",
-        savedVideosTitle: "🔖 Saved Videos",
-        noBookmarksYet: "No videos saved yet.",
-        accountSafetyTitle: "🔐 Account Settings:",
-        logoutBtn: "Log Out",
-        deleteAccountBtn: "Delete Account",
-        storyModalTitle: "Add New Story (24 Hours)",
-        storyPickVideo: "Choose Photo or Video",
-        storyHint: "Auto-removes after 24 hours",
-        storyMsgPlaceholder: "Write a story status...",
-        storyShareBtn: "Share Story",
-        commentsTitle: "Comments",
-        commentPlaceholder: "Add a comment...",
-        postBtn: "Post"
-      },
-      "en-GB": {
-        loginSub: "Sign up once with name & password, opens automatically next time",
-        signInTab: "Sign In",
-        signUpTab: "Sign Up",
-        userPlaceholder: "Enter your name (e.g. Verender Rawat)",
-        passPlaceholder: "Create password (min 4 chars)",
-        loginBtn: "Create Account & Start",
-        yourStory: "Your story",
-        followBtn: "Follow",
-        shareLabel: "Share",
-        saveLabel: "Save",
-        reportLabel: "Report",
-        uploadTitle: "Upload New Video",
-        maxDuration: "Max Duration:",
-        maxDurationVal: "1 Minute (60 Seconds)",
-        qualityRule: "Quality Support:",
-        qualityRuleVal: "720p / 1080p",
-        pickVideo: "Select Video from Mobile",
-        videoHint: "Any Quality • Max 60 seconds",
-        captionPlaceholder: "Write video caption (#hashtags)...",
-        publishBtn: "Save to Cloudflare R2",
-        chatHeaderLeft: "💬 1-to-1 Text Chat",
-        chatSafetyBtn: "🛡️ Report / Block",
-        chatPlaceholder: "Type message here...",
-        sendBtn: "Send",
-        notifTitle: "Notifications",
-        enableNotifBtn: "🔔 Enable Push",
-        notifNew: "New",
-        notifBtnLabel: "Notifications",
-        bookmarksBtnLabel: "Bookmarks",
-        postsLabel: "Posts",
-        followersLabel: "Followers",
-        langsLabel: "Languages",
-        savedVideosTitle: "🔖 Saved Videos",
-        noBookmarksYet: "No videos bookmarked yet.",
-        accountSafetyTitle: "🔐 Account Settings:",
-        logoutBtn: "Log Out",
-        deleteAccountBtn: "Delete Account",
-        storyModalTitle: "Add New Story (24 Hours)",
-        storyPickVideo: "Select Photo or Video",
-        storyHint: "Disappears after 24 hours",
-        storyMsgPlaceholder: "Write a story message...",
-        storyShareBtn: "Share Story",
-        commentsTitle: "Comments",
-        commentPlaceholder: "Write a comment...",
-        postBtn: "Post"
-      },
-      "ar-AE": {
-        loginSub: "سجل مرة واحدة بالاسم وكلمة المرور، وسيفتح تلقائياً في المرة القادمة",
-        signInTab: "تسجيل الدخول",
-        signUpTab: "حساب جديد",
-        userPlaceholder: "أدخل اسمك",
-        passPlaceholder: "أنشئ كلمة مرور",
-        loginBtn: "إنشاء حساب والبدء",
-        yourStory: "قصتك",
-        followBtn: "متابعة",
-        shareLabel: "مشاركة",
-        saveLabel: "حفظ",
-        reportLabel: "إبلاغ",
-        uploadTitle: "رفع فيديو جديد",
-        maxDuration: "المدة القصوى:",
-        maxDurationVal: "دقيقة واحدة (60 ثانية)",
-        qualityRule: "دعم الجودة:",
-        qualityRuleVal: "720p / 1080p",
-        pickVideo: "اختر فيديو من الهاتف",
-        videoHint: "بحد أقصى 60 ثانية",
-        captionPlaceholder: "اكتب وصف الفيديو...",
-        publishBtn: "حفظ الفيديو",
-        chatHeaderLeft: "💬 محادثة نصية آمنة",
-        chatSafetyBtn: "🛡️ إبلاغ / حظر",
-        chatPlaceholder: "اكتب رسالتك هنا...",
-        sendBtn: "إرسال",
-        notifTitle: "الإشعارات",
-        enableNotifBtn: "🔔 تفعيل الإشعارات",
-        notifNew: "جديد",
-        notifBtnLabel: "الإشعارات",
-        bookmarksBtnLabel: "المحفوظات",
-        postsLabel: "منشورات",
-        followersLabel: "متابعون",
-        langsLabel: "اللغات",
-        savedVideosTitle: "🔖 الفيديوهات المحفوظة",
-        noBookmarksYet: "لا توجد فيديوهات محفوظة بعد.",
-        accountSafetyTitle: "🔐 إعدادات الحساب:",
-        logoutBtn: "تسجيل الخروج",
-        deleteAccountBtn: "حذف الحساب",
-        storyModalTitle: "إضافة قصة جديدة (24 ساعة)",
-        storyPickVideo: "اختر صورة أو فيديو",
-        storyHint: "تختفي تلقائياً بعد 24 ساعة",
-        storyMsgPlaceholder: "اكتب رسالة القصة...",
-        storyShareBtn: "مشاركة القصة",
-        commentsTitle: "التعليقات",
-        commentPlaceholder: "اكتب تعليقاً...",
-        postBtn: "نشر"
-      },
-      bn: {
-        loginSub: "একবার নাম ও পাসওয়ার্ড দিয়ে অ্যাকাউন্ট তৈরি করুন",
-        signInTab: "লগইন",
-        signUpTab: "নতুন অ্যাকাউন্ট",
-        userPlaceholder: "আপনার নাম লিখুন",
-        passPlaceholder: "পাসওয়ার্ড তৈরি করুন",
-        loginBtn: "শুরু করুন",
-        yourStory: "আপনার স্টোরি",
-        followBtn: "ফলো",
-        shareLabel: "শেয়ার",
-        saveLabel: "সেভ",
-        reportLabel: "রিপোর্ট",
-        uploadTitle: "নতুন ভিডিও আপলোড করুন",
-        maxDuration: "সর্বোচ্চ সময়:",
-        maxDurationVal: "১ মিনিট (৬০ সেকেন্ড)",
-        qualityRule: "কোয়ালিটি:",
-        qualityRuleVal: "720p / 1080p",
-        pickVideo: "মোবাইল থেকে ভিডিও বাছুন",
-        videoHint: "সর্বোচ্চ ৬০ সেকেন্ড",
-        captionPlaceholder: "ক্যাপশন লিখুন...",
-        publishBtn: "সেভ করুন",
-        chatHeaderLeft: "💬 নিরাপদ চ্যাট",
-        chatSafetyBtn: "🛡️ রিপোর্ট / ব্লক",
-        chatPlaceholder: "মেসেজ লিখুন...",
-        sendBtn: "পাঠান",
-        notifTitle: "নোটিফিকেশন",
-        enableNotifBtn: "🔔 পুশ চালু করুন",
-        notifNew: "নতুন",
-        notifBtnLabel: "নোটিফিকেশন",
-        bookmarksBtnLabel: "বুকমার্ক",
-        postsLabel: "পোস্ট",
-        followersLabel: "ফলোয়ার",
-        langsLabel: "ভাষা",
-        savedVideosTitle: "🔖 সেভ করা ভিডিও",
-        noBookmarksYet: "এখনও কোনো ভিডিও সেভ করা হয়নি।",
-        accountSafetyTitle: "🔐 অ্যাকাউন্ট সেটিংস:",
-        logoutBtn: "লগ আউট",
-        deleteAccountBtn: "অ্যাকাউন্ট ডিলিট",
-        storyModalTitle: "নতুন স্টোরি দিন (২৪ ঘণ্টা)",
-        storyPickVideo: "ছবি বা ভিডিও বাছুন",
-        storyHint: "২৪ ঘণ্টা পর মুছে যাবে",
-        storyMsgPlaceholder: "স্টোরি বার্তা লিখুন...",
-        storyShareBtn: "শেয়ার করুন",
-        commentsTitle: "কমেন্ট",
-        commentPlaceholder: "কমেন্ট লিখুন...",
-        postBtn: "পোস্ট"
-      },
-      te: { loginSub: "ఒక్కసారి పేరు మరియు పాస్‌వర్డ్‌తో సైన్ అప్ చేయండి", signInTab: "సైన్ ఇన్", signUpTab: "కొత్త ఖాతా", userPlaceholder: "మీ పేరు నమోదు చేయండి", passPlaceholder: "పాస్‌వర్డ్", loginBtn: "ప్రారంభించండి", yourStory: "మీ స్టోరీ", followBtn: "ఫాలో", shareLabel: "షేర్", saveLabel: "సేవ్", reportLabel: "రిపోర్ట్", uploadTitle: "కొత్త వీడియో అప్‌లోడ్", maxDuration: "గరిష్ట సమయం:", maxDurationVal: "1 నిమిషం (60 సెకన్లు)", qualityRule: "క్వాలిటీ:", qualityRuleVal: "720p / 1080p", pickVideo: "వీడియో ఎంచుకోండి", videoHint: "గరిష్టంగా 60 సెకన్లు", captionPlaceholder: "క్యాప్షన్ రాయండి...", publishBtn: "సేవ్ చేయండి", chatHeaderLeft: "💬 సురక్షిత చాట్", chatSafetyBtn: "🛡️ రిపోర్ట్ / బ్లాక్", chatPlaceholder: "సందేశం రాయండి...", sendBtn: "పంపండి", notifTitle: "నోటిఫికేషన్లు", enableNotifBtn: "🔔 పుష్ ఆన్", notifNew: "కొత్తవి", notifBtnLabel: "నోటిఫికేషన్లు", bookmarksBtnLabel: "బుక్‌మార్క్‌లు", postsLabel: "పోస్టులు", followersLabel: "ఫాలోవర్లు", langsLabel: "భాషలు", savedVideosTitle: "🔖 సేవ్ చేసిన వీడియోలు", noBookmarksYet: "ఇంకా వీడియోలు సేవ్ చేయలేదు.", accountSafetyTitle: "🔐 ఖాతా సెట్టింగ్‌లు:", logoutBtn: "లాగ్ అవుట్", deleteAccountBtn: "ఖాతా తొలగించు", storyModalTitle: "కొత్త స్టోరీ (24 గంటలు)", storyPickVideo: "ఫోటో లేదా వీడియో ఎంచుకోండి", storyHint: "24 గంటల తర్వాత పోతుంది", storyMsgPlaceholder: "స్టోరీ సందేశం...", storyShareBtn: "షేర్ చేయండి", commentsTitle: "కామెంట్లు", commentPlaceholder: "కామెంట్ రాయండి...", postBtn: "పోస్ట్" },
-      mr: { loginSub: "एकदा नाव आणि पासवर्ड तयार करा", signInTab: "लॉगिन", signUpTab: "नवीन खाते", userPlaceholder: "तुमचे नाव टाका", passPlaceholder: "पासवर्ड तयार करा", loginBtn: "सुरू करा", yourStory: "तुमची स्टोरी", followBtn: "फॉलो", shareLabel: "शेअर", saveLabel: "सेव्ह", reportLabel: "रिपोर्ट", uploadTitle: "नवीन व्हिडिओ अपलोड करा", maxDuration: "कमाल वेळ:", maxDurationVal: "१ मिनिट (६० सेकंद)", qualityRule: "क्वालिटी:", qualityRuleVal: "720p / 1080p", pickVideo: "व्हिडिओ निवडा", videoHint: "कमाल ६० सेकंद", captionPlaceholder: "कॅप्शन लिहा...", publishBtn: "सेव्ह करा", chatHeaderLeft: "💬 सुरक्षित चॅट", chatSafetyBtn: "🛡️ रिपोर्ट / ब्लॉक", chatPlaceholder: "संदेश लिहा...", sendBtn: "पाठवा", notifTitle: "नोटिफिकेशन्स", enableNotifBtn: "🔔 पुश चालू करा", notifNew: "नवीन", notifBtnLabel: "नोटिफिकेशन्स", bookmarksBtnLabel: "बुकमार्क", postsLabel: "पोस्ट", followersLabel: "फॉलोअर्स", langsLabel: "भाषा", savedVideosTitle: "🔖 सेव्ह केलेले व्हिडिओ", noBookmarksYet: "अद्याप कोणताही व्हिडिओ सेव्ह केलेला नाही.", accountSafetyTitle: "🔐 खाते सेटिंग्ज:", logoutBtn: "लॉग आउट", deleteAccountBtn: "खाते हटवा", storyModalTitle: "नवीन स्टोरी टाका (२४ तास)", storyPickVideo: "फोटो किंवा व्हिडिओ निवडा", storyHint: "२४ तासांनंतर आपोआप निघून जाईल", storyMsgPlaceholder: "स्टोरी संदेश लिहा...", storyShareBtn: "स्टोरी शेअर करा", commentsTitle: "कमेंट्स", commentPlaceholder: "कमेंट लिहा...", postBtn: "पोस्ट" },
-      ta: { loginSub: "ஒருமுறை பெயர் மற்றும் கடவுச்சொல் உருவாக்கவும்", signInTab: "உள்நுழை", signUpTab: "புதிய கணக்கு", userPlaceholder: "உங்கள் பெயர்", passPlaceholder: "கடவுச்சொல்", loginBtn: "தொடங்கு", yourStory: "உங்கள் ஸ்டோரி", followBtn: "பின்தொடர்", shareLabel: "பகிர்", saveLabel: "சேமி", reportLabel: "புகார்", uploadTitle: "புதிய வீடியோ பதிவேற்று", maxDuration: "அதிகபட்ச நேரம்:", maxDurationVal: "1 நிமிடம் (60 வினாடிகள்)", qualityRule: "தரம்:", qualityRuleVal: "720p / 1080p", pickVideo: "வீடியோவைத் தேர்ந்தெடுக்கவும்", videoHint: "அதிகபட்சம் 60 வினாடிகள்", captionPlaceholder: "தலைப்பு எழுதவும்...", publishBtn: "சேமிக்கவும்", chatHeaderLeft: "💬 பாதுகாப்பான அரட்டை", chatSafetyBtn: "🛡️ புகார் / தடு", chatPlaceholder: "செய்தி எழுதவும்...", sendBtn: "அனுப்பு", notifTitle: "அறிவிப்புகள்", enableNotifBtn: "🔔 புஷ் இயக்கு", notifNew: "புதியது", notifBtnLabel: "அறிவிப்புகள்", bookmarksBtnLabel: "சேமித்தவை", postsLabel: "பதிவுகள்", followersLabel: "பின்தொடர்பவர்கள்", langsLabel: "மொழிகள்", savedVideosTitle: "🔖 சேமித்த வீடியோக்கள்", noBookmarksYet: "வீடியோக்கள் எதுவும் சேமிக்கப்படவில்லை.", accountSafetyTitle: "🔐 கணக்கு அமைப்புகள்:", logoutBtn: "வெளியேறு", deleteAccountBtn: "கணக்கை நீக்கு", storyModalTitle: "புதிய ஸ்டோரி (24 மணி நேரம்)", storyPickVideo: "புகைப்படம் அல்லது வீடியோ", storyHint: "24 மணி நேரத்தில் மறைந்துவிடும்", storyMsgPlaceholder: "செய்தி எழுதவும்...", storyShareBtn: "பகிர்", commentsTitle: "கருத்துகள்", commentPlaceholder: "கருத்து எழுதவும்...", postBtn: "பதிவிடு" },
-      gu: { loginSub: "એકવાર નામ અને પાસવર્ડ બનાવો", signInTab: "લોગિન", signUpTab: "નવું એકાઉન્ટ", userPlaceholder: "તમારું નામ લખો", passPlaceholder: "પાસવર્ડ બનાવો", loginBtn: "શરૂ કરો", yourStory: "તમારી સ્ટોરી", followBtn: "ફોલો", shareLabel: "શેર", saveLabel: "સેવ", reportLabel: "રિપોર્ટ", uploadTitle: "નવો વીડિયો અપલોડ કરો", maxDuration: "મહત્તમ સમય:", maxDurationVal: "૧ મિનિટ (૬૦ સેકન્ડ)", qualityRule: "ક્વોલિટી:", qualityRuleVal: "720p / 1080p", pickVideo: "વીડિયો પસંદ કરો", videoHint: "મહત્તમ ૬૦ સેકન્ડ", captionPlaceholder: "કેપ્શન લખો...", publishBtn: "સેવ કરો", chatHeaderLeft: "💬 સુરક્ષિત ચેટ", chatSafetyBtn: "🛡️ રિપોર્ટ / બ્લોક", chatPlaceholder: "સંદેશ લખો...", sendBtn: "મોકલો", notifTitle: "નોટિફિકેશન્સ", enableNotifBtn: "🔔 પુશ ચાલુ કરો", notifNew: "નવું", notifBtnLabel: "નોટિફિકેશન્સ", bookmarksBtnLabel: "બુકમાર્ક", postsLabel: "પોસ્ટ", followersLabel: "ફોલોઅર્સ", langsLabel: "ભાષાઓ", savedVideosTitle: "🔖 સેવ કરેલા વીડિયો", noBookmarksYet: "હજુ સુધી કોઈ વીડિયો સેવ કર્યો નથી.", accountSafetyTitle: "🔐 એકાઉન્ટ સેટિંગ્સ:", logoutBtn: "લોગ આઉટ", deleteAccountBtn: "એકાઉન્ટ ડિલીટ", storyModalTitle: "નવી સ્ટોરી મૂકો (૨૪ કલાક)", storyPickVideo: "ફોટો અથવા વીડિયો પસંદ કરો", storyHint: "૨૪ કલાક પછી આપમેળે દૂર થઈ જશે", storyMsgPlaceholder: "સ્ટોરી સંદેશ લખો...", storyShareBtn: "શેર કરો", commentsTitle: "કોમેન્ટ્સ", commentPlaceholder: "કોમેન્ટ લખો...", postBtn: "પોસ્ટ" },
-      ur: { loginSub: "ایک بار نام اور پاس ورڈ بنائیں", signInTab: "سائن ان", signUpTab: "نیا اکاؤنٹ", userPlaceholder: "اپنا نام درج کریں", passPlaceholder: "پاس ورڈ بنائیں", loginBtn: "شروع کریں", yourStory: "آپ کی اسٹوری", followBtn: "فالو", shareLabel: "شیئر", saveLabel: "محفوظ", reportLabel: "رپورٹ", uploadTitle: "نئی ویڈیو اپ لوڈ کریں", maxDuration: "زیادہ سے زیادہ وقت:", maxDurationVal: "1 منٹ (60 سیکنڈ)", qualityRule: "کوالٹی:", qualityRuleVal: "720p / 1080p", pickVideo: "ویڈیو منتخب کریں", videoHint: "زیادہ سے زیادہ 60 سیکنڈ", captionPlaceholder: "کیپشن لکھیں...", publishBtn: "محفوظ کریں", chatHeaderLeft: "💬 محفوظ چیٹ", chatSafetyBtn: "🛡️ رپورٹ / بلاک", chatPlaceholder: "پیغام لکھیں...", sendBtn: "بھیجیں", notifTitle: "اطلاعات", enableNotifBtn: "🔔 پش آن کریں", notifNew: "نیا", notifBtnLabel: "اطلاعات", bookmarksBtnLabel: "محفوظ شدہ", postsLabel: "پوسٹس", followersLabel: "فالوورز", langsLabel: "زبانیں", savedVideosTitle: "🔖 محفوظ شدہ ویڈیوز", noBookmarksYet: "ابھی کوئی ویڈیو محفوظ نہیں کی گئی۔", accountSafetyTitle: "🔐 اکاؤنٹ کی ترتیبات:", logoutBtn: "لاگ آؤٹ", deleteAccountBtn: "اکاؤنٹ حذف کریں", storyModalTitle: "نئی اسٹوری (24 گھنٹے)", storyPickVideo: "تصویر یا ویڈیو منتخب کریں", storyHint: "24 گھنٹے بعد خود بخود ہٹ جائے گی", storyMsgPlaceholder: "اسٹوری پیغام لکھیں...", storyShareBtn: "شیئر کریں", commentsTitle: "تبصرے", commentPlaceholder: "تبصرہ لکھیں...", postBtn: "پوسٹ" },
-      kn: { loginSub: "ಒಮ್ಮೆ ಹೆಸರು ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ರಚಿಸಿ", signInTab: "ಸೈನ್ ಇನ್", signUpTab: "ಹೊಸ ಖಾತೆ", userPlaceholder: "ನಿಮ್ಮ ಹೆಸರು", passPlaceholder: "ಪಾಸ್‌ವರ್ಡ್", loginBtn: "ಪ್ರಾರಂಭಿಸಿ", yourStory: "ನಿಮ್ಮ ಸ್ಟೋರಿ", followBtn: "ಫಾಲೋ", shareLabel: "ಹಂಚಿ", saveLabel: "ಉಳಿಸಿ", reportLabel: "ವರದಿ", uploadTitle: "ಹೊಸ ವೀಡಿಯೊ ಅಪ್‌ಲೋಡ್", maxDuration: "ಗರಿಷ್ಠ ಸಮಯ:", maxDurationVal: "1 ನಿಮಿಷ (60 ಸೆಕೆಂಡುಗಳು)", qualityRule: "ಗುಣಮಟ್ಟ:", qualityRuleVal: "720p / 1080p", pickVideo: "ವೀಡಿಯೊ ಆಯ್ಕೆಮಾಡಿ", videoHint: "ಗರಿಷ್ಠ 60 ಸೆಕೆಂಡುಗಳು", captionPlaceholder: "ಶೀರ್ಷಿಕೆ ಬರೆಯಿರಿ...", publishBtn: "ಉಳಿಸಿ", chatHeaderLeft: "💬 ಸುರಕ್ಷಿತ ಚಾಟ್", chatSafetyBtn: "🛡️ ವರದಿ / ನಿರ್ಬಂಧಿಸಿ", chatPlaceholder: "ಸಂದೇಶ ಟೈಪ್ ಮಾಡಿ...", sendBtn: "ಕಳುಹಿಸಿ", notifTitle: "ಅಧಿಸೂಚನೆಗಳು", enableNotifBtn: "🔔 ಪುಶ್ ಆನ್", notifNew: "ಹೊಸದು", notifBtnLabel: "ಅಧಿಸೂಚನೆಗಳು", bookmarksBtnLabel: "ಉಳಿಸಿದವು", postsLabel: "ಪೋಸ್ಟ್‌ಗಳು", followersLabel: "ಅನುಯಾಯಿಗಳು", langsLabel: "ಭಾಷೆಗಳು", savedVideosTitle: "🔖 ಉಳಿಸಿದ ವೀಡಿಯೊಗಳು", noBookmarksYet: "ಯಾವುದೇ ವೀಡಿಯೊ ಉಳಿಸಲಾಗಿಲ್ಲ.", accountSafetyTitle: "🔐 ಖಾತೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳು:", logoutBtn: "ಲಾಗ್ ಔಟ್", deleteAccountBtn: "ಖಾತೆ ಅಳಿಸಿ", storyModalTitle: "ಹೊಸ ಸ್ಟೋರಿ (24 ಗಂಟೆ)", storyPickVideo: "ಫೋಟೋ ಅಥವಾ ವೀಡಿಯೊ ಆಯ್ಕೆಮಾಡಿ", storyHint: "24 ಗಂಟೆಗಳ ನಂತರ ಕಣ್ಮರೆಯಾಗುತ್ತದೆ", storyMsgPlaceholder: "ಸಂದೇಶ ಬರೆಯಿರಿ...", storyShareBtn: "ಹಂಚಿಕೊಳ್ಳಿ", commentsTitle: "ಕಾಮೆಂಟ್‌ಗಳು", commentPlaceholder: "ಕಾಮೆಂಟ್ ಬರೆಯಿರಿ...", postBtn: "ಪೋಸ್ಟ್" },
-      ml: { loginSub: "ഒരിക്കൽ പേരും പാസ്‌വേഡും നൽകുക", signInTab: "സൈൻ ഇൻ", signUpTab: "പുതിയ അക്കൗണ്ട്", userPlaceholder: "നിങ്ങളുടെ പേര്", passPlaceholder: "പാസ്‌വേഡ്", loginBtn: "ആരംഭിക്കുക", yourStory: "നിങ്ങളുടെ സ്റ്റോറി", followBtn: "ഫോളോ", shareLabel: "പങ്കിടുക", saveLabel: "സേവ്", reportLabel: "റിപ്പോർട്ട്", uploadTitle: "പുതിയ വീഡിയോ അപ്‌ലോഡ്", maxDuration: "പരമാവധി സമയം:", maxDurationVal: "1 മിനിറ്റ് (60 സെക്കൻഡ്)", qualityRule: "ക്വാളിറ്റി:", qualityRuleVal: "720p / 1080p", pickVideo: "വീഡിയോ തിരഞ്ഞെടുക്കുക", videoHint: "പരമാവധി 60 സെക്കൻഡ്", captionPlaceholder: "അടിക്കുറിപ്പ് എഴുതുക...", publishBtn: "സേവ് ചെയ്യുക", chatHeaderLeft: "💬 സുരക്ഷിത ചാറ്റ്", chatSafetyBtn: "🛡️ റിപ്പോർട്ട് / ബ്ലോക്ക്", chatPlaceholder: "സന്ദേശം എഴുതുക...", sendBtn: "അയയ്ക്കുക", notifTitle: "അറിയിപ്പുകൾ", enableNotifBtn: "🔔 പുഷ് ഓൺ", notifNew: "പുതിയത്", notifBtnLabel: "അറിയിപ്പുകൾ", bookmarksBtnLabel: "ബുക്ക്മാർക്കുകൾ", postsLabel: "പോസ്റ്റുകൾ", followersLabel: "ഫോളോവേഴ്സ്", langsLabel: "ഭാഷകൾ", savedVideosTitle: "🔖 സേവ് ചെയ്ത വീഡിയോകൾ", noBookmarksYet: "വീഡിയോകളൊന്നും സേവ് ചെയ്തിട്ടില്ല.", accountSafetyTitle: "🔐 അക്കൗണ്ട് ക്രമീകരണങ്ങൾ:", logoutBtn: "ലോഗ് ഔട്ട്", deleteAccountBtn: "അക്കൗണ്ട് നീക്കം ചെയ്യുക", storyModalTitle: "പുതിയ സ്റ്റോറി (24 മണിക്കൂർ)", storyPickVideo: "ഫോട്ടോ അല്ലെങ്കിൽ വീഡിയോ", storyHint: "24 മണിക്കൂറിന് ശേഷം മായും", storyMsgPlaceholder: "സന്ദേശം എഴുതുക...", storyShareBtn: "പങ്കിടുക", commentsTitle: "കമന്റുകൾ", commentPlaceholder: "കമന്റ് എഴുതുക...", postBtn: "പോസ്റ്റ്" },
-      pa: { loginSub: "ਇੱਕ ਵਾਰ ਨਾਮ ਅਤੇ ਪਾਸਵਰਡ ਬਣਾਓ", signInTab: "ਲੌਗਇਨ", signUpTab: "ਨਵਾਂ ਖਾਤਾ", userPlaceholder: "ਆਪਣਾ ਨਾਮ ਦਰਜ ਕਰੋ", passPlaceholder: "ਪਾਸਵਰਡ ਬਣਾਓ", loginBtn: "ਸ਼ੁਰੂ ਕਰੋ", yourStory: "ਤੁਹਾਡੀ ਸਟੋਰੀ", followBtn: "ਫਾਲੋ", shareLabel: "ਸ਼ੇਅਰ", saveLabel: "ਸੇਵ", reportLabel: "ਰਿਪੋਰਟ", uploadTitle: "ਨਵੀਂ ਵੀਡੀਓ ਅੱਪਲੋਡ ਕਰੋ", maxDuration: "ਵੱਧ ਤੋਂ ਵੱਧ ਸਮਾਂ:", maxDurationVal: "1 ਮਿੰਟ (60 ਸਕਿੰਟ)", qualityRule: "ਕੁਆਲਿਟੀ:", qualityRuleVal: "720p / 1080p", pickVideo: "ਵੀਡੀਓ ਚੁਣੋ", videoHint: "ਵੱਧ ਤੋਂ ਵੱਧ 60 ਸਕਿੰਟ", captionPlaceholder: "ਕੈਪਸ਼ਨ ਲਿਖੋ...", publishBtn: "ਸੇਵ ਕਰੋ", chatHeaderLeft: "💬 ਸੁਰੱਖਿਅਤ ਚੈਟ", chatSafetyBtn: "🛡️ ਰਿਪੋਰਟ / ਬਲੌਕ", chatPlaceholder: "ਸੁਨੇਹਾ ਲਿਖੋ...", sendBtn: "ਭੇਜੋ", notifTitle: "ਨੋਟੀਫਿਕੇਸ਼ਨ", enableNotifBtn: "🔔 ਪੁਸ਼ ਚਾਲੂ ਕਰੋ", notifNew: "ਨਵਾਂ", notifBtnLabel: "ਨੋਟੀਫਿਕੇਸ਼ਨ", bookmarksBtnLabel: "ਬੁੱਕਮਾਰਕ", postsLabel: "ਪੋਸਟਾਂ", followersLabel: "ਫਾਲੋਅਰਜ਼", langsLabel: "ਭਾਸ਼ਾਵਾਂ", savedVideosTitle: "🔖 ਸੇਵ ਕੀਤੀਆਂ ਵੀਡੀਓਜ਼", noBookmarksYet: "ਅਜੇ ਕੋਈ ਵੀਡੀਓ ਸੇਵ ਨਹੀਂ ਕੀਤੀ ਗਈ।", accountSafetyTitle: "🔐 ਖਾਤਾ ਸੈਟਿੰਗਾਂ:", logoutBtn: "ਲੌਗ ਆਊਟ", deleteAccountBtn: "ਖਾਤਾ ਮਿਟਾਓ", storyModalTitle: "ਨਵੀਂ ਸਟੋਰੀ ਪਾਓ (24 ਘੰਟੇ)", storyPickVideo: "ਫੋਟੋ ਜਾਂ ਵੀਡੀਓ ਚੁਣੋ", storyHint: "24 ਘੰਟਿਆਂ ਬਾਅਦ ਆਪਣੇ ਆਪ ਹਟ ਜਾਵੇਗੀ", storyMsgPlaceholder: "ਸਟੋਰੀ ਸੁਨੇਹਾ ਲਿਖੋ...", storyShareBtn: "ਸ਼ੇਅਰ ਕਰੋ", commentsTitle: "ਕਮੈਂਟ", commentPlaceholder: "ਕਮੈਂਟ ਲਿਖੋ...", postBtn: "ਪੋਸਟ" },
-      or: { loginSub: "ଥରେ ନାମ ଓ ପାସୱାର୍ଡ ତିଆରି କରନ୍ତୁ", signInTab: "ଲଗଇନ୍", signUpTab: "ନୂଆ ଆକାଉଣ୍ଟ", userPlaceholder: "ଆପଣଙ୍କ ନାମ ଦିଅନ୍ତୁ", passPlaceholder: "ପାସୱାର୍ଡ", loginBtn: "ଆରମ୍ଭ କରନ୍ତୁ", yourStory: "ଆପଣଙ୍କ ଷ୍ଟୋରୀ", followBtn: "ଫଲୋ", shareLabel: "ସେୟାର", saveLabel: "ସେଭ୍", reportLabel: "ରିପୋର୍ଟ", uploadTitle: "ନୂଆ ଭିଡିଓ ଅପଲୋଡ୍", maxDuration: "ସର୍ବାଧିକ ସମୟ:", maxDurationVal: "୧ ମିନିଟ୍ (୬୦ ସେକେଣ୍ଡ)", qualityRule: "କ୍ୱାଲିଟି:", qualityRuleVal: "720p / 1080p", pickVideo: "ଭିଡିଓ ବାଛନ୍ତୁ", videoHint: "ସର୍ବାଧିକ ୬୦ ସେକେଣ୍ଡ", captionPlaceholder: "କ୍ୟାପସନ୍ ଲେଖନ୍ତୁ...", publishBtn: "ସେଭ୍ କରନ୍ତୁ", chatHeaderLeft: "💬 ସୁରକ୍ଷିତ ଚାଟ୍", chatSafetyBtn: "🛡️ ରିପୋର୍ଟ / ବ୍ଲକ୍", chatPlaceholder: "ବାର୍ତ୍ତା ଲେଖନ୍ତୁ...", sendBtn: "ପଠାନ୍ତୁ", notifTitle: "ନୋଟିଫିକେସନ୍", enableNotifBtn: "🔔 ପୁସ୍ ଅନ୍", notifNew: "ନୂଆ", notifBtnLabel: "ନୋଟିଫିକେସନ୍", bookmarksBtnLabel: "ବୁକମାର୍କ", postsLabel: "ପୋଷ୍ଟ", followersLabel: "ଫଲୋଅର୍ସ", langsLabel: "ଭାଷା", savedVideosTitle: "🔖 ସେଭ୍ ଭିଡିଓ", noBookmarksYet: "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଭିଡିଓ ସେଭ୍ ହୋଇନାହିଁ।", accountSafetyTitle: "🔐 ଆକାଉଣ୍ଟ ସେଟିଂସ:", logoutBtn: "ଲଗ୍ ଆଉଟ୍", deleteAccountBtn: "ଆକାଉଣ୍ଟ ଡିଲିଟ୍", storyModalTitle: "ନୂଆ ଷ୍ଟୋରୀ (୨୪ ଘଣ୍ଟା)", storyPickVideo: "ଫଟୋ କିମ୍ବା ଭିଡିଓ ବାଛନ୍ତୁ", storyHint: "୨୪ ଘଣ୍ଟା ପରେ ହଟିଯିବ", storyMsgPlaceholder: "ଷ୍ଟୋରୀ ବାର୍ତ୍ତା...", storyShareBtn: "ସେୟାର କରନ୍ତୁ", commentsTitle: "କମେଣ୍ଟ", commentPlaceholder: "କମେଣ୍ଟ ଲେଖନ୍ତୁ...", postBtn: "ପୋଷ୍ଟ" },
-      as: { loginSub: "এবাৰ নাম আৰু পাছৱৰ্ড বনাওক", signInTab: "লগইন", signUpTab: "নতুন একাউণ্ট", userPlaceholder: "আপোনাৰ নাম লিখক", passPlaceholder: "পাছৱৰ্ড", loginBtn: "আৰম্ভ কৰক", yourStory: "আপোনাৰ ষ্ট'ৰী", followBtn: "ফ'ল'", shareLabel: "শ্বেয়াৰ", saveLabel: "ছেভ", reportLabel: "ৰিপ'ৰ্ট", uploadTitle: "নতুন ভিডিঅ' আপল'ড", maxDuration: "সৰ্বাধিক সময়:", maxDurationVal: "১ মিনিট (৬০ ছেকেণ্ড)", qualityRule: "কোৱালিটি:", qualityRuleVal: "720p / 1080p", pickVideo: "ভিডিঅ' বাছক", videoHint: "সৰ্বাধিক ৬০ ছেকেণ্ড", captionPlaceholder: "কেপচন লিখক...", publishBtn: "ছেভ কৰক", chatHeaderLeft: "💬 সুৰক্ষিত চেট", chatSafetyBtn: "🛡️ ৰিপ'ৰ্ট / ব্লক", chatPlaceholder: "বাৰ্তা লিখক...", sendBtn: "পঠিয়াওক", notifTitle: "নটিফিকেচন", enableNotifBtn: "🔔 পুছ অন", notifNew: "নতুন", notifBtnLabel: "নটিফিকেচন", bookmarksBtnLabel: "বুকমাৰ্ক", postsLabel: "প'ষ্ট", followersLabel: "ফ'ল'ৱাৰ", langsLabel: "ভাষা", savedVideosTitle: "🔖 ছেভ কৰা ভিডিঅ'", noBookmarksYet: "এতিয়ালৈকে কোনো ভিডিঅ' ছেভ কৰা হোৱা নাই।", accountSafetyTitle: "🔐 একাউণ্ট ছেটিংছ:", logoutBtn: "লগ আউট", deleteAccountBtn: "একাউণ্ট ডিলিট", storyModalTitle: "নতুন ষ্ট'ৰী (২৪ ঘণ্টা)", storyPickVideo: "ফটো বা ভিডিঅ' বাছক", storyHint: "২৪ ঘণ্টাৰ পিছত আঁতৰি যাব", storyMsgPlaceholder: "ষ্ট'ৰী বাৰ্তা...", storyShareBtn: "শ্বেয়াৰ কৰক", commentsTitle: "কমেণ্ট", commentPlaceholder: "কমেণ্ট লিখক...", postBtn: "প'ষ্ট" },
-      ks: { loginSub: "اکھ لٹہِ ناو تہٕ پاس ورڈ بنایو", signInTab: "لاگ ان", signUpTab: "نۆو اکاؤنٹ", userPlaceholder: "پَنُن ناو لیکھیو", passPlaceholder: "پاس ورڈ", loginBtn: "شروع کٔریو", yourStory: "تُہٕنٛز سٹوری", followBtn: "فالو", shareLabel: "شیئر", saveLabel: "محفوظ", reportLabel: "رپورٹ", uploadTitle: "نۆو ویڈیو اپ لوڈ", maxDuration: "زیادٕ وقت:", maxDurationVal: "1 منٹ (60 سیکنڈ)", qualityRule: "کوالٹی:", qualityRuleVal: "720p / 1080p", pickVideo: "ویڈیو ژٲریو", videoHint: "زیادٕ 60 سیکنڈ", captionPlaceholder: "کیپشن لیکھیو...", publishBtn: "محفوظ کٔریو", chatHeaderLeft: "💬 محفوظ چیٹ", chatSafetyBtn: "🛡️ رپورٹ / بلاک", chatPlaceholder: "پیغام لیکھیو...", sendBtn: "سوزیو", notifTitle: "اطلاعات", enableNotifBtn: "🔔 پش آن", notifNew: "نۆو", notifBtnLabel: "اطلاعات", bookmarksBtnLabel: "محفوظ", postsLabel: "پوسٹ", followersLabel: "فالوور", langsLabel: "زبانہٕ", savedVideosTitle: "🔖 محفوظ ویڈیوز", noBookmarksYet: "ونہِ چھُنہٕ کانٛہہ ویڈیو محفوظ۔", accountSafetyTitle: "🔐 اکاؤنٹ سیٹنگز:", logoutBtn: "لاگ آؤٹ", deleteAccountBtn: "اکاؤنٹ ڈیلیٹ", storyModalTitle: "نۆو سٹوری (24 گھنٹہٕ)", storyPickVideo: "فوٹو یا ویڈیو ژٲریو", storyHint: "24 گھنٹن پتہٕ گژھہِ ختم", storyMsgPlaceholder: "سٹوری پیغام...", storyShareBtn: "شیئر کٔریو", commentsTitle: "تبصرٕ", commentPlaceholder: "تبصرٕ لیکھیو...", postBtn: "پوسٹ" }
-    };
-
-    function applyLanguage() {
-      const langSel = document.getElementById('languageSelect');
-      const lang = langSel ? langSel.value : 'hi';
+    /* --- पेज लोड होते ही सेव सेशन जांचना (बिना कोई देरी किए) --- */
+    async function restorePreviousSessionIfAny() {
       try {
-        localStorage.setItem("2friend_selected_lang", lang);
+        const raw = localStorage.getItem(AUTH_SESSION_KEY);
+        if (!raw) return;
+        const session = JSON.parse(raw);
+        if (session && session.publicName) {
+          await completeLoginSession(session.publicName);
+        }
+      } catch (e) {}
+    }
+
+    /* --- Android बैक बटन पर एक बार दबाने से बाहर न आए, दो बार दबाने पर ही बाहर आए --- */
+    let lastBackPressTimestamp = 0;
+    function setupDoubleBackExitGuard() {
+      try {
+        if (!window.history.state || !window.history.state.tfBackGuard) {
+          window.history.pushState({ tfBackGuard: true }, "", window.location.href);
+        }
       } catch (e) {}
 
-      const dict = translations[lang] || translations.hi;
-      document.documentElement.lang = lang;
-      document.documentElement.dir = (lang === "ar-AE" || lang === "ur" || lang === "ks") ? "rtl" : "ltr";
+      window.addEventListener("popstate", function () {
+        if (isFeedFullscreenMode) {
+          exitFeedFullscreen();
+          try { window.history.pushState({ tfBackGuard: true }, "", window.location.href); } catch (e) {}
+          return;
+        }
+        const storyModal = document.getElementById("storyModal");
+        if (storyModal && storyModal.classList.contains("open")) {
+          closeStory();
+          try { window.history.pushState({ tfBackGuard: true }, "", window.location.href); } catch (e) {}
+          return;
+        }
+        const commentSheet = document.getElementById("commentSheet");
+        if (commentSheet && commentSheet.classList.contains("open")) {
+          closeComments();
+          try { window.history.pushState({ tfBackGuard: true }, "", window.location.href); } catch (e) {}
+          return;
+        }
+        const igDetail = document.getElementById("igChatDetailView");
+        if (igDetail && igDetail.style.display === "flex") {
+          closeIgChatThread();
+          try { window.history.pushState({ tfBackGuard: true }, "", window.location.href); } catch (e) {}
+          return;
+        }
 
-      document.querySelectorAll('[data-key]').forEach(el => {
-        const key = el.getAttribute('data-key');
-        if (dict[key]) el.innerText = dict[key];
+        const now = Date.now();
+        if (now - lastBackPressTimestamp < 2000) {
+          return;
+        }
+        lastBackPressTimestamp = now;
+        try {
+          window.history.pushState({ tfBackGuard: true }, "", window.location.href);
+        } catch (e) {}
       });
-      document.querySelectorAll('[data-key-placeholder]').forEach(el => {
-        const key = el.getAttribute('data-key-placeholder');
-        if (dict[key]) el.placeholder = dict[key];
-      });
-      renderStoriesBar();
     }
+
+    (async function initApp() {
+      setupDoubleBackExitGuard();
+      loadPersistedChatMessages();
+      isFourDaysAdEligible();
+      applyFourDayAdVisibility();
+      loadFounderRewardsState();
+      loadBookmarkedVideos();
+      await initStories();
+      await hydrateSavedVideos();
+
+      // सेव किया गया सेशन हो तो तुरंत सीधे ऐप खोलें
+      await restorePreviousSessionIfAny();
+
+      syncFeedFromD1AndR2().catch(() => {});
+      syncTop6FromServer().catch(() => {});
+    })();
   </script>
 </body>
-  </html>
+</html>
