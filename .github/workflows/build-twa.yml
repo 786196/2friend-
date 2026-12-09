@@ -1,0 +1,44 @@
+name: Build 2friend TWA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Generate Keystore and Print SHA-256
+        run: |
+          mkdir -p twa-build
+          cd twa-build
+          keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass twofriend123 -keypass twofriend123 -dname "CN=2friend, OU=App, O=2friend, L=Delhi, S=Delhi, C=IN"
+          keytool -list -v -keystore android.keystore -alias android -storepass twofriend123 | grep "SHA256:"
+
+      - name: Build TWA Project
+        run: |
+          cd twa-build
+          echo -e "com.twofriend.app\n2friend\n2friend\n#ffffff\n#ffffff\n/\n\n\n\n\n\n\n\n\n\n\n\n" | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=. || true
+          bubblewrap build --skipPwaValidation
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2friend-twa-release
+          path: |
+            twa-build/*.aab
+            twa-build/*.apk
+            twa-build/android.keystore
