@@ -3,7 +3,7 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "app.twofriend.twa",
+      "package_name": "com.twofriend.app",
       "sha256_cert_fingerprints": [
         "YAHAN_APNA_SHA256_FINGERPRINT_DALEIN"
       ]
