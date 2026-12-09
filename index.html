@@ -4613,7 +4613,7 @@
 
           list.forEach(item => {
             if (!item || typeof item !== "object") return;
-            const rawUrl = item.url || item.videoUrl || item.video_url || item.r2Url || item.fileUrl || item.src || "";
+            const rawUrl = item.url || item.videoUrl || item.video_url || item.r2Url || item.fileUrl || item.src || item.r2_key || item.r2Key || "";
             const key = String(item.id || item.reelId || item.videoId || rawUrl);
             if (!key || seenKeys.has(key)) return;
             seenKeys.add(key);
@@ -4635,6 +4635,19 @@
         return `${API_BASE}${s}`;
       }
       return `${API_BASE}/${s}`;
+    }
+
+    // Worker के feed response में कभी-कभी public video_url के बजाय केवल R2 key मिलता है।
+    // ऐसी स्थिति में उसी Worker के /media/ route से वीडियो URL बनाएं।
+    function resolveFeedItemVideoUrl(item) {
+      if (!item || typeof item !== "object") return "";
+      const directUrl = item.video_url || item.url || item.videoUrl || item.r2Url || item.fileUrl || item.src || item.media_url || item.mediaUrl;
+      if (directUrl) return resolvePlayableVideoUrl(directUrl);
+
+      const r2Key = String(item.r2_key || item.r2Key || item.key || "").trim().replace(/^\/+/, "");
+      if (!r2Key) return "";
+      const safeKey = r2Key.split("/").map(part => encodeURIComponent(part)).join("/");
+      return resolvePlayableVideoUrl(`/media/${safeKey}`);
     }
 
     async function syncFeedFromD1AndR2() {
@@ -4665,8 +4678,7 @@
           ) {
             return;
           }
-          const rawVideoUrl = item.video_url || item.url || item.videoUrl || item.r2Url || item.fileUrl || item.src;
-          const videoUrl = resolvePlayableVideoUrl(rawVideoUrl);
+          const videoUrl = resolveFeedItemVideoUrl(item);
           if (!videoUrl) return;
 
           const reelId = String(item.id || item.reelId || item.videoId || videoUrl);
@@ -5833,17 +5845,8 @@
       if (videoEl.dataset.universalBound === "true") return;
       videoEl.dataset.universalBound = "true";
 
-      videoEl.addEventListener("stalled", function () {
-        if (!videoEl.paused && videoEl.readyState < 3) {
-          videoEl.play().catch(() => {});
-        }
-      });
-
-      videoEl.addEventListener("waiting", function () {
-        if (!videoEl.paused) {
-          videoEl.play().catch(() => {});
-        }
-      });
+      // waiting/stalled पर बार-बार play() बुलाने से Android WebView में
+      // playback requests जमा होकर feed को धीमा कर सकती हैं। Browser स्वयं resume करता है।
 
       videoEl.addEventListener("error", function () {
         const currentSrc = videoEl.getAttribute("src") || "";
