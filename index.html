@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>2friend - India's Own Social Video App</title>
+  <link rel="canonical" href="https://2friend.app/">
+  <meta property="og:url" content="https://2friend.app/">
+  <meta property="og:title" content="2friend - India's Own Social Video App">
   <link rel="icon" type="image/png" href="1795486781322.png">
   <link rel="apple-touch-icon" href="1795486781322.png">
   <link rel="manifest" href="manifest.json">
@@ -2220,22 +2223,7 @@
       <p style="color: #aaa; font-size: 12.5px; margin-bottom: 14px;" data-key="loginSub">एक बार नाम और पासवर्ड बनाएं, अगली बार अपने-आप खुलेगा</p>
 
       <div class="google-login-wrap" id="googleSignInContainer">
-        <div id="g_id_onload"
-             data-client_id="857463414976-qe5jfut213pj6mmjvml1hasmicc255q2.apps.googleusercontent.com"
-             data-context="signin"
-             data-ux_mode="popup"
-             data-callback="handleGoogleCredentialResponse"
-             data-auto_prompt="false">
-        </div>
-        <div class="g_id_signin"
-             id="googleSignInBtnBox"
-             data-type="standard"
-             data-shape="pill"
-             data-theme="filled_blue"
-             data-text="signin_with"
-             data-size="large"
-             data-logo_alignment="left">
-        </div>
+        <div id="googleSignInBtnBox"></div>
       </div>
 
       <div class="auth-divider">या नाम / पासवर्ड से</div>
@@ -2300,7 +2288,7 @@
     </button>
     <button class="nav-tab notif-tab" onclick="navigateTab('notifications', this)" aria-label="Notifications">
       <svg class="fill-active" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-      <span class="notif-badge" id="notifCountBadge">2</span>
+      <span class="notif-badge" id="notifCountBadge" style="display:none;">0</span>
     </button>
     <button class="nav-tab" onclick="navigateTab('profile', this)" aria-label="Profile">
       <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
@@ -2501,26 +2489,7 @@
       </div>
       <div class="notif-wrapper" id="notificationsList">
         <div class="notif-section-title" data-key="notifNew">New</div>
-        <div class="notif-item" onclick="this.classList.add('read')">
-          <div class="notif-avatar-wrap">
-            <div class="notif-avatar">2F</div>
-            <span class="notif-mini-badge">🔔</span>
-          </div>
-          <div class="notif-content">
-            <div class="notif-text"><strong>2friend founder</strong> push notifications connected.</div>
-            <div class="notif-time">अभी</div>
-          </div>
-        </div>
-        <div class="notif-item" onclick="this.classList.add('read')">
-          <div class="notif-avatar-wrap">
-            <div class="notif-avatar" style="background:linear-gradient(45deg,#ff9933,#ff2a6d);">2F</div>
-            <span class="notif-mini-badge" style="background:#ff2a6d;">▶</span>
-          </div>
-          <div class="notif-content">
-            <div class="notif-text"><strong>2friend founder</strong> shared a new 24-hour story and reel.</div>
-            <div class="notif-time">1h</div>
-          </div>
-        </div>
+        <div id="notifEmptyState" style="padding:24px 16px; text-align:center; color:#888; font-size:12.5px;">अभी कोई नया नोटिफिकेशन नहीं है।</div>
       </div>
     </div>
 
@@ -2609,10 +2578,10 @@
           </div>
 
           <div class="settings-group-title">More info and support</div>
-          <div class="settings-row-item" onclick="openPolicyModal('privacy')">
+          <a href="privacy.html" target="_blank" rel="noopener" class="settings-row-item" style="text-decoration:none;">
             <span>🛡️ Privacy Policy</span>
-            <span class="sub">Read ›</span>
-          </div>
+            <span class="sub">Open ›</span>
+          </a>
           <div class="settings-row-item" onclick="openPolicyModal('terms')">
             <span>📄 Terms of Service & About</span>
             <span class="sub">Read ›</span>
@@ -2710,7 +2679,7 @@
         </div>
 
         <div class="policy-links">
-          <a href="#" onclick="event.preventDefault(); openPolicyModal('privacy')">Privacy Policy</a> | 
+          <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> | 
           <a href="#" onclick="event.preventDefault(); openPolicyModal('terms')">Terms of Service</a>
         </div>
       </div>
@@ -2866,7 +2835,26 @@
   </div>
 
   <script>
+    const APP_DOMAIN = "https://2friend.app";
     const API_BASE = "https://still-star-01fc.sanchirawat786.workers.dev";
+
+    function showAppToast(message) {
+      const msg = String(message || "").trim();
+      if (!msg) return;
+      let toast = document.getElementById("tfAppToast");
+      if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "tfAppToast";
+        toast.style.cssText = "position:fixed;bottom:72px;left:50%;transform:translateX(-50%);background:rgba(20,24,33,0.96);color:#fff;border:1px solid #374151;padding:10px 16px;border-radius:12px;font-size:12.5px;font-weight:600;z-index:2000;max-width:88vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.65);transition:opacity 0.25s ease;pointer-events:none;";
+        document.body.appendChild(toast);
+      }
+      toast.textContent = msg;
+      toast.style.opacity = "1";
+      clearTimeout(toast._hideTimer);
+      toast._hideTimer = setTimeout(() => {
+        toast.style.opacity = "0";
+      }, 2800);
+    }
     const CHAT_PARTNER = "2friend_support";
     const STORY_TTL_MS = 24 * 60 * 60 * 1000;
     const FOUNDER_DISPLAY_NAME = "2friend founder";
@@ -3098,7 +3086,7 @@
         return;
       }
       if (sel.value === "none") {
-        alert("पहले सूची में से कोई कॉपीराइट-फ़्री गाना या डायलॉग चुनें।");
+        showAppToast("पहले सूची में से कोई कॉपीराइट-फ़्री गाना या डायलॉग चुनें।");
         return;
       }
       startRoyaltyFreeAudio(sel.value, 0.25);
@@ -3238,9 +3226,12 @@
       const desc = slide?.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
       const vid = document.getElementById(videoId);
       const rawCand = (vid && (vid.currentSrc || vid.dataset.videoSrc)) || "";
+      const baseDomainUrl = (window.location.hostname === "2friend.app")
+        ? window.location.href
+        : APP_DOMAIN;
       const shareUrl = (rawCand && !rawCand.startsWith("blob:"))
         ? rawCand
-        : window.location.href;
+        : baseDomainUrl;
 
       if (navigator.share) {
         try {
@@ -3256,11 +3247,11 @@
       if (navigator.clipboard && navigator.clipboard.writeText) {
         try {
           await navigator.clipboard.writeText(shareUrl);
-          alert("🔗 वीडियो लिंक कॉपी हो गया है!");
+          showAppToast("🔗 वीडियो लिंक कॉपी हो गया है!");
           return;
         } catch (e) {}
       }
-      alert("🔗 लिंक: " + shareUrl);
+      showAppToast("🔗 लिंक: " + shareUrl);
     }
 
     /* --- Google OAuth लॉगिन (स्मूद और बिना अटके लोड होने के साथ) --- */
@@ -4149,7 +4140,7 @@
         });
       } catch (e) {}
 
-      alert(`✅ ${target.name} को इनाम #${roundNumber} के लिए मैसेज भेज दिया गया है: "${userApprovalMessage}"`);
+      showAppToast(`✅ ${target.name} को इनाम #${roundNumber} के लिए मैसेज भेज दिया गया है: "${userApprovalMessage}"`);
     }
 
     function saveUserPaytmNumber(userId, paytmValue) {
@@ -4217,7 +4208,7 @@
         });
       } catch (e) {}
 
-      alert("🗑️ इनाम सूची डिलीट कर दी गई है।");
+      showAppToast("🗑️ इनाम सूची डिलीट कर दी गई है।");
     }
 
     function renderFounderRewardsPanel() {
@@ -4321,7 +4312,7 @@
         paytmSaveBtn.textContent = u.paytm ? "Saved ✓" : "Save";
         paytmSaveBtn.onclick = () => {
           saveUserPaytmNumber(u.id, paytmInput.value);
-          alert("Paytm / UPI नंबर सेव हो गया है।");
+          showAppToast("Paytm / UPI नंबर सेव हो गया है।");
         };
         paytmRow.appendChild(paytmInput);
         paytmRow.appendChild(paytmSaveBtn);
@@ -4411,7 +4402,7 @@
 
       if (reason === "block_user" && author) {
         if (author === loggedInUser) {
-          alert("आप अपने खुद के अकाउंट को ब्लॉक नहीं कर सकते।");
+          showAppToast("आप अपने खुद के अकाउंट को ब्लॉक नहीं कर सकते।");
           return;
         }
         const blocked = getBlockedUsersSet();
@@ -4421,7 +4412,7 @@
         } catch (e) {}
         applyBlockedAndReportedFilters();
         syncFeedPlaybackOnScroll();
-        alert(`⛔ ${author} को ब्लॉक कर दिया गया है।`);
+        showAppToast(`⛔ ${author} को ब्लॉक कर दिया गया है।`);
       } else {
         if (reelId && reelId !== "chat") {
           const reported = getReportedReelsSet();
@@ -4432,7 +4423,7 @@
           applyBlockedAndReportedFilters();
           syncFeedPlaybackOnScroll();
         }
-        alert("✅ आपकी रिपोर्ट दर्ज कर ली गई है।");
+        showAppToast("✅ आपकी रिपोर्ट दर्ज कर ली गई है।");
       }
 
       try {
@@ -4486,7 +4477,7 @@
         indexedDB.deleteDatabase(DB_NAME);
       } catch (e) {}
 
-      alert("🗑️ आपका अकाउंट और लोकल डेटा स्थायी रूप से डिलीट कर दिया गया है।");
+      showAppToast("🗑️ आपका अकाउंट और लोकल डेटा स्थायी रूप से डिलीट कर दिया गया है।");
       location.reload();
     }
 
@@ -5905,7 +5896,7 @@
       const targetSlide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(String(currentActiveReelId))}"]`)
         || document.querySelector("#reelsFeedContainer .reel-slide");
       if (!targetSlide) {
-        alert("अभी डिलीट करने के लिए कोई वीडियो उपलब्ध नहीं है।");
+        showAppToast("अभी डिलीट करने के लिए कोई वीडियो उपलब्ध नहीं है।");
         return;
       }
       const rId = targetSlide.dataset.reelId || "";
@@ -5914,7 +5905,7 @@
       const ok = confirm(`क्या आप "${categoryLabel}" नियम के तहत यह वीडियो स्थायी रूप से डिलीट करना चाहती हैं?\n\nक्रिएटर: ${author}\nविवरण: ${desc}`);
       if (!ok) return;
       deleteReelSlide(rId, author);
-      alert(`✅ "${categoryLabel}" के तहत वीडियो हटा दिया गया है।`);
+      showAppToast(`✅ "${categoryLabel}" के तहत वीडियो हटा दिया गया है।`);
     }
 
     function appendVideoSlideToFeed(videoUrl, caption, author, prepend = false, meta = {}) {
@@ -6851,8 +6842,7 @@
           node.onclick = () => openIgChatThread(u.name);
           const uPhoto = getUserAvatarDataUrl(u.name);
           node.innerHTML = `
-            <div class="ig-note-bubble">Active</div>
-            <div class="ig-circle-avatar-wrap">
+            <div class="ig-circle-avatar-wrap" style="margin-top:16px;">
               ${uPhoto ? `<img src="${uPhoto}" alt="${u.name}">` : getUserInitials(u.name)}
               <span class="ig-green-dot"></span>
             </div>
