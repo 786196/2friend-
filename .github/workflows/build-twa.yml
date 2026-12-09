@@ -34,11 +34,20 @@ jobs:
 
       - name: Build TWA Project
         env:
+          JAVA_HOME: /opt/java/openjdk
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           cd twa-build
-          printf "n\n%s\n" "$JAVA_HOME" | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=.
-          printf 'y\ny\n' | bubblewrap build --skipPwaValidation
+          mkdir -p ~/.bubblewrap
+          cat << 'EOF' > ~/.bubblewrap/config.json
+          {
+            "jdkPath": "/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64",
+            "androidSdkPath": "/usr/local/lib/android/sdk"
+          }
+          EOF
+          bubblewrap init --manifest=https://2friend.app/manifest.json --directory=. < /dev/null || true
+          bubblewrap update --skipPwaValidation < /dev/null || true
+          bubblewrap build --skipPwaValidation < /dev/null
           ls -la app/build/outputs/bundle/release/ app/build/outputs/apk/release/
 
       - name: Upload Build Artifacts
