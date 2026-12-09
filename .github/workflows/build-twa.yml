@@ -17,7 +17,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Setup Java JDK 17
         uses: actions/setup-java@v4
@@ -62,6 +62,7 @@ jobs:
           BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.TW_KEYSTORE_PASSWORD }}
           BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.TW_KEY_PASSWORD }}
         run: |
+          set -e
           cd twa-build
 
           cat > twa-manifest.json << 'EOF'
@@ -109,8 +110,13 @@ jobs:
           }
           EOF
 
+          echo "--- Running bubblewrap update ---"
           yes | bubblewrap update --manifest=./twa-manifest.json --skipPwaValidation
-          test -f gradlew
+
+          echo "--- Files in twa-build ---"
+          ls -la
+
+          echo "--- Running bubblewrap build ---"
           yes | bubblewrap build --manifest=./twa-manifest.json --skipPwaValidation
 
           find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \)
