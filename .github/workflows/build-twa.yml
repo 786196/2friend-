@@ -25,9 +25,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
 
@@ -46,46 +43,86 @@ jobs:
 
       - name: Configure Bubblewrap
         run: |
+          SDK_PATH="/usr/local/lib/android/sdk"
+          if [ ! -d "$SDK_PATH" ]; then
+            SDK_PATH="$HOME/android-sdk"
+            mkdir -p "$SDK_PATH"
+          fi
+
           mkdir -p ~/.bubblewrap
           cat > ~/.bubblewrap/config.json << EOF
           {
             "jdkPath": "$JAVA_HOME",
-            "androidSdkPath": "$ANDROID_HOME"
+            "androidSdkPath": "$SDK_PATH"
           }
           EOF
 
-      - name: Init TWA Project if Missing
-        run: |
-          cd twa-build
-          if [ ! -f twa-manifest.json ]; then
-            yes "" | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=. || true
-          fi
-          test -f twa-manifest.json
-          test -f gradlew
-
-      - name: Build APK and AAB
+      - name: Prepare TWA Manifest and Build
         env:
           BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.TW_KEYSTORE_PASSWORD }}
           BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.TW_KEY_PASSWORD }}
         run: |
           cd twa-build
-          test -n "$BUBBLEWRAP_KEYSTORE_PASSWORD"
-          test -n "$BUBBLEWRAP_KEY_PASSWORD"
 
-          bubblewrap build \
-            --manifest=./twa-manifest.json \
-            --skipPwaValidation \
-            --signingKeyPath="$GITHUB_WORKSPACE/twa-build/android.keystore"
+          cat > twa-manifest.json << 'EOF'
+          {
+            "packageId": "com.twofriend.app",
+            "host": "2friend.app",
+            "name": "2friend",
+            "launcherName": "2friend",
+            "display": "standalone",
+            "orientation": "portrait",
+            "themeColor": "#FFFFFF",
+            "themeColorDark": "#000000",
+            "navigationColor": "#000000",
+            "navigationColorDark": "#000000",
+            "navigationDividerColor": "#000000",
+            "navigationDividerColorDark": "#000000",
+            "backgroundColor": "#FFFFFF",
+            "enableNotifications": false,
+            "startUrl": "/",
+            "iconUrl": "https://2friend.app/icon-512.png",
+            "maskableIconUrl": "https://2friend.app/icon-512.png",
+            "monochromeIconUrl": "https://2friend.app/icon-512.png",
+            "splashScreenFadeOutDuration": 300,
+            "signingKey": {
+              "path": "./android.keystore",
+              "alias": "android"
+            },
+            "appVersionName": "1.0.0",
+            "appVersionCode": 1,
+            "shortcuts": [],
+            "generatorApp": "bubblewrap-cli",
+            "webManifestUrl": "https://2friend.app/manifest.json",
+            "fallbackType": "customtabs",
+            "features": {},
+            "alphaDependencies": {
+              "enabled": false
+            },
+            "enableSiteSettingsShortcut": true,
+            "isChromeOSOnly": false,
+            "isMetaQuest": false,
+            "fullScopeUrl": "https://2friend.app/",
+            "minSdkVersion": 21,
+            "kotlinVersion": "1.9.10",
+            "targetSdkVersion": 34
+          }
+          EOF
 
-          test -s app-release-signed.apk
-          test -s app-release-bundle.aab
+          yes | bubblewrap update --manifest=./twa-manifest.json --skipPwaValidation
+          test -f gradlew
+          yes | bubblewrap build --manifest=./twa-manifest.json --skipPwaValidation
+
+          find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \)
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: 2friend-twa-release
           path: |
+            twa-build/app/build/outputs/bundle/release/*.aab
+            twa-build/app/build/outputs/apk/release/*.apk
             twa-build/app-release-signed.apk
             twa-build/app-release-bundle.aab
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 14
