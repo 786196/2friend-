@@ -38,8 +38,8 @@ jobs:
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           cd twa-build
-          yes n | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=. || true
-          yes | bubblewrap build --skipPwaValidation
+          printf 'n\n' | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=.
+          printf 'y\ny\n' | bubblewrap build --skipPwaValidation
           ls -la app/build/outputs/bundle/release/ app/build/outputs/apk/release/
 
       - name: Upload Build Artifacts
