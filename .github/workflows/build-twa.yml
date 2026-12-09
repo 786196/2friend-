@@ -34,11 +34,10 @@ jobs:
 
       - name: Build TWA Project
         env:
-          JAVA_HOME: /opt/java/openjdk
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           cd twa-build
-          printf 'n\n' | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=.
+          printf "n\n%s\n" "$JAVA_HOME" | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=.
           printf 'y\ny\n' | bubblewrap build --skipPwaValidation
           ls -la app/build/outputs/bundle/release/ app/build/outputs/apk/release/
 
