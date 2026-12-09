@@ -3,9 +3,9 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.twofriend.app",
+      "package_name": "app.twofriend.twa",
       "sha256_cert_fingerprints": [
-        "REPLACE_WITH_SHA256"
+        "EF:EA:81:BA:76:23:9F:F6:76:B3:70:CD:27:27:FE:61:8D:B5:63:52:45:A3:CF:24:38:EA:EF:88:D2:CA:5C:43"
       ]
     }
   }
