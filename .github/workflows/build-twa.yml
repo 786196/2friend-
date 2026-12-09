@@ -25,7 +25,7 @@ jobs:
         run: |
           mkdir -p twa-build
           cd twa-build
-          keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass twofriend123 -keypass twofriend123 -dname "CN=2friend, OU=App, O=2friend, L=Delhi, S=Delhi, C=IN"
+          keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass twofriend123 -keypass twofriend123 -dname "CN=2friend, OU=App, O=2friend, L=Delhi, ST=Delhi, C=IN"
           keytool -list -v -keystore android.keystore -alias android -storepass twofriend123 | grep "SHA256:"
 
       - name: Build TWA Project
@@ -33,9 +33,9 @@ jobs:
           JAVA_HOME: /opt/java/openjdk
         run: |
           cd twa-build
-          yes "n" | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=. || true
-          yes "n" | bubblewrap build --skipPwaValidation || true
-          ls -la app/build/outputs/bundle/release/ app/build/outputs/apk/release/ 2>/dev/null || true
+          yes "n" | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=.
+          yes "n" | bubblewrap build --skipPwaValidation
+          ls -la app/build/outputs/bundle/release/ app/build/outputs/apk/release/
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
