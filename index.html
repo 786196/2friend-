@@ -2249,7 +2249,7 @@
       <div class="brand-logo">2friend</div>
     </div>
     <div class="header-right">
-      <span id="displayUser" style="font-size: 12px; color: #4ade80; font-weight: 700;">User</span>
+      <span id="displayUser" style="display:none;">User</span>
       <select class="lang-dropdown" id="languageSelect" onchange="applyLanguage()">
         <option value="hi">हिन्दी</option>
         <option value="en">English</option>
@@ -2338,7 +2338,7 @@
         <h3 style="margin-bottom: 12px;" data-key="uploadTitle">नया वीडियो अपलोड करें</h3>
         <div class="rule-card">
           <div>✅ <strong data-key="maxDuration">अधिकतम समय:</strong> <span data-key="maxDurationVal">1 मिनट (60 सेकंड) — लंबा वीडियो अपने-आप 60s पर सेट होगा</span></div>
-          <div style="margin-top:3px;">✅ <strong data-key="qualityRule">क्वालिटी सपोर्ट:</strong> <span data-key="qualityRuleVal">720p / 1080p (हर मोबाइल वीडियो चलेगा)</span></div>
+          <div style="margin-top:3px;">✅ <strong data-key="qualityRule">क्वालिटी सपोर्ट:</strong> <span data-key="qualityRuleVal">480p / 720p / 1080p (हर मोबाइल वीडियो चलेगा)</span></div>
         </div>
 
         <div class="drop-zone" onclick="document.getElementById('videoFileInput').click()">
@@ -2785,14 +2785,10 @@
       <video id="storyModalVideo" class="story-media-video" playsinline webkit-playsinline preload="auto" controlsList="nodownload" disablePictureInPicture></video>
       <div class="story-scrim-overlay"></div>
 
-      <div class="story-hearts-layer" id="storyHeartsLayer"></div>
-
       <p class="story-center-text" id="storyModalText"></p>
 
       <div class="story-reply-overlay" id="storyReplyOverlay" onclick="event.stopPropagation()" style="display:none;">
         <div class="story-quick-emojis" style="display:flex; justify-content:space-around; gap:6px; padding:4px 2px; flex-wrap:wrap;">
-          <button type="button" class="story-emoji-chip" onclick="insertEmojiIntoStoryInput('❤️')" style="background:rgba(255,255,255,0.14); border:none; border-radius:20px; padding:5px 10px; font-size:18px; cursor:pointer;">❤️</button>
-          <button type="button" class="story-emoji-chip" onclick="insertEmojiIntoStoryInput('💖')" style="background:rgba(255,255,255,0.14); border:none; border-radius:20px; padding:5px 10px; font-size:18px; cursor:pointer;">💖</button>
           <button type="button" class="story-emoji-chip" onclick="insertEmojiIntoStoryInput('😂')" style="background:rgba(255,255,255,0.14); border:none; border-radius:20px; padding:5px 10px; font-size:18px; cursor:pointer;">😂</button>
           <button type="button" class="story-emoji-chip" onclick="insertEmojiIntoStoryInput('😍')" style="background:rgba(255,255,255,0.14); border:none; border-radius:20px; padding:5px 10px; font-size:18px; cursor:pointer;">😍</button>
           <button type="button" class="story-emoji-chip" onclick="insertEmojiIntoStoryInput('🙏')" style="background:rgba(255,255,255,0.14); border:none; border-radius:20px; padding:5px 10px; font-size:18px; cursor:pointer;">🙏</button>
@@ -2803,7 +2799,7 @@
             type="text"
             id="storyReplyInput"
             class="story-reply-input"
-            placeholder="संदेश या दिल/इमोजी लिखें..."
+            placeholder="संदेश लिखें..."
             autocomplete="off"
             onkeydown="if(event.key==='Enter'){ event.preventDefault(); sendStoryTextReply(); }"
           >
@@ -2812,9 +2808,8 @@
       </div>
 
       <div class="story-bottom-bar" id="storyBottomBar" onclick="event.stopPropagation()">
-        <button type="button" class="story-reply-btn" onclick="openChatFromStory()">Send message... ❤️😊</button>
-        <button type="button" class="story-heart-btn" id="storyLikeHeartBtn" onclick="sendStoryEmojiBurst('❤️')" aria-label="Like Story">♥</button>
-      </div>
+        <button type="button" class="story-reply-btn" onclick="openChatFromStory()">Send message...</button>
+        </div>
 
     </div>
   </div>
@@ -3107,6 +3102,7 @@
       if (
         lower === "to friend founder" ||
         lower === "2friend founder" ||
+        lower === "2friend" ||
         lower === "2friend_founder" ||
         lower === "@2friend_founder" ||
         val === "टू फ्रेंड फाउंडर"
@@ -3769,11 +3765,23 @@
 
       const buildVisualVideoTile = (slide) => {
         const rId = slide.dataset.reelId || "";
+        const vidEl = slide.querySelector("video");
+        const vSrc = vidEl ? (vidEl.dataset.videoSrc || vidEl.currentSrc || vidEl.getAttribute("src") || "") : "";
         const tile = document.createElement("div");
         tile.className = "profile-visual-video-tile";
         tile.onclick = () => playBookmarkedReelInHome(rId);
+        if (vSrc) {
+          const thumbVid = document.createElement("video");
+          thumbVid.src = vSrc;
+          thumbVid.muted = true;
+          thumbVid.playsInline = true;
+          thumbVid.preload = "metadata";
+          thumbVid.setAttribute("controlsList", "nodownload");
+          thumbVid.addEventListener("loadeddata", () => { try { thumbVid.currentTime = 0.1; } catch (e) {} }, { once: true });
+          tile.appendChild(thumbVid);
+        }
         const playCircle = document.createElement("div");
-        playCircle.style.cssText = "width:34px; height:34px; border-radius:50%; background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); display:flex; align-items:center; justify-content:center; font-size:14px; color:#fff;";
+        playCircle.style.cssText = "position:absolute; width:30px; height:30px; border-radius:50%; background:rgba(0,0,0,0.48); border:1px solid rgba(255,255,255,0.4); display:flex; align-items:center; justify-content:center; font-size:12px; color:#fff;";
         playCircle.textContent = "▶";
         tile.appendChild(playCircle);
         return tile;
@@ -3969,7 +3977,7 @@
     }
 
     /* --- फाउंडर डाउनलोड यूज़र इनाम पैनल (सिर्फ़ 2friend founder के लिए) --- */
-    const ALLOWED_REWARD_AMOUNTS = [20, 100, 200, 500];
+    const ALLOWED_REWARD_AMOUNTS = [10, 20, 100, 200, 500];
 
     const DEFAULT_TOP6_REWARD_USERS = [
       { id: "rwd-1", name: "@priya_jaipur", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
@@ -4117,7 +4125,7 @@
       saveFounderRewardsState();
       renderFounderRewardsPanel();
 
-      const userApprovalMessage = "आपका इनाम अप्रूव हो गया है";
+      const userApprovalMessage = "इनाम अप्रूव हो गया है";
 
       appendChatBubbleForPartner(target.name, userApprovalMessage, true, true);
       try {
@@ -4273,7 +4281,7 @@
         customInput.inputMode = "numeric";
         customInput.min = "1";
         customInput.value = String(currentAmt);
-        customInput.placeholder = "कीबोर्ड से राशि बदलें (20, 100, 200, 500)";
+        customInput.placeholder = "कीबोर्ड से राशि बदलें (10, 20, 100, 200, 500)";
         customInput.style.cssText = "flex:1; min-width:0; padding:6px 8px; border-radius:7px; border:1px solid #374151; background:#14151c; color:#fff; font-size:12px;";
         customInput.oninput = () => {
           const rawVal = customInput.value.trim();
@@ -4744,7 +4752,7 @@
 
     const CLOUD_CONFIG = {
       bucketName: "VIDEOS_BUCKET",
-      resolution: "720p / 1080p",
+      resolution: "480p / 720p / 1080p",
       maxDurationSeconds: 60
     };
 
@@ -5274,7 +5282,18 @@
         }
       }
       const beforeLen = storiesList.length;
-      storiesList = storiesList.filter(isStoryWithin24Hours);
+      storiesList = storiesList.filter(s => {
+        if (!isStoryWithin24Hours(s)) return false;
+        const uName = resolvePublicDisplayName(s.user || "");
+        if (uName === loggedInUser || isFounderAccount(uName)) return true;
+        try {
+          const pMap = JSON.parse(localStorage.getItem(PRESENCE_STORAGE_KEY) || "{}");
+          const now = Date.now();
+          return Object.values(pMap).some(p => p && resolvePublicDisplayName(p.name) === uName && (now - (p.lastSeen || 0)) <= ONLINE_WINDOW_MS);
+        } catch (e) {
+          return true;
+        }
+      });
       if (storiesList.length !== beforeLen) {
         persistStoriesMetadata();
         renderStoriesBar();
@@ -5727,7 +5746,7 @@
         input.value = (input.value || "") + emoji;
         input.focus();
       }
-      spawnManyStoryHearts(emoji, 8);
+      
     }
 
     function sendStoryEmojiBurst(emoji = "❤️") {
@@ -5801,7 +5820,7 @@
 
       input.value = "";
       await pushStoryMessageToChat(text);
-      spawnManyStoryHearts("❤️", 12);
+      
       closeStoryReplyOverlay();
     }
 
@@ -6051,7 +6070,7 @@
         maxDuration: "अधिकतम समय:",
         maxDurationVal: "1 मिनट (60 सेकंड) — लंबा वीडियो अपने-आप 60s पर सेट होगा",
         qualityRule: "क्वालिटी सपोर्ट:",
-        qualityRuleVal: "720p / 1080p (हर मोबाइल वीडियो चलेगा)",
+        qualityRuleVal: "480p / 720p / 1080p (हर मोबाइल वीडियो चलेगा)",
         pickVideo: "मोबाइल से वीडियो चुनें",
         videoHint: "कोई भी क्वालिटी या फ़ॉर्मेट • 1 मिनट से लंबा वीडियो 60 सेकंड में चलेगा",
         captionPlaceholder: "वीडियो का कैप्शन लिखें (#hashtags)...",
@@ -6094,7 +6113,7 @@
         maxDuration: "Max Duration:",
         maxDurationVal: "1 Minute (60 seconds) — Longer videos auto-play first 60s",
         qualityRule: "Quality Support:",
-        qualityRuleVal: "720p / 1080p (All mobile formats supported)",
+        qualityRuleVal: "480p / 720p / 1080p (All mobile formats supported)",
         pickVideo: "Select Video from Phone",
         videoHint: "Any mobile video • Max 60s playback",
         captionPlaceholder: "Write a caption (#hashtags)...",
