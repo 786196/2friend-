@@ -65,7 +65,7 @@ jobs:
           set -e
           cd twa-build
 
-          cat > twa-manifest.json << 'EOF'
+          cat << 'EOF' > twa-manifest.json
           {
             "packageId": "com.twofriend.app",
             "host": "2friend.app",
@@ -105,4 +105,27 @@ jobs:
             "isMetaQuest": false,
             "fullScopeUrl": "https://2friend.app/",
             "minSdkVersion": 24,
-            "kotlin
+            "kotlinVersion": "1.9.10",
+            "targetSdkVersion": 34
+          }
+          EOF
+
+          echo "--- Initializing TWA Project ---"
+          bubblewrap init --manifest=./twa-manifest.json --directory=.
+
+          echo "--- Building APK and AAB ---"
+          bubblewrap build --manifest=./twa-manifest.json --skipPwaValidation
+
+          find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \)
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2friend-twa-release
+          path: |
+            twa-build/app/build/outputs/bundle/release/*.aab
+            twa-build/app/build/outputs/apk/release/*.apk
+            twa-build/app-release-signed.apk
+            twa-build/app-release-bundle.aab
+          if-no-files-found: ignore
+          retention-days: 14
