@@ -106,4 +106,9 @@ jobs:
             "enableSiteSettingsShortcut": true,
             "isChromeOSOnly": false,
             "isMetaQuest": false,
-            "fullScopeUrl": "
+            "fullScopeUrl": "https://2friend.app/"
+          }
+          EOF
+
+          echo "--- Building TWA ---"
+          bubblewrap build
