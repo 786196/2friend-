@@ -4673,38 +4673,49 @@
     }
 
     async function fetchServerFeedReels() {
-      const endpoints = [`${API_BASE}/api/feed`, `${API_BASE}/api/videos`, `${API_BASE}/api/reels`];
-      const merged = [];
-      const seenKeys = new Set();
+      // /api/videos is the confirmed Worker feed endpoint. Try it first:
+      // /api/feed may return a different/stale shape without playable video URLs.
+      const endpoints = [`${API_BASE}/api/videos`, `${API_BASE}/api/feed`, `${API_BASE}/api/reels`];
 
       for (const ep of endpoints) {
         try {
-          const res = await fetch(`${ep}?all=1&limit=60&_t=${Date.now()}`, {
+          const res = await fetch(`${ep}?all=1&limit=60&offset=0&_t=${Date.now()}`, {
             method: "GET",
-            headers: { "Accept": "application/json" }
+            headers: { "Accept": "application/json" },
+            cache: "no-store"
           });
-          if (!res.ok) continue;
+          if (!res.ok) {
+            console.warn("2friend feed endpoint failed:", ep, res.status);
+            continue;
+          }
+
           const data = await res.json();
           const list = Array.isArray(data)
             ? data
-            : (Array.isArray(data.reels) ? data.reels
-              : (Array.isArray(data.videos) ? data.videos
+            : (Array.isArray(data.videos) ? data.videos
+              : (Array.isArray(data.reels) ? data.reels
                 : (Array.isArray(data.items) ? data.items
                   : (Array.isArray(data.results) ? data.results
                     : (Array.isArray(data.data) ? data.data : [])))));
 
-          list.forEach(item => {
-            if (!item || typeof item !== "object") return;
-            const rawUrl = item.url || item.videoUrl || item.video_url || item.r2Url || item.fileUrl || item.src || item.r2_key || item.r2Key || "";
-            const key = String(item.id || item.reelId || item.videoId || rawUrl);
-            if (!key || seenKeys.has(key)) return;
-            seenKeys.add(key);
-            merged.push(item);
+          // किसी endpoint के केवल खाली/अधूरे रिकॉर्ड मिलने पर अगले endpoint को आज़माएँ।
+          const usable = list.filter(item => {
+            if (!item || typeof item !== "object") return false;
+            return Boolean(
+              item.video_url || item.videoUrl || item.url || item.r2Url ||
+              item.fileUrl || item.src || item.media_url || item.mediaUrl ||
+              item.r2_key || item.r2Key || item.key
+            );
           });
-          if (merged.length > 0) break;
-        } catch (e) {}
+
+          if (usable.length) return usable;
+        } catch (e) {
+          console.warn("2friend feed request error:", ep, e);
+        }
       }
-      return merged;
+
+      console.warn("2friend: no playable videos returned by feed endpoints.");
+      return [];
     }
 
     function resolvePlayableVideoUrl(rawUrl) {
@@ -4768,12 +4779,12 @@
 
           if (reported.has(reelId) || (author && blocked.has(author))) return;
           if (loadedRemoteReelIds.has(reelId)) return;
-          loadedRemoteReelIds.add(reelId);
 
           const caption = item.caption || item.description || item.title || "2friend Reel #2friend";
           const likes = Number(item.likes_count ?? item.likes ?? item.likeCount ?? item.like_count ?? 0);
           const comments = Number(item.comments_count ?? item.commentsCount ?? item.commentCount ?? item.comment_count ?? 0);
 
+          // ID तभी loaded मानें जब वीडियो स्लाइड वास्तव में बन जाए।
           appendVideoSlideToFeed(videoUrl, caption, author, true, {
             reelId,
             likes,
@@ -4781,6 +4792,7 @@
             audioTrack: item.audioTrack || item.audio_track || "none",
             audioMode: item.audioMode || item.audio_mode || "both"
           });
+          loadedRemoteReelIds.add(reelId);
           addedAny = true;
         });
 
