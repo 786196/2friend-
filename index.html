@@ -11,6 +11,8 @@
   <link rel="apple-touch-icon" href="1795486781322.png">
   <link rel="manifest" href="manifest.json">
 
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -2072,6 +2074,27 @@
       overflow: hidden;
       z-index: 222;
     }
+    .story-like-heart-btn {
+      position: absolute;
+      right: 18px;
+      bottom: 82px;
+      z-index: 225;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,.55);
+      background: rgba(20,20,20,.58);
+      color: #fff;
+      font-size: 27px;
+      line-height: 1;
+      cursor: pointer;
+      text-shadow: 0 2px 8px rgba(0,0,0,.65);
+    }
+    .story-like-heart-btn.liked {
+      color: #ff3158;
+      background: rgba(255,255,255,.18);
+      transform: scale(1.08);
+    }
     .floating-story-heart {
       position: absolute;
       bottom: 68px;
@@ -2614,7 +2637,7 @@
           <div class="founder-rewards-header">
             <div>
               <div style="font-size:13px; font-weight:800; color:#ffb74d;">🏆 ऐप डाउनलोड यूज़र इनाम सूची</div>
-              <div style="font-size:10.5px; color:#9ca3af;">कीबोर्ड से राशि बदलें (20 से 100, 200, 500), Paytm/UPI सेव करें, Approve और Paid करें</div>
+              <div style="font-size:10.5px; color:#9ca3af;">अपनी राशि कीपैड से लिखें, Approve करें, Paid मार्क करें या ज़रूरत पर Delete करें</div>
             </div>
             <button class="reward-clear-all-btn" onclick="clearAllRewardCandidates()">🗑️ सभी डिलीट करें</button>
           </div>
@@ -2786,6 +2809,8 @@
       <div class="story-scrim-overlay"></div>
 
       <p class="story-center-text" id="storyModalText"></p>
+      <div class="story-hearts-layer" id="storyHeartsLayer" aria-hidden="true"></div>
+      <button type="button" id="storyLikeHeartBtn" class="story-like-heart-btn" onclick="event.stopPropagation(); sendStoryEmojiBurst('❤️')" aria-label="Like story">♥</button>
 
       <div class="story-reply-overlay" id="storyReplyOverlay" onclick="event.stopPropagation()" style="display:none;">
         <div class="story-quick-emojis" style="display:flex; justify-content:space-around; gap:6px; padding:4px 2px; flex-wrap:wrap;">
@@ -2856,6 +2881,48 @@
     const MAX_PRELOAD_VIDEOS = 2;
     const MAX_VIDEO_DURATION_SEC = 60;
     const AUTH_SESSION_KEY = "2friend_auth_session_v1";
+
+    // Firebase Authentication: Google GIS credential -> Firebase ID token.
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDohGgdE3Aw9EAXqgOPY0ToZyj6MBakJ7s",
+      authDomain: "friend-4d3de.firebaseapp.com",
+      databaseURL: "https://friend-4d3de-default-rtdb.firebaseio.com",
+      projectId: "friend-4d3de",
+      storageBucket: "friend-4d3de.firebasestorage.app",
+      messagingSenderId: "288690662418",
+      appId: "1:288690662418:web:3d64e547dd74329552fccb",
+      measurementId: "G-MF3Q5V0QSX"
+    };
+    try {
+      if (window.firebase && !window.firebase.apps.length) window.firebase.initializeApp(FIREBASE_CONFIG);
+      window.firebaseAuth = window.firebase ? window.firebase.auth() : null;
+      if (window.firebaseAuth) window.firebaseAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+    } catch (firebaseInitError) {
+      console.error("2friend Firebase initialization failed:", firebaseInitError);
+      window.firebaseAuth = null;
+    }
+
+    // Attach a fresh Firebase ID token to every request sent to the 2friend Worker.
+    if (!window.__twofriendFetchAuthInstalled) {
+      window.__twofriendFetchAuthInstalled = true;
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async function(input, init) {
+        const requestUrl = typeof input === "string" ? input : (input && input.url) || "";
+        if (requestUrl.startsWith(API_BASE) && window.firebaseAuth && window.firebaseAuth.currentUser) {
+          try {
+            const token = await window.firebaseAuth.currentUser.getIdToken();
+            const requestInit = init ? { ...init } : {};
+            const headers = new Headers(requestInit.headers || (input instanceof Request ? input.headers : undefined));
+            headers.set("Authorization", "Bearer " + token);
+            requestInit.headers = headers;
+            return originalFetch(input, requestInit);
+          } catch (tokenError) {
+            console.warn("Could not attach Firebase ID token:", tokenError);
+          }
+        }
+        return originalFetch(input, init);
+      };
+    }
     const LOCAL_ACCOUNTS_KEY = "2friend_registered_users_v1";
     const BLOCKED_USERS_KEY = "2friend_blocked_users_v1";
     const REPORTED_REELS_KEY = "2friend_reported_reels_v1";
@@ -3300,40 +3367,45 @@
       if (errEl) errEl.textContent = "";
 
       try {
-        if (!response || !response.credential) {
-          throw new Error("Google credential प्राप्त नहीं हुआ");
+        if (!response || !response.credential) throw new Error("Google credential प्राप्त नहीं हुआ");
+        if (!window.firebaseAuth || !window.firebase) {
+          throw new Error("Firebase शुरू नहीं हो पाया। पेज रीफ्रेश करके फिर प्रयास करें।");
         }
 
-        const payload = parseJwtPayload(response.credential);
-        const rawGoogleName = (payload && (payload.name || payload.email)) || "User";
-        const email = (payload && payload.email) || "";
+        const googleCredential = window.firebase.auth.GoogleAuthProvider.credential(response.credential);
+        const result = await window.firebaseAuth.signInWithCredential(googleCredential);
+        const firebaseUser = result && result.user;
+        if (!firebaseUser) throw new Error("Firebase यूज़र सत्यापित नहीं हुआ");
+
+        const idToken = await firebaseUser.getIdToken(true);
+        const rawGoogleName = firebaseUser.displayName || firebaseUser.email || "User";
+        const email = firebaseUser.email || "";
         const publicName = resolvePublicDisplayName(rawGoogleName);
 
         saveRegisteredUserLocal(publicName.toLowerCase(), "google_oauth", publicName);
-
         try {
           localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
             username: email || rawGoogleName,
             publicName,
-            provider: "google",
+            provider: "google_firebase",
+            firebaseUid: firebaseUser.uid,
             loggedInAt: Date.now()
           }));
         } catch (e) {}
 
-        fetch(`${API_BASE}/api/auth/google`, {
+        const syncResponse = await fetch(`${API_BASE}/api/auth/google`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            credential: response.credential,
-            email,
-            publicName
-          })
-        }).catch(() => {});
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + idToken },
+          body: JSON.stringify({ email, publicName, firebaseUid: firebaseUser.uid })
+        });
+        if (!syncResponse.ok) throw new Error("सर्वर से लॉगिन सत्यापन नहीं हो सका (" + syncResponse.status + ")");
 
         await completeLoginSession(publicName);
       } catch (err) {
+        console.error("2friend Firebase Google login error:", err);
         if (errEl) {
-          errEl.textContent = "Google लॉगिन पूरा नहीं हो सका: " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।");
+          const code = err && err.code ? " (" + err.code + ")" : "";
+          errEl.textContent = "Google लॉगिन पूरा नहीं हो सका" + code + ": " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।");
         }
       }
     }
@@ -4117,7 +4189,11 @@
     async function approveUserReward(userId) {
       const target = founderRewardCandidates.find(u => u.id === userId);
       if (!target) return;
-      const amountToSend = Number(target.amount) > 0 ? Number(target.amount) : 20;
+      const amountToSend = Number(target.amount);
+      if (!Number.isFinite(amountToSend) || amountToSend <= 0) {
+        showAppToast("पहले सही इनाम राशि लिखकर सेव करें।");
+        return;
+      }
       const roundNumber = (Number(target.rewardCount) || 0) + 1;
       target.amount = amountToSend;
       target.approved = true;
@@ -4278,10 +4354,10 @@
         customBox.style.cssText = "display:flex; gap:6px; align-items:center; width:100%;";
         const customInput = document.createElement("input");
         customInput.type = "number";
-        customInput.inputMode = "numeric";
+        customInput.inputMode = "decimal";
         customInput.min = "1";
         customInput.value = String(currentAmt);
-        customInput.placeholder = "कीबोर्ड से राशि बदलें (10, 20, 100, 200, 500)";
+        customInput.placeholder = "अपनी इनाम राशि लिखें (₹)";
         customInput.style.cssText = "flex:1; min-width:0; padding:6px 8px; border-radius:7px; border:1px solid #374151; background:#14151c; color:#fff; font-size:12px;";
         customInput.oninput = () => {
           const rawVal = customInput.value.trim();
@@ -4301,8 +4377,14 @@
         customSetBtn.textContent = "राशि सेट करें";
         customSetBtn.style.cssText = "padding:6px 10px; border-radius:7px; border:none; background:#d97706; color:#fff; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap;";
         customSetBtn.onclick = () => {
-          const val = parseInt(customInput.value.trim(), 10);
-          if (Number.isFinite(val) && val > 0) selectRewardAmount(u.id, val);
+          const val = Number(customInput.value.trim());
+          if (!Number.isFinite(val) || val <= 0) {
+            showAppToast("कृपया ₹1 या उससे अधिक सही राशि लिखें।");
+            customInput.focus();
+            return;
+          }
+          selectRewardAmount(u.id, val);
+          showAppToast(`इनाम राशि ₹${val} सेव हो गई है। अब Approve दबाएँ।`);
         };
         customBox.appendChild(customInput);
         customBox.appendChild(customSetBtn);
@@ -5930,10 +6012,23 @@
       showAppToast(`✅ "${categoryLabel}" के तहत वीडियो हटा दिया गया है।`);
     }
 
+    function updateReelBottomAdPositions() {
+      const feed = document.getElementById("reelsFeedContainer");
+      if (!feed) return;
+      feed.querySelectorAll(".reel-bottom-ad-bar").forEach(ad => ad.remove());
+      if (!isFourDaysAdEligible()) return;
+      const slides = Array.from(feed.querySelectorAll(":scope > .reel-slide"));
+      slides.forEach((slide, index) => {
+        if ((index + 1) % 4 !== 0) return;
+        const ad = document.createElement("div");
+        ad.className = "reel-bottom-ad-bar";
+        ad.innerHTML = '<span><span class="ad-tag-pill">AD</span> AppLovin MAX • Google / Unity / Meta</span><span>Sponsored</span>';
+        slide.appendChild(ad);
+      });
+    }
+
     function appendVideoSlideToFeed(videoUrl, caption, author, prepend = false, meta = {}) {
       const feed = document.getElementById("reelsFeedContainer");
-      const currentSlideCount = feed.querySelectorAll(".reel-slide").length;
-      const showBottomAd = isFourDaysAdEligible() && ((currentSlideCount + 1) % 4 === 0);
 
       videoCounter++;
       const vidId = "vid-" + videoCounter;
@@ -5963,10 +6058,6 @@
 
       const followBtnHtml = (publicAuthor !== loggedInUser)
         ? `<button class="follow-chip" onclick="toggleFollow(this, '${publicAuthor.replace(/'/g, "\\'")}')">+ Follow</button>`
-        : "";
-
-      const bottomAdHtml = showBottomAd
-        ? `<div class="reel-bottom-ad-bar"><span><span class="ad-tag-pill">AD</span> AppLovin MAX • Google / Unity / Meta</span><span>Sponsored</span></div>`
         : "";
 
       slide.innerHTML = `
@@ -6018,7 +6109,6 @@
             </div>
           </div>
         </div>
-        ${bottomAdHtml}
       `;
 
       const reelUserRow = slide.querySelector(".reel-user");
@@ -6034,6 +6124,7 @@
         feed.appendChild(slide);
       }
 
+      updateReelBottomAdPositions();
       enforceMaxTwoVideoPreload();
       renderProfileScreenForUser(viewingProfileUser || loggedInUser);
       return { vidId, ctrlId, spkId };
