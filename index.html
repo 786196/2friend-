@@ -5138,23 +5138,21 @@
         }
 
         if (idx === activeIdx) {
-          if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) {
-            vid.src = vid.dataset.videoSrc;
-          }
           vid.preload = "auto";
-        } else if (idx > activeIdx && idx <= activeIdx + MAX_PRELOAD_VIDEOS) {
           if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) {
             vid.src = vid.dataset.videoSrc;
           }
+        } else if (idx > activeIdx && idx <= activeIdx + MAX_PRELOAD_VIDEOS) {
           vid.preload = "metadata";
+          if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) {
+            vid.src = vid.dataset.videoSrc;
+          }
         } else {
-          // मोबाइल Chrome/WebView की RAM बचाने के लिए दूर के वीडियो की मेमोरी खाली करें
           try { vid.pause(); } catch (e) {}
+          vid.preload = "none";
           if (vid.hasAttribute("src")) {
             vid.removeAttribute("src");
-            try { vid.load(); } catch (e) {}
           }
-          vid.preload = "none";
         }
       });
     }
@@ -5939,20 +5937,17 @@
       if (videoEl.dataset.universalBound === "true") return;
       videoEl.dataset.universalBound = "true";
 
-      // waiting/stalled पर बार-बार play() बुलाने से Android WebView में
-      // playback requests जमा होकर feed को धीमा कर सकती हैं। Browser स्वयं resume करता है।
-
       videoEl.addEventListener("error", function () {
+        const fallbackSrc = videoEl.dataset.videoSrc || "";
         const currentSrc = videoEl.getAttribute("src") || "";
-        if (!videoEl.dataset.retriedOnce && currentSrc) {
+        if (!videoEl.dataset.retriedOnce && fallbackSrc && !fallbackSrc.startsWith("blob:")) {
           videoEl.dataset.retriedOnce = "true";
-          const sep = currentSrc.includes("?") ? "&" : "?";
-          const retryUrl = currentSrc.startsWith("blob:") ? currentSrc : `${currentSrc}${sep}_retry=${Date.now()}`;
-          videoEl.removeAttribute("src");
-          videoEl.load();
-          videoEl.src = retryUrl;
-          videoEl.load();
-          videoEl.play().catch(() => {});
+          const sep = fallbackSrc.includes("?") ? "&" : "?";
+          const retryUrl = `${fallbackSrc}${sep}_retry=${Date.now()}`;
+          videoEl.dataset.videoSrc = retryUrl;
+          if (currentSrc) {
+            videoEl.src = retryUrl;
+          }
         }
       });
     }
@@ -6072,8 +6067,9 @@
         ? `<button class="follow-chip" onclick="toggleFollow(this, '${publicAuthor.replace(/'/g, "\\'")}')">+ Follow</button>`
         : "";
 
+      const initialPreload = prepend ? "auto" : "metadata";
       slide.innerHTML = `
-        <video id="${vidId}" src="${videoUrl}" data-video-src="${videoUrl}" loop playsinline webkit-playsinline preload="metadata" controlsList="nodownload" disablePictureInPicture></video>
+        <video id="${vidId}" src="${videoUrl}" data-video-src="${videoUrl}" loop playsinline webkit-playsinline preload="${initialPreload}" controlsList="nodownload" disablePictureInPicture></video>
         <div class="center-controls-overlay" id="${ctrlId}">
           <button class="center-speaker-btn" id="${spkId}" onclick="event.stopPropagation(); toggleMuteOnly('${vidId}', '${spkId}')">🔊</button>
           <button class="center-play-btn" onclick="event.stopPropagation(); togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</button>
