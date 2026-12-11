@@ -7175,6 +7175,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               user: loggedInUser || "User",
+              userId: window.firebaseAuth?.currentUser?.uid || "",
               playerId: playerId,
               platform: "android_twa"
             })
