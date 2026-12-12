@@ -2,7 +2,7 @@
 <html lang="hi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>2friend - India's Own Social Video App</title>
   <link rel="canonical" href="https://2friend.app/">
   <meta property="og:url" content="https://2friend.app/">
@@ -2325,7 +2325,13 @@
     <div id="view-home" class="screen-view active">
       <div class="stories-bar" id="storiesBarContainer"></div>
 
-      <div class="reels-feed" id="reelsFeedContainer"></div>
+      <div class="reels-feed" id="reelsFeedContainer">
+        <div id="reelsFeedEmptyState" style="height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; color:#9ca3af; gap:10px;">
+          <div style="font-size:36px;">🎬</div>
+          <div style="font-size:15px; font-weight:700; color:#f3f4f6;">2friend रील्स लोड हो रही हैं...</div>
+          <div style="font-size:12.5px; max-width:260px; line-height:1.5;">नेटवर्क से ताज़ा वीडियो लाए जा रहे हैं। आप नीचे <strong>+</strong> बटन से अपना 60 सेकंड तक का वीडियो भी पोस्ट कर सकते हैं।</div>
+        </div>
+      </div>
     </div>
 
     <!-- 2. सर्च स्क्रीन -->
@@ -2880,6 +2886,9 @@
     const FOUNDER_DISPLAY_NAME = "2friend founder";
     const MAX_PRELOAD_VIDEOS = 2;
     const MAX_VIDEO_DURATION_SEC = 60;
+    const SERVER_FEED_CACHE_KEY = "2friend_server_feed_cache_v1";
+    const SERVER_FEED_CACHE_TTL_MS = 90 * 1000;
+    let serverFeedFetchPromise = null;
     const AUTH_SESSION_KEY = "2friend_auth_session_v1";
 
     // Firebase Authentication: Google GIS credential -> Firebase ID token.
@@ -2908,7 +2917,8 @@
       const originalFetch = window.fetch.bind(window);
       window.fetch = async function(input, init) {
         const requestUrl = typeof input === "string" ? input : (input && input.url) || "";
-        if (requestUrl.startsWith(API_BASE) && window.firebaseAuth && window.firebaseAuth.currentUser) {
+        const isPublicRead = requestUrl.includes("/api/config") || requestUrl.includes("/api/feed") || requestUrl.includes("/api/videos") || requestUrl.includes("/api/reels");
+        if (!isPublicRead && requestUrl.startsWith(API_BASE) && window.firebaseAuth && window.firebaseAuth.currentUser) {
           try {
             const token = await window.firebaseAuth.currentUser.getIdToken();
             const requestInit = init ? { ...init } : {};
@@ -3263,6 +3273,7 @@
           video.load();
         }
         video.muted = userPrefersMuted;
+        if (!video.muted) video.volume = 1.0;
         if (spk) spk.innerText = video.muted ? "🔇" : "🔊";
         video.play().then(() => {
           ctrl.style.display = "none";
@@ -3522,7 +3533,6 @@
 
       renderProfileScreenForUser(loggedInUser);
       renderStoriesBar();
-      userPrefersMuted = false;
 
       navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
       const feed = document.getElementById("reelsFeedContainer");
@@ -4177,9 +4187,11 @@
       const target = founderRewardCandidates.find(u => u.id === userId);
       const numericAmt = Number(amount);
       if (!target || !Number.isFinite(numericAmt) || numericAmt <= 0) return;
-      target.amount = numericAmt;
-      target.approved = false;
-      target.paid = false;
+      if (Number(target.amount) !== numericAmt) {
+        target.amount = numericAmt;
+        target.approved = false;
+        target.paid = false;
+      }
       saveFounderRewardsState();
       if (!skipRerender) {
         renderFounderRewardsPanel();
@@ -4672,39 +4684,75 @@
       return payload;
     }
 
-    async function fetchServerFeedReels() {
-      const endpoints = [`${API_BASE}/api/feed`, `${API_BASE}/api/videos`, `${API_BASE}/api/reels`];
-      const merged = [];
-      const seenKeys = new Set();
+    function readServerFeedCache() {
+      try {
+        const cached = JSON.parse(localStorage.getItem(SERVER_FEED_CACHE_KEY) || "null");
+        if (cached && Array.isArray(cached.items)) return cached;
+      } catch (e) {}
+      return null;
+    }
 
-      for (const ep of endpoints) {
-        try {
-          const res = await fetch(`${ep}?all=1&limit=60&_t=${Date.now()}`, {
-            method: "GET",
-            headers: { "Accept": "application/json" }
-          });
-          if (!res.ok) continue;
-          const data = await res.json();
-          const list = Array.isArray(data)
-            ? data
-            : (Array.isArray(data.reels) ? data.reels
-              : (Array.isArray(data.videos) ? data.videos
-                : (Array.isArray(data.items) ? data.items
-                  : (Array.isArray(data.results) ? data.results
-                    : (Array.isArray(data.data) ? data.data : [])))));
+    function invalidateServerFeedCache() {
+      try { localStorage.removeItem(SERVER_FEED_CACHE_KEY); } catch (e) {}
+    }
 
-          list.forEach(item => {
-            if (!item || typeof item !== "object") return;
-            const rawUrl = item.url || item.videoUrl || item.video_url || item.r2Url || item.fileUrl || item.src || item.r2_key || item.r2Key || "";
-            const key = String(item.id || item.reelId || item.videoId || rawUrl);
-            if (!key || seenKeys.has(key)) return;
-            seenKeys.add(key);
-            merged.push(item);
-          });
-          if (merged.length > 0) break;
-        } catch (e) {}
+    async function fetchServerFeedReels(forceRefresh = false) {
+      const cached = readServerFeedCache();
+      if (!forceRefresh && cached && Number(cached.savedAt || 0) + SERVER_FEED_CACHE_TTL_MS > Date.now()) {
+        return cached.items;
       }
-      return merged;
+
+      // एक ही समय पर कई जगह से कॉल आने पर केवल एक नेटवर्क अनुरोध करें।
+      if (serverFeedFetchPromise) return serverFeedFetchPromise;
+
+      serverFeedFetchPromise = (async () => {
+        const endpoints = [`${API_BASE}/api/feed`, `${API_BASE}/api/videos`, `${API_BASE}/api/reels`];
+        const merged = [];
+        const seenKeys = new Set();
+
+        for (const ep of endpoints) {
+          try {
+            const res = await fetch(`${ep}?limit=60&offset=0`, {
+              method: "GET",
+              headers: { "Accept": "application/json" }
+            });
+            if (!res.ok) continue;
+            const data = await res.json();
+            const list = Array.isArray(data)
+              ? data
+              : (Array.isArray(data.reels) ? data.reels
+                : (Array.isArray(data.videos) ? data.videos
+                  : (Array.isArray(data.items) ? data.items
+                    : (Array.isArray(data.results) ? data.results
+                      : (Array.isArray(data.data) ? data.data : [])))));
+
+            list.forEach(item => {
+              if (!item || typeof item !== "object") return;
+              const rawUrl = item.url || item.videoUrl || item.video_url || item.r2Url || item.fileUrl || item.src || item.r2_key || item.r2Key || "";
+              const key = String(item.id || item.reelId || item.videoId || rawUrl);
+              if (!key || seenKeys.has(key)) return;
+              seenKeys.add(key);
+              merged.push(item);
+            });
+            if (merged.length > 0) break;
+          } catch (e) {}
+        }
+
+        if (merged.length > 0) {
+          try {
+            localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items: merged.slice(0, 60) }));
+          } catch (e) {}
+          return merged;
+        }
+        // नेटवर्क उपलब्ध न हो तो पुरानी सेव की हुई फीड दिखाते रहें।
+        return cached && Array.isArray(cached.items) ? cached.items : merged;
+      })();
+
+      try {
+        return await serverFeedFetchPromise;
+      } finally {
+        serverFeedFetchPromise = null;
+      }
     }
 
     function resolvePlayableVideoUrl(rawUrl) {
@@ -5136,11 +5184,10 @@
           }
           vid.preload = "metadata";
         } else {
-          // मोबाइल Chrome/WebView की RAM बचाने के लिए दूर के वीडियो की मेमोरी खाली करें
+          // दूर की स्लाइड्स को पॉज़ रखें और preload="none" सेट करें ताकि src सुरक्षित रहे और वापस स्क्रॉल करने पर वीडियो तुरंत चले
           try { vid.pause(); } catch (e) {}
-          if (vid.hasAttribute("src")) {
-            vid.removeAttribute("src");
-            try { vid.load(); } catch (e) {}
+          if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) {
+            vid.src = vid.dataset.videoSrc;
           }
           vid.preload = "none";
         }
@@ -5376,18 +5423,7 @@
         }
       }
       const beforeLen = storiesList.length;
-      storiesList = storiesList.filter(s => {
-        if (!isStoryWithin24Hours(s)) return false;
-        const uName = resolvePublicDisplayName(s.user || "");
-        if (uName === loggedInUser || isFounderAccount(uName)) return true;
-        try {
-          const pMap = JSON.parse(localStorage.getItem(PRESENCE_STORAGE_KEY) || "{}");
-          const now = Date.now();
-          return Object.values(pMap).some(p => p && resolvePublicDisplayName(p.name) === uName && (now - (p.lastSeen || 0)) <= ONLINE_WINDOW_MS);
-        } catch (e) {
-          return true;
-        }
-      });
+      storiesList = storiesList.filter(s => isStoryWithin24Hours(s));
       if (storiesList.length !== beforeLen) {
         persistStoriesMetadata();
         renderStoriesBar();
@@ -6117,6 +6153,7 @@
       pauseAndMuteOtherVideos(activeVideo.id);
 
       activeVideo.muted = userPrefersMuted;
+      if (!activeVideo.muted) activeVideo.volume = 1.0;
       if (activeSpk) activeSpk.innerText = activeVideo.muted ? "🔇" : "🔊";
 
       activeVideo.play().then(() => {
@@ -6347,11 +6384,14 @@
         setTimeout(syncFeedPlaybackOnScroll, 100);
       }
 
-      // बैकग्राउंड में सभी यूज़र्स की D1 फीड को सिंक करें
+      // नया वीडियो अपलोड होने पर पुरानी Feed Cache हटाकर सर्वर से नई सूची लें।
+      invalidateServerFeedCache();
       syncFeedFromD1AndR2().catch(() => {});
     }
 
     function appendVideoSlideToFeed(videoSrc, caption, authorName, prependToTop = true, meta = {}) {
+      const emptyStateEl = document.getElementById("reelsFeedEmptyState");
+      if (emptyStateEl) emptyStateEl.remove();
       videoCounter++;
       const vidId = "reel-vid-" + videoCounter;
       const ctrlId = "reel-ctrl-" + videoCounter;
@@ -6676,9 +6716,38 @@
       } catch (e) {}
     }
 
+    const DELETED_CHAT_MSGS_KEY = "2friend_deleted_chat_msgs_v1";
+
+    function getDeletedChatMsgsSet() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(DELETED_CHAT_MSGS_KEY) || "[]");
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch (e) {
+        return new Set();
+      }
+    }
+
+    function markChatMessageDeleted(partnerKey, msgId, sender = "", text = "", timestamp = 0) {
+      try {
+        const normPartner = resolvePublicDisplayName(partnerKey || FOUNDER_DISPLAY_NAME);
+        const set = getDeletedChatMsgsSet();
+        if (msgId) set.add(`id:${normPartner}:${msgId}`);
+        set.add(`sig:${normPartner}:${resolvePublicDisplayName(sender)}:${String(text || "").trim()}:${Number(timestamp || 0)}`);
+        localStorage.setItem(DELETED_CHAT_MSGS_KEY, JSON.stringify(Array.from(set).slice(-500)));
+      } catch (e) {}
+    }
+
+    function isChatMessageDeleted(partnerKey, msgId, sender = "", text = "", timestamp = 0) {
+      const normPartner = resolvePublicDisplayName(partnerKey || FOUNDER_DISPLAY_NAME);
+      const set = getDeletedChatMsgsSet();
+      if (msgId && set.has(`id:${normPartner}:${msgId}`)) return true;
+      return set.has(`sig:${normPartner}:${resolvePublicDisplayName(sender)}:${String(text || "").trim()}:${Number(timestamp || 0)}`);
+    }
+
     function deleteSingleChatMessage(partnerKey, msgId, fallbackSender = "", fallbackText = "", fallbackTimestamp = 0) {
       try {
         const normPartner = resolvePublicDisplayName(partnerKey || FOUNDER_DISPLAY_NAME);
+        markChatMessageDeleted(normPartner, msgId, fallbackSender, fallbackText, fallbackTimestamp);
         const map = loadSavedChatMessagesMap();
         const arr = Array.isArray(map[normPartner]) ? map[normPartner] : [];
         map[normPartner] = arr.filter(m => {
@@ -7131,16 +7200,20 @@
 
     async function syncChatFromServer() {
       const targetPartner = resolvePublicDisplayName(activeChatPartner || FOUNDER_DISPLAY_NAME);
+      if (getHiddenChatThreadsSet().has(targetPartner)) return;
       try {
         const messages = await fetchChatMessages(loggedInUser, targetPartner);
         if (Array.isArray(messages) && messages.length > 0) {
-          messages.forEach(m => {
+          const sorted = [...messages].sort((a, b) => Number(a.timestamp || a.createdAt || 0) - Number(b.timestamp || b.createdAt || 0));
+          sorted.forEach(m => {
             const text = m.text || m.message || "";
             if (!text) return;
-            const isSelf = resolvePublicDisplayName(m.sender || "") === resolvePublicDisplayName(loggedInUser);
-            const ts = Number(m.timestamp || m.createdAt || Date.now());
+            const senderName = m.sender || (resolvePublicDisplayName(m.sender || "") === resolvePublicDisplayName(loggedInUser) ? loggedInUser : targetPartner);
+            const isSelf = resolvePublicDisplayName(senderName) === resolvePublicDisplayName(loggedInUser);
+            const ts = Number(m.timestamp || m.createdAt || 0);
             const mId = String(m.id || "");
-            appendChatBubble(text, isSelf, false, true, targetPartner, mId, m.sender || (isSelf ? loggedInUser : targetPartner), ts);
+            if (isChatMessageDeleted(targetPartner, mId, senderName, text, ts)) return;
+            appendChatBubble(text, isSelf, false, true, targetPartner, mId, senderName, ts || Date.now());
           });
           renderIgChatInbox();
         }
