@@ -2816,7 +2816,6 @@
 
       <p class="story-center-text" id="storyModalText"></p>
       <div class="story-hearts-layer" id="storyHeartsLayer" aria-hidden="true"></div>
-      <button type="button" id="storyLikeHeartBtn" class="story-like-heart-btn" onclick="event.stopPropagation(); sendStoryEmojiBurst('❤️')" aria-label="Like story">♥</button>
 
       <div class="story-reply-overlay" id="storyReplyOverlay" onclick="event.stopPropagation()" style="display:none;">
         <div class="story-quick-emojis" style="display:flex; justify-content:space-around; gap:6px; padding:4px 2px; flex-wrap:wrap;">
@@ -5508,6 +5507,37 @@
         });
       });
 
+      // Worker से सभी डिवाइस की 24-घंटे वाली Stories भी लोड करें।
+      try {
+        const serverRes = await fetch(`${API_BASE}/api/stories`);
+        if (serverRes.ok) {
+          const serverData = await serverRes.json();
+          for (const row of (Array.isArray(serverData.stories) ? serverData.stories : [])) {
+            if (!row || !row.id || !row.media_url) continue;
+            const createdAt = Number(row.created_at || Date.now());
+            const ext = String(row.r2_key || "").split(".").pop().toLowerCase();
+            const isImage = ["jpg", "jpeg", "png", "webp"].includes(ext);
+            const pubUser = resolvePublicDisplayName(row.display_name || row.username || FOUNDER_DISPLAY_NAME);
+            mergedMap.set(String(row.id), {
+              id: String(row.id),
+              user: pubUser,
+              label: pubUser,
+              mediaType: isImage ? "image" : "video",
+              blob: null,
+              hasBlob: false,
+              remoteVideoUrl: isImage ? "" : row.media_url,
+              videoUrl: isImage ? "" : row.media_url,
+              imageDataUrl: isImage ? row.media_url : "",
+              text: row.caption || "",
+              isDefault: false,
+              createdAt
+            });
+          }
+        }
+      } catch (serverStoryError) {
+        console.warn("2friend server stories unavailable:", serverStoryError);
+      }
+
       DEFAULT_STORIES.forEach(def => {
         if (!mergedMap.has(def.id) && isStoryWithin24Hours(def)) {
           mergedMap.set(def.id, {
@@ -6048,16 +6078,35 @@
       const pubAuthor = resolvePublicDisplayName(loggedInUser);
       let remoteVideoUrl = "";
 
-      if (pendingStoryMediaType === "video" && pendingStoryMediaFile) {
+      if ((pendingStoryMediaType === "video" || pendingStoryMediaType === "image") && pendingStoryMediaFile) {
         statusEl.style.color = "#facc15";
-        statusEl.innerText = "स्टोरी सेव हो रही है...";
+        statusEl.innerText = "स्टोरी सर्वर पर सेव हो रही है...";
         try {
-          const uploadRes = await uploadVideo(pendingStoryMediaFile, {
-            caption: "__STORY_ONLY__" + (textVal || "2friend Story"),
-            isStory: true
-          });
-          remoteVideoUrl = uploadRes.url || uploadRes.videoUrl || uploadRes.r2Url || "";
-        } catch (err) {}
+          let uploadRes;
+          if (pendingStoryMediaType === "video") {
+            uploadRes = await uploadVideo(pendingStoryMediaFile, {
+              caption: textVal || "2friend Story",
+              isStory: true
+            });
+          } else {
+            const formData = new FormData();
+            formData.append("story", pendingStoryMediaFile);
+            formData.append("caption", textVal || "");
+            formData.append("author", pubAuthor);
+            const response = await fetch(`${API_BASE}/api/upload-story`, {
+              method: "POST",
+              body: formData
+            });
+            uploadRes = await response.json().catch(() => ({}));
+            if (!response.ok || uploadRes.ok === false) {
+              throw new Error(uploadRes.error || `Story upload error: ${response.status}`);
+            }
+          }
+          remoteVideoUrl = uploadRes.url || uploadRes.media_url || uploadRes.video_url || "";
+        } catch (err) {
+          statusEl.style.color = "#f87171";
+          statusEl.innerText = "⚠️ सर्वर पर स्टोरी सेव नहीं हुई। यह केवल इस फोन पर रहेगी।";
+        }
       }
 
       const detectedType = pendingStoryMediaType || (textVal ? "text" : "video");
@@ -6068,7 +6117,7 @@
         mediaType: detectedType,
         blob: detectedType === "video" ? pendingStoryMediaFile : null,
         remoteVideoUrl: remoteVideoUrl,
-        imageDataUrl: detectedType === "image" ? pendingStoryImageDataUrl : "",
+        imageDataUrl: detectedType === "image" ? (remoteVideoUrl || pendingStoryImageDataUrl) : "",
         text: textVal,
         createdAt: createdAt
       };
@@ -6083,7 +6132,7 @@
         hasBlob: Boolean(detectedType === "video" && pendingStoryMediaFile),
         remoteVideoUrl: remoteVideoUrl,
         videoUrl: remoteVideoUrl,
-        imageDataUrl: detectedType === "image" ? pendingStoryImageDataUrl : "",
+        imageDataUrl: detectedType === "image" ? (remoteVideoUrl || pendingStoryImageDataUrl) : "",
         text: textVal,
         isDefault: false,
         createdAt: createdAt
