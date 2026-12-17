@@ -2816,6 +2816,7 @@
 
       <p class="story-center-text" id="storyModalText"></p>
       <div class="story-hearts-layer" id="storyHeartsLayer" aria-hidden="true"></div>
+      <button type="button" id="storyLikeHeartBtn" class="story-like-heart-btn" onclick="event.stopPropagation(); sendStoryEmojiBurst('❤️')" aria-label="Like story">♥</button>
 
       <div class="story-reply-overlay" id="storyReplyOverlay" onclick="event.stopPropagation()" style="display:none;">
         <div class="story-quick-emojis" style="display:flex; justify-content:space-around; gap:6px; padding:4px 2px; flex-wrap:wrap;">
@@ -3677,16 +3678,19 @@
       onlineEl.textContent = String(onlineCount);
       totalEl.textContent = String(totalActive24h);
 
+      const uniqueOnlineNames = Array.from(new Set(onlineNames)).map(n => resolvePublicDisplayName(n)).filter(Boolean);
       if (listEl) {
         listEl.innerHTML = "";
-        const uniqueNames = Array.from(new Set(onlineNames)).slice(0, 12);
-        uniqueNames.forEach(name => {
+        uniqueOnlineNames.slice(0, 12).forEach(pubName => {
           const pill = document.createElement("span");
           pill.className = "live-user-pill";
-          pill.textContent = "🟢 " + resolvePublicDisplayName(name);
+          pill.textContent = "🟢 " + pubName;
           listEl.appendChild(pill);
         });
       }
+
+      // ऑनलाइन/एक्टिव यूज़र्स को सीधे इनाम सूची (founderRewardCandidates) से ऑटो-लिंक करें
+      syncOnlineUsersToRewardsList(uniqueOnlineNames);
 
       if (hintEl && isManual) {
         const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -4122,6 +4126,36 @@
       });
 
       return Array.from(merged.values());
+    }
+
+    function syncOnlineUsersToRewardsList(onlineNamesArray) {
+      if (!isFounderAccount(loggedInUser) || !Array.isArray(onlineNamesArray)) return;
+      const deletedSet = getDeletedRewardUsersSet();
+      let changed = false;
+
+      onlineNamesArray.forEach(rawName => {
+        const pub = resolvePublicDisplayName(rawName);
+        if (!pub || isFounderAccount(pub) || deletedSet.has(pub)) return;
+        const exists = founderRewardCandidates.some(u => resolvePublicDisplayName(u.name) === pub);
+        if (!exists) {
+          founderRewardCandidates.unshift({
+            id: "rwd-live-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
+            name: pub,
+            amount: 20,
+            approved: false,
+            paytm: "",
+            paid: false,
+            rewardCount: 0,
+            isOnlineNow: true
+          });
+          changed = true;
+        }
+      });
+
+      if (changed) {
+        saveFounderRewardsState();
+        renderFounderRewardsPanel();
+      }
     }
 
     function loadFounderRewardsState() {
