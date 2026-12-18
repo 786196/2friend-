@@ -4061,14 +4061,26 @@
         card.className = "search-video-card";
         card.onclick = () => playSearchResultInHome(rId);
 
+        const vidEl = slide.querySelector("video");
+        const vSrc = vidEl ? (vidEl.dataset.videoSrc || vidEl.currentSrc || vidEl.getAttribute("src") || "") : "";
         const thumb = document.createElement("div");
         thumb.className = "search-video-thumb";
         thumb.style.background = "linear-gradient(145deg, #161822, #1f2937 60%, #0f172a)";
         thumb.style.display = "flex";
         thumb.style.alignItems = "center";
         thumb.style.justifyContent = "center";
+        if (vSrc) {
+          const thumbVid = document.createElement("video");
+          thumbVid.src = vSrc;
+          thumbVid.muted = true;
+          thumbVid.playsInline = true;
+          thumbVid.preload = "metadata";
+          thumbVid.setAttribute("controlsList", "nodownload");
+          thumbVid.addEventListener("loadeddata", () => { try { thumbVid.currentTime = 0.1; } catch (e) {} }, { once: true });
+          thumb.appendChild(thumbVid);
+        }
         const playIcon = document.createElement("div");
-        playIcon.style.cssText = "width:42px; height:42px; border-radius:50%; background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.28); display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff;";
+        playIcon.style.cssText = "position:absolute; width:42px; height:42px; border-radius:50%; background:rgba(0,0,0,0.48); border:1px solid rgba(255,255,255,0.35); display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff;";
         playIcon.textContent = "▶";
         thumb.appendChild(playIcon);
         const badge = document.createElement("div");
@@ -6675,10 +6687,48 @@
       }
     }
 
+    let _tfHandlingBack = false;
     window.addEventListener("popstate", () => {
-      const sheet = document.getElementById("commentSheet");
-      if (sheet && sheet.classList.contains("open")) {
-        closeComments(true);
+      if (_tfHandlingBack) return;
+      _tfHandlingBack = true;
+      try {
+        const sheet = document.getElementById("commentSheet");
+        if (sheet && sheet.classList.contains("open")) {
+          closeComments(true);
+          return;
+        }
+        const storyModal = document.getElementById("storyModal");
+        if (storyModal && storyModal.classList.contains("open")) {
+          closeStory();
+          return;
+        }
+        const storyCreator = document.getElementById("storyCreatorModal");
+        if (storyCreator && storyCreator.classList.contains("open")) {
+          closeStoryCreator();
+          return;
+        }
+        const chatDetail = document.getElementById("igChatDetailView");
+        if (document.getElementById("view-chat")?.classList.contains("active") && chatDetail && chatDetail.style.display === "flex") {
+          closeIgChatThread();
+          try { window.history.pushState({ twofriendTab: "chat" }, ""); } catch (e) {}
+          return;
+        }
+        if (isFeedFullscreenMode) {
+          exitFeedFullscreen();
+          try { window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
+          return;
+        }
+        const activeTabEl = document.querySelector(".screen-view.active");
+        if (activeTabEl && activeTabEl.id !== "view-home") {
+          const homeBtn = document.querySelectorAll(".nav-tab")[0];
+          navigateTab("home", homeBtn, false, true);
+          try { window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
+          return;
+        }
+        // होम पेज पर रहने पर ऐप से अचानक बाहर न निकलें
+        try { window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
+      } finally {
+        _tfHandlingBack = false;
       }
     });
 
@@ -7229,7 +7279,10 @@
       renderStoriesBar();
     }
 
-    function navigateTab(tabName, btnEl, forceScrollTop = false) {
+    function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = false) {
+      if (!fromPopState && tabName !== "home") {
+        try { window.history.pushState({ twofriendTab: tabName }, ""); } catch (e) {}
+      }
       if (tabName !== "home") {
         exitFeedFullscreen();
       }
@@ -7326,6 +7379,7 @@
       const feed = document.getElementById("reelsFeedContainer");
       if (feed) feed.scrollTop = 0;
       syncFeedPlaybackOnScroll();
+      try { window.history.replaceState({ twofriendTab: "home" }, ""); window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
       syncTop6FromServer();
       setInterval(syncTop6FromServer, 30000);
     })();
