@@ -2852,7 +2852,7 @@
       <button onclick="closeComments()" style="background:none; border:none; color:#fff; font-size:16px;">✕</button>
     </div>
     <div id="commentsList" style="flex:1; padding:12px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; font-size:12px;">
-      <div><strong>@rahul_delhi:</strong> बहुत ही तेज़ और साफ वीडियो चल रहा है! 🔥</div>
+      <div style="color:#9ca3af;">अभी कोई कमेंट नहीं है। पहले कमेंट करें!</div>
     </div>
     <div class="chat-footer" style="position:relative;">
       <input type="text" id="commentInput" placeholder="कमेंट लिखें..." data-key-placeholder="commentPlaceholder" onkeypress="if(event.key==='Enter') postComment()">
@@ -3866,14 +3866,14 @@
         s => resolvePublicDisplayName(s.dataset.author || "") === profileOwner
       );
       document.getElementById("userPostCount").innerText = String(userSlides.length);
-      document.getElementById("userFollowersCount").innerText = isFounder ? "5,000+" : String(userSlides.length * 12 + 5);
+      document.getElementById("userFollowersCount").innerText = "0";
 
       // आम यूज़र के डैशबोर्ड आँकड़े (सिर्फ़ वीडियो, व्यूज़, सेव वीडियो — समय नहीं)
       const dashVids = document.getElementById("dashVideosCount");
       const dashViews = document.getElementById("dashViewsCount");
       const dashSaved = document.getElementById("dashSavedCount");
       if (dashVids) dashVids.textContent = String(userSlides.length);
-      if (dashViews) dashViews.textContent = String(userSlides.length * 48);
+      if (dashViews) dashViews.textContent = "0";
       if (dashSaved) dashSaved.textContent = String(bookmarkedVideosMap.size);
 
       const buildVisualVideoTile = (slide) => {
@@ -4862,9 +4862,12 @@
         chronologicalReels.forEach((item) => {
           if (
             item.is_story === 1 ||
+            item.is_story === "1" ||
             item.is_story === true ||
             item.isStory === true ||
             String(item.type || "").toLowerCase() === "story" ||
+            String(item.kind || "").toLowerCase() === "story" ||
+            String(item.r2_key || item.r2Key || "").toLowerCase().includes("stories/") ||
             String(item.caption || "").includes("__STORY_ONLY__")
           ) {
             return;
@@ -4898,6 +4901,7 @@
           feedContainer.appendChild(starterSlide);
         }
 
+        insertSixReelAdSlides();
         enforceMaxTwoVideoPreload();
         renderBookmarkedVideos();
         renderProfileScreenForUser(viewingProfileUser || loggedInUser);
@@ -5242,6 +5246,26 @@
       const fillEl = document.getElementById("seek-fill-" + videoId);
       if (curEl) curEl.textContent = formatVideoTime(targetTime);
       if (fillEl) fillEl.style.width = (ratio * 100) + "%";
+    }
+
+    
+    function insertSixReelAdSlides() {
+      const feed = document.getElementById("reelsFeedContainer");
+      if (!feed) return;
+      feed.querySelectorAll(".reel-ad-slide-6").forEach(el => el.remove());
+      if (!isFourDaysAdEligible()) return;
+      const realSlides = Array.from(feed.querySelectorAll(".reel-slide"));
+      let count = 0;
+      realSlides.forEach((slide) => {
+        count++;
+        if (count % 6 === 0) {
+          const adSlide = document.createElement("div");
+          adSlide.className = "reel-ad-slide-6";
+          adSlide.style.cssText = "width:100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#0d1017;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center;border-top:1px solid #262a36;border-bottom:1px solid #262a36;gap:12px;";
+          adSlide.innerHTML = `<span class="ad-tag-pill" style="font-size:12px;padding:4px 10px;">AD</span><div style="font-size:20px;font-weight:800;color:#fff;">Sponsored Advertisement</div><div style="font-size:13px;color:#9ca3af;max-width:280px;">AppLovin MAX Mediation • Google / Unity / Meta / Liftoff</div><div style="font-size:11px;color:#60a5fa;margin-top:6px;">अगली रील देखने के लिए ऊपर स्वाइप करें ↑</div>`;
+          slide.insertAdjacentElement("afterend", adSlide);
+        }
+      });
     }
 
     function enforceMaxTwoVideoPreload() {
@@ -6606,11 +6630,21 @@
     async function openComments(cntEl, reelId) {
       currentCommentCountEl = cntEl;
       currentActiveReelId = reelId || "reel-1";
-      document.getElementById("commentSheet").classList.add("open");
+      const sheet = document.getElementById("commentSheet");
+      if (!sheet.classList.contains("open")) {
+        sheet.classList.add("open");
+        try {
+          window.history.pushState({ twofriendModal: "comments" }, "");
+        } catch (e) {}
+      }
 
       const list = document.getElementById("commentsList");
       const localComments = getLocalReelComments(currentActiveReelId);
-      renderCommentsList(localComments.length ? localComments : [{ author: "@rahul_delhi", text: "बहुत ही तेज़ और साफ वीडियो चल रहा है! 🔥" }]);
+      if (localComments.length > 0) {
+        renderCommentsList(localComments);
+      } else {
+        list.innerHTML = `<div style="color:#9ca3af;">अभी कोई कमेंट नहीं है। पहले कमेंट करें!</div>`;
+      }
 
       const comments = await fetchReelComments(currentActiveReelId);
       if (comments.length > 0) {
@@ -6632,7 +6666,21 @@
       });
     }
 
-    function closeComments() { document.getElementById("commentSheet").classList.remove("open"); }
+    function closeComments(fromPopState = false) {
+      const sheet = document.getElementById("commentSheet");
+      if (!sheet || !sheet.classList.contains("open")) return;
+      sheet.classList.remove("open");
+      if (!fromPopState && window.history.state && window.history.state.twofriendModal === "comments") {
+        try { window.history.back(); } catch (e) {}
+      }
+    }
+
+    window.addEventListener("popstate", () => {
+      const sheet = document.getElementById("commentSheet");
+      if (sheet && sheet.classList.contains("open")) {
+        closeComments(true);
+      }
+    });
 
     async function postComment() {
       const inp = document.getElementById("commentInput");
@@ -7197,6 +7245,15 @@
         const feed = document.getElementById("reelsFeedContainer");
         if (forceScrollTop && feed) {
           feed.scrollTop = 0;
+          feed.querySelectorAll("video").forEach(v => {
+            try { v.currentTime = 0; } catch (e) {}
+          });
+          invalidateServerFeedCache();
+          syncFeedFromD1AndR2().then(() => {
+            applyBlockedAndReportedFilters();
+            if (feed) feed.scrollTop = 0;
+            syncFeedPlaybackOnScroll();
+          }).catch(() => {});
         }
         renderStoriesBar();
         syncFeedPlaybackOnScroll();
