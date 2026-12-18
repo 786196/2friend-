@@ -2339,7 +2339,7 @@
       <div class="search-wrapper">
         <div class="search-bar-box">
           <span style="font-size:16px; color:#9ca3af;">🔍</span>
-          <input type="text" id="globalSearchInput" placeholder="नाम या आईडी खोजें (जैसे 2friend founder, Verender Rawat)..." oninput="renderSearchScreen()">
+          <input type="search" id="globalSearchInput" autocomplete="off" enterkeyhint="search" placeholder="नाम या आईडी खोजें (जैसे 2friend founder, Verender Rawat)..." oninput="renderSearchScreen()" onkeydown="if(event.key==='Enter'){ event.preventDefault(); renderSearchScreen(); }">
           <button type="button" id="searchClearBtn" class="search-clear-btn" onclick="clearSearchQuery()">✕</button>
         </div>
 
@@ -3976,7 +3976,7 @@
 
     function clearSearchQuery() {
       const inp = document.getElementById("globalSearchInput");
-      if (inp) inp.value = "";
+      if (inp) { inp.value = ""; inp.focus(); }
       renderSearchScreen();
     }
 
