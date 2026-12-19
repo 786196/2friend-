@@ -555,7 +555,7 @@
     }
     .reel-bottom-info {
       position: absolute;
-      bottom: 76px;
+      bottom: 48px;
       left: 12px;
       right: 72px;
       z-index: 25;
@@ -610,7 +610,7 @@
     .reel-music { font-size: 11px; color: #4ade80; margin-top: 4px; font-weight: 600; }
     .reel-side-actions {
       position: absolute;
-      bottom: 76px;
+      bottom: 48px;
       right: 10px;
       display: flex;
       flex-direction: column;
@@ -640,7 +640,7 @@
     /* वीडियो के नीचे टाइम और सीक/प्रोग्रेस लाइन */
     .reel-timeline-wrap {
       position: absolute;
-      bottom: 32px;
+      bottom: 0;
       left: 0;
       right: 0;
       z-index: 25;
@@ -2480,16 +2480,6 @@
 
           <div class="chat-box-area" id="chatHistory"></div>
 
-          <div style="padding: 6px 14px; background: #0c0c0c; border-top: 1px solid #1e1e1e;">
-            <div class="ad-banner-strip">
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="ad-tag-pill">AD</span>
-                <span>AppLovin MAX • Google / Unity / Meta</span>
-              </div>
-              <span style="color:#60a5fa; font-weight:700;">Ad</span>
-            </div>
-          </div>
-
           <!-- चैट बॉक्स में इमोजी पट्टी -->
           <div class="chat-emoji-strip">
             <button type="button" class="emoji-chip-btn" onclick="insertEmojiIntoInput('chatTextInput', '❤️')">❤️</button>
@@ -2648,16 +2638,6 @@
             <button class="reward-clear-all-btn" onclick="clearAllRewardCandidates()">🗑️ सभी डिलीट करें</button>
           </div>
           <div id="founderRewardsList"></div>
-        </div>
-
-        <!-- यूज़र प्रोफ़ाइल के नीचे विज्ञापन की पट्टी -->
-        <div style="width:100%; max-width:400px; margin-top:12px;">
-          <div class="ad-banner-strip">
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span class="ad-tag-pill">AD</span>
-              <span>AppLovin MAX Mediation Active (Google / Unity / Meta)</span>
-            </div>
-          </div>
         </div>
 
         <!-- प्रोफ़ाइल के अपने वीडियो (बिना नाम/टेक्स्ट लेबल के विज़ुअल प्रीव्यू ग्रिड) -->
@@ -3235,9 +3215,13 @@
     function handleSingleTapFullscreen(event, videoId, ctrlId, spkId) {
       if (event) event.stopPropagation();
       if (isFeedFullscreenMode) {
-        exitFeedFullscreen();
+        // फुल-स्क्रीन में सिंगल टच से वीडियो प्ले/पॉज़ होगा; बैक आने के लिए फ़ोन का बैक बटन इस्तेमाल करें।
+        togglePlayPauseOnly(videoId, ctrlId, spkId);
       } else {
         enterFeedFullscreen();
+        try {
+          window.history.pushState({ twofriendView: "fullscreen" }, "");
+        } catch (e) {}
         const video = document.getElementById(videoId);
         if (video && video.paused) {
           togglePlayPauseOnly(videoId, ctrlId, spkId);
@@ -5117,9 +5101,15 @@
       });
     }
 
+    let openedVideoFromSearch = false;
     function playSearchResultInHome(reelId) {
+      openedVideoFromSearch = true;
+      try {
+        window.history.pushState({ twofriendTab: "search" }, "");
+        window.history.pushState({ twofriendView: "search_video" }, "");
+      } catch (e) {}
       const homeNavBtn = document.querySelectorAll(".nav-tab")[0];
-      navigateTab("home", homeNavBtn);
+      navigateTab("home", homeNavBtn, false, true);
       const feed = document.getElementById("reelsFeedContainer");
       const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
       if (!feed || !slide) return;
@@ -5274,7 +5264,7 @@
           const adSlide = document.createElement("div");
           adSlide.className = "reel-ad-slide-6";
           adSlide.style.cssText = "width:100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#0d1017;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center;border-top:1px solid #262a36;border-bottom:1px solid #262a36;gap:12px;";
-          adSlide.innerHTML = `<span class="ad-tag-pill" style="font-size:12px;padding:4px 10px;">AD</span><div style="font-size:20px;font-weight:800;color:#fff;">Sponsored Advertisement</div><div style="font-size:13px;color:#9ca3af;max-width:280px;">AppLovin MAX Mediation • Google / Unity / Meta / Liftoff</div><div style="font-size:11px;color:#60a5fa;margin-top:6px;">अगली रील देखने के लिए ऊपर स्वाइप करें ↑</div>`;
+          adSlide.innerHTML = `<span class="ad-tag-pill" style="font-size:12px;padding:4px 10px;">AD</span><div style="font-size:20px;font-weight:800;color:#fff;">Sponsored Advertisement</div><div style="font-size:13px;color:#9ca3af;max-width:280px;">AppLovin MAX Mediation • Google / Unity / Meta / Liftoff / InMobi</div><div style="font-size:11px;color:#60a5fa;margin-top:6px;">अगली रील देखने के लिए ऊपर स्वाइप करें ↑</div>`;
           slide.insertAdjacentElement("afterend", adSlide);
         }
       });
@@ -5799,7 +5789,7 @@
         if ((idx + 1) % 3 === 0 && isFourDaysAdEligible()) {
           const adCard = document.createElement("div");
           adCard.className = "story-inline-ad-card";
-          adCard.innerHTML = `<span class="ad-tag-pill">AD</span><strong style="color:#fff;">AppLovin MAX</strong><span>Google / Unity</span>`;
+          adCard.innerHTML = `<span class="ad-tag-pill">AD</span><strong style="color:#fff;">AppLovin MAX</strong><span>Google / Unity / InMobi</span>`;
           bar.appendChild(adCard);
         }
       });
@@ -6507,16 +6497,11 @@
       timelineWrap.appendChild(timeRow);
       timelineWrap.appendChild(seekBar);
 
-      const adBar = document.createElement("div");
-      adBar.className = "reel-bottom-ad-bar";
-      adBar.innerHTML = `<div style="display:flex;align-items:center;gap:6px;"><span class="ad-tag-pill">AD</span><span>AppLovin MAX • Google / Unity / Meta</span></div><span style="color:#60a5fa;font-weight:700;">Ad</span>`;
-
       slide.appendChild(video);
       slide.appendChild(overlay);
       slide.appendChild(info);
       slide.appendChild(actions);
       slide.appendChild(timelineWrap);
-      slide.appendChild(adBar);
 
       if (prepend && feed.firstChild) {
         feed.insertBefore(slide, feed.firstChild);
@@ -6715,7 +6700,14 @@
         }
         if (isFeedFullscreenMode) {
           exitFeedFullscreen();
-          try { window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
+          try { window.history.pushState({ twofriendTab: openedVideoFromSearch ? "search_video" : "home" }, ""); } catch (e) {}
+          return;
+        }
+        if (openedVideoFromSearch) {
+          openedVideoFromSearch = false;
+          const searchBtn = document.querySelectorAll(".nav-tab")[1];
+          navigateTab("search", searchBtn, false, true);
+          try { window.history.pushState({ twofriendTab: "search" }, ""); } catch (e) {}
           return;
         }
         const activeTabEl = document.querySelector(".screen-view.active");
