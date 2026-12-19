@@ -9,6 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -25,6 +26,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
 
@@ -32,83 +36,63 @@ jobs:
         env:
           TW_KEYSTORE_BASE64: ${{ secrets.TW_KEYSTORE_BASE64 }}
         run: |
-          test -n "$TW_KEYSTORE_BASE64" || {
-            echo "Keystore secret is missing"
-            exit 1
-          }
-
+          set -e
+          test -n "$TW_KEYSTORE_BASE64"
           mkdir -p twa-build
           printf '%s' "$TW_KEYSTORE_BASE64" | base64 --decode > twa-build/android.keystore
           test -s twa-build/android.keystore
 
       - name: Configure Bubblewrap
         run: |
-          SDK_PATH="/usr/local/lib/android/sdk"
-          if [ ! -d "$SDK_PATH" ]; then
-            SDK_PATH="$HOME/android-sdk"
-            mkdir -p "$SDK_PATH"
-          fi
-
           mkdir -p ~/.bubblewrap
           cat > ~/.bubblewrap/config.json << EOF
           {
             "jdkPath": "$JAVA_HOME",
-            "androidSdkPath": "$SDK_PATH"
+            "androidSdkPath": "$ANDROID_HOME"
           }
           EOF
 
       - name: Prepare TWA Manifest and Build
         env:
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.TW_KEYSTORE_PASSWORD }}
-          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.TW_KEY_PASSWORD }}
+          TW_KEYSTORE_PASSWORD: ${{ secrets.TW_KEYSTORE_PASSWORD }}
+          TW_KEY_PASSWORD: ${{ secrets.TW_KEY_PASSWORD }}
         run: |
           set -e
+          mkdir -p twa-build
           cd twa-build
 
-          echo "--- Initializing TWA Project ---"
-          yes | bubblewrap init --manifest=https://2friend.app/manifest.json --directory=.
+          if [ ! -f twa-manifest.json ]; then
+            echo "--- Initializing TWA manifest from 2friend.app ---"
+            yes | bubblewrap init --manifest=https://2friend.app/manifest.json --skipPwaValidation
+          fi
 
-          cat << 'EOF' > twa-manifest.json
-          {
-            "packageId": "com.twofriend.app",
-            "host": "2friend.app",
-            "name": "2friend",
-            "launcherName": "2friend",
-            "display": "standalone",
-            "orientation": "portrait",
-            "themeColor": "#FFFFFF",
-            "themeColorDark": "#000000",
-            "navigationColor": "#000000",
-            "navigationColorDark": "#000000",
-            "navigationDividerColor": "#000000",
-            "navigationDividerColorDark": "#000000",
-            "backgroundColor": "#FFFFFF",
-            "enableNotifications": false,
-            "startUrl": "/",
-            "iconUrl": "https://2friend.app/icon-512.png",
-            "maskableIconUrl": "https://2friend.app/icon-512.png",
-            "monochromeIconUrl": "https://2friend.app/icon-512.png",
-            "splashScreenFadeOutDuration": 300,
-            "signingKey": {
-              "path": "./android.keystore",
-              "alias": "android"
-            },
-            "appVersionName": "1.0.0",
-            "appVersionCode": 1,
-            "shortcuts": [],
-            "generatorApp": "bubblewrap-cli",
-            "webManifestUrl": "https://2friend.app/manifest.json",
-            "fallbackType": "customtabs",
-            "features": {},
-            "alphaDependencies": {
-              "enabled": false
-            },
-            "enableSiteSettingsShortcut": true,
-            "isChromeOSOnly": false,
-            "isMetaQuest": false,
-            "fullScopeUrl": "https://2friend.app/"
-          }
-          EOF
+          node -e '
+          const fs = require("fs");
+          const p = "twa-manifest.json";
+          const m = JSON.parse(fs.readFileSync(p, "utf8"));
+          m.signingKey = {
+            path: "./android.keystore",
+            alias: "android"
+          };
+          fs.writeFileSync(p, JSON.stringify(m, null, 2));
+          '
 
           echo "--- Building TWA ---"
-          bubblewrap build
+          yes | bubblewrap build \
+            --ksFile=./android.keystore \
+            --ksAlias=android \
+            --ksPass="$TW_KEYSTORE_PASSWORD" \
+            --keyPass="$TW_KEY_PASSWORD" \
+            --skipPwaValidation
+
+      - name: Upload APK and AAB
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2friend-android-build
+          path: |
+            twa-build/app-release-signed.apk
+            twa-build/app-release-bundle.aab
+            twa-build/app-release.aab
+          if-no-files-found: warn
+          retention-days: 14
