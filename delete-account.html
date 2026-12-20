@@ -1,1 +1,166 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Request deletion of your 2friend account and associated personal data.">
+  <meta name="robots" content="index, follow">
+  <title>Delete Account - 2friend</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      line-height: 1.7;
+      max-width: 760px;
+      margin: 28px auto;
+      padding: 0 16px;
+      color: #222;
+      background: #fff;
+    }
+    h1, h2 {
+      color: #111;
+    }
+    a {
+      color: #1769aa;
+      overflow-wrap: anywhere;
+    }
+    .box {
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 18px;
+      background: #fafafa;
+      margin: 18px 0;
+    }
+    label {
+      display: block;
+      font-weight: bold;
+      margin-top: 12px;
+      margin-bottom: 4px;
+    }
+    input, textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      border: 1px solid #bbb;
+      border-radius: 6px;
+      font-size: 15px;
+    }
+    button {
+      margin-top: 14px;
+      padding: 11px 18px;
+      border: 0;
+      border-radius: 6px;
+      background: #1769aa;
+      color: #fff;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    ul {
+      padding-left: 22px;
+    }
+  </style>
+</head>
+
+<body>
+
+<h1>Delete Your 2friend Account</h1>
+
+<p><strong>Last Updated:</strong> December 20, 2026</p>
+
+<p>
+This page explains how users can request deletion of their
+<strong>2friend</strong> account and associated personal data.
+</p>
+
+<h2>1. How Deletion Is Currently Handled</h2>
+
+<p>
+Account deletion requests for <strong>2friend</strong> are currently
+processed through the web request form or direct email listed below.
+Automated in-app account deletion is not yet active in the current release.
+</p>
+
+<h2>2. Request Deletion via This Page</h2>
+
+<div class="box">
+  <form id="deleteForm">
+    <label for="email">Registered Email Address</label>
+    <input type="email" id="email" name="email"
+      required placeholder="user@example.com">
+
+    <label for="userId">User ID or Handle (if known)</label>
+    <input type="text" id="userId" name="userId"
+      placeholder="Optional">
+
+    <label for="reason">Reason (optional)</label>
+    <textarea id="reason" name="reason" rows="3"
+      placeholder="Optional feedback"></textarea>
+
+    <button type="submit">Prepare Deletion Email</button>
+  </form>
+
+  <p style="margin-top: 12px; font-size: 14px; color: #444;">
+    Or email directly:
+    <a href="mailto:Sanchirawat786@gmail.com?subject=2friend%20Account%20Deletion%20Request">
+      Sanchirawat786@gmail.com
+    </a>
+  </p>
+</div>
+
+<h2>3. What Happens After Your Request</h2>
+
+<ul>
+  <li>You will receive an acknowledgement within 24 hours.</li>
+  <li>Your account and associated personal data will be deleted within 7 days after your request is verified.</li>
+  <li>Profile information and uploaded videos or stories associated with your account will be removed.</li>
+  <li>One-to-one text messages and related activity will be handled according to applicable retention requirements.</li>
+  <li>Residual backup copies are not deleted on demand and remain only until overwritten or expired under our underlying hosting and backup retention cycle, where technically applicable.</li>
+  <li>Limited security, fraud-prevention, or legal records may be retained for as long as necessary where required by law.</li>
+</ul>
+
+<p>
+Submitting an email request does not immediately delete your account.
+The request must first be received and verified by the 2friend team.
+</p>
+
+<h2>4. Contact</h2>
+
+<p>
+<strong>Application:</strong> 2friend<br>
+<strong>Operator:</strong> 2friend founder<br>
+<strong>Email:</strong>
+<a href="mailto:Sanchirawat786@gmail.com">
+Sanchirawat786@gmail.com</a><br>
+<strong>Privacy Policy:</strong>
+<a href="https://2friend.app/privacy.html">
+https://2friend.app/privacy.html</a>
+</p>
+
+<script>
+  document.getElementById("deleteForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+
+    const email = document.getElementById("email").value.trim();
+    const userId = document.getElementById("userId").value.trim();
+    const reason = document.getElementById("reason").value.trim();
+
+    const subject = encodeURIComponent(
+      "2friend Account Deletion Request"
+    );
+
+    const body = encodeURIComponent(
+      "Please delete my 2friend account.\n\n" +
+      "Registered Email: " + email + "\n" +
+      "User ID / Handle: " + (userId || "N/A") + "\n" +
+      "Reason: " + (reason || "N/A")
+    );
+
+    window.location.href =
+      "mailto:Sanchirawat786@gmail.com?subject=" +
+      subject + "&body=" + body;
+  });
+</script>
+
+</body>
+</html>
