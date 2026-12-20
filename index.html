@@ -490,7 +490,7 @@
       </p>
       <div style="display:flex; gap:10px;">
         <button onclick="closeDeleteAccountModal()" style="flex:1; background:#262626; color:#fff; border:none; padding:10px; border-radius:8px; font-weight:bold; cursor:pointer;">रद्द करें</button>
-        <button onclick="confirmDeleteAccount()" style="flex:1; background:#dc2626; color:#fff; border:none; padding:10px; border-radius:8px; font-weight:bold; cursor:pointer;">हाँ, डिलीट करें</button>
+        <button id="confirmDeleteAccountBtn" onclick="confirmDeleteAccount()" style="flex:1; background:#dc2626; color:#fff; border:none; padding:10px; border-radius:8px; font-weight:bold; cursor:pointer;">हाँ, डिलीट करें</button>
       </div>
     </div>
   </div>
@@ -579,5 +579,96 @@
   </div>
 
   <script src="app.js" defer></script>
+
+  <!-- Account Deletion & Founder Protection Integration -->
+  <script>
+    const WORKER_BASE_URL = "https://still-star-01fc.<your-subdomain>.workers.dev";
+    const FOUNDER_UIDS = ["8AKRAcHGbtax2UQDT76XWJPaDFI3"];
+
+    function isFounderAccount(currentUser) {
+      if (!currentUser) return false;
+      const uid = currentUser.uid || "";
+      const name = (currentUser.displayName || "").trim().toLowerCase();
+      return FOUNDER_UIDS.includes(uid) || name === "2friend founder";
+    }
+
+    function syncAccountActions(currentUser) {
+      const safetyBox = document.getElementById("accountSafetyBox");
+      const logoutBtn = document.getElementById("profileLogoutBtn");
+      const deleteBtn = document.getElementById("profileDeleteAccountBtn");
+
+      if (isFounderAccount(currentUser)) {
+        if (safetyBox) safetyBox.style.display = "none";
+        if (logoutBtn) logoutBtn.style.display = "none";
+        if (deleteBtn) deleteBtn.style.display = "none";
+      } else {
+        if (safetyBox) safetyBox.style.display = "";
+        if (logoutBtn) logoutBtn.style.display = "";
+        if (deleteBtn) deleteBtn.style.display = "";
+      }
+    }
+
+    window.syncAccountActions = syncAccountActions;
+
+    document.addEventListener("DOMContentLoaded", function () {
+      const tryBindAuth = () => {
+        const auth = window.firebaseAuth || (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length ? firebase.auth() : null);
+        if (auth && typeof auth.onAuthStateChanged === "function") {
+          auth.onAuthStateChanged((user) => syncAccountActions(user));
+          return true;
+        }
+        return false;
+      };
+      if (!tryBindAuth()) {
+        setTimeout(tryBindAuth, 1200);
+      }
+    });
+
+    window.confirmDeleteAccount = async function () {
+      const auth = window.firebaseAuth || (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length ? firebase.auth() : null);
+      const user = auth && auth.currentUser;
+
+      if (!user) {
+        alert("कृपया पहले लॉगिन करें।");
+        return;
+      }
+
+      if (isFounderAccount(user)) {
+        alert("Founder/Admin account cannot be deleted.");
+        return;
+      }
+
+      const confirmBtn = document.getElementById("confirmDeleteAccountBtn");
+      if (confirmBtn) confirmBtn.disabled = true;
+
+      try {
+        const idToken = await user.getIdToken(true);
+        const res = await fetch(`${WORKER_BASE_URL}/api/auth/delete-account`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${idToken}`
+          }
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || "अकाउंट डिलीट नहीं हो सका।");
+        }
+
+        if (typeof closeDeleteAccountModal === "function") {
+          closeDeleteAccountModal();
+        }
+        if (auth && auth.signOut) {
+          await auth.signOut();
+        }
+        alert("आपका अकाउंट स्थायी रूप से डिलीट हो गया है।");
+        window.location.reload();
+      } catch (err) {
+        alert(err && err.message ? err.message : "कुछ गड़बड़ हुई।");
+        if (confirmBtn) confirmBtn.disabled = false;
+      }
+    };
+  </script>
 </body>
 </html>
