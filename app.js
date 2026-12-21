@@ -3175,12 +3175,17 @@ async function toggleFollow(btn, author) {
   syncAllFollowButtonsForAuthor(target, nextFollowing);
 
   const res = await syncFollowToServer(target, nextFollowing);
+  if (res && res.unauthorized) {
+    // लोकल/सेशन लॉगिन होने पर Follow स्टेटस सुरक्षित रखें और सर्वर सिंक बैकग्राउंड में दें
+    showAppToast(nextFollowing ? "Following ✓" : "Unfollowed");
+    return;
+  }
   if (res && !res.ok && res.status !== 0) {
     if (prevFollowing) set.add(target);
     else set.delete(target);
     saveFollowingSet(set, me);
     syncAllFollowButtonsForAuthor(target, prevFollowing);
-    showAppToast(res.unauthorized ? "पहले लॉगिन पूरा करें।" : "Follow अपडेट नहीं हो सका।");
+    showAppToast("Follow अपडेट नहीं हो सका।");
   }
 }
 
