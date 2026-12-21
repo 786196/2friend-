@@ -1,4 +1,3 @@
-
 const APP_DOMAIN = "https://2friend.app";
 const API_BASE = "https://still-star-01fc.sanchirawat786.workers.dev";
 
@@ -24,6 +23,8 @@ const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 const FOUNDER_DISPLAY_NAME = "2friend founder";
 const MAX_PRELOAD_VIDEOS = 2;
 const MAX_VIDEO_DURATION_SEC = 60;
+const MAX_UPLOAD_SIZE_MB = 50;
+const MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024;
 const SERVER_FEED_CACHE_KEY = "2friend_server_feed_cache_v1";
 const SERVER_FEED_CACHE_TTL_MS = 90 * 1000;
 let serverFeedFetchPromise = null;
@@ -79,6 +80,7 @@ const DELETED_REWARD_USERS_KEY = "2friend_deleted_reward_users_v1";
 const SCREEN_TIME_SECONDS_KEY = "2friend_daily_screen_seconds_v1";
 const CHAT_PERSIST_KEY = "2friend_saved_chat_messages_v1";
 const LIKES_STORAGE_KEY = "2friend_persisted_likes_v1";
+const FOLLOWING_STORAGE_KEY = "2friend_persisted_following_v1";
 const COMMENTS_STORAGE_KEY = "2friend_persisted_comments_v1";
 const FIRST_USED_AT_KEY = "2friend_first_used_at_v1";
 const AD_GRACE_PERIOD_MS = 0;
@@ -131,6 +133,43 @@ function read2FriendStorage(key, fallback) {
 
 function write2FriendStorage(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+
+function getFollowingSet(userName = loggedInUser) {
+  const all = read2FriendStorage(FOLLOWING_STORAGE_KEY, {});
+  const key = resolvePublicDisplayName(userName || "User");
+  const list = Array.isArray(all[key]) ? all[key] : [];
+  return new Set(list.map(resolvePublicDisplayName));
+}
+
+function saveFollowingSet(set, userName = loggedInUser) {
+  const all = read2FriendStorage(FOLLOWING_STORAGE_KEY, {});
+  const key = resolvePublicDisplayName(userName || "User");
+  all[key] = Array.from(set);
+  write2FriendStorage(FOLLOWING_STORAGE_KEY, all);
+}
+
+function isFollowingUser(targetAuthor) {
+  const target = resolvePublicDisplayName(targetAuthor || "");
+  if (!target) return false;
+  return getFollowingSet(loggedInUser).has(target);
+}
+
+function applyFollowButtonUI(btn, following) {
+  if (!btn) return;
+  btn.innerText = following ? "Following" : "Follow";
+  btn.style.background = following ? "#4ade80" : "#ff2a6d";
+  btn.style.color = following ? "#000" : "#fff";
+}
+
+function syncAllFollowButtonsForAuthor(targetAuthor, following) {
+  const target = resolvePublicDisplayName(targetAuthor || "");
+  document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => {
+    if (resolvePublicDisplayName(slide.dataset.author || "") === target) {
+      const btn = slide.querySelector(".follow-chip");
+      if (btn) applyFollowButtonUI(btn, following);
+    }
+  });
 }
 
 function getPersistedLikeState(reelId, userName = loggedInUser) {
@@ -1704,6 +1743,7 @@ async function confirmDeleteAccount() {
     localStorage.removeItem(BLOCKED_USERS_KEY);
     localStorage.removeItem(REPORTED_REELS_KEY);
     localStorage.removeItem(CHAT_PERSIST_KEY);
+    localStorage.removeItem(FOLLOWING_STORAGE_KEY);
   } catch (e) {}
 
   try { indexedDB.deleteDatabase(DB_NAME); } catch (e) {}
@@ -1761,6 +1801,9 @@ async function fetchChatMessages(userA, userB) {
 
 async function uploadVideo(file, audioMeta = {}) {
   if (!file) throw new Error("No video file selected");
+  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+    throw new Error(`फ़ाइल का आकार ${MAX_UPLOAD_SIZE_MB} MB से अधिक है।`);
+  }
 
   const publicAuthor = resolvePublicDisplayName(loggedInUser);
   const captionText = (audioMeta.caption || "").trim();
@@ -1947,7 +1990,7 @@ async function syncLikeToServer(reelId, liked, totalCount) {
 }
 
 async function syncFollowToServer(targetUser, following) {
-  await safeWorkerFetch("/api/follow", {
+  return safeWorkerFetch("/api/follow", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ follower: loggedInUser, targetUser, following })
@@ -1969,7 +2012,7 @@ let pushPromptRequested = false;
 let userPrefersMuted = false;
 let currentActiveReelId = "reel-1";
 let currentCommentCountEl = document.getElementById("comment-count-1");
-const loadedRemoteReelIds = new Set(["reel-1"]);
+const loadedRemoteReelIds = new Set();
 const renderedChatKeys = new Set();
 
 const BOOKMARKS_STORAGE_KEY = "2friend_bookmarked_videos_v1";
@@ -2475,7 +2518,7 @@ async function initStories() {
     for (const row of serverRes.data.stories) {
       if (!row || !row.id || !row.media_url) continue;
       const createdAt = Number(row.created_at || Date.now());
-      const ext = String(row.r2_key || "").split(".").pop().toLowerCase();
+      const ext = String(row.r2_key || "").split("?")[0].split(".").pop().toLowerCase();
       const isImage = ["jpg", "jpeg", "png", "webp"].includes(ext);
       const pubUser = resolvePublicDisplayName(row.display_name || row.username || FOUNDER_DISPLAY_NAME);
       mergedMap.set(String(row.id), { id: String(row.id), user: pubUser, label: pubUser, mediaType: isImage ? "image" : "video", blob: null, hasBlob: false, remoteVideoUrl: isImage ? "" : row.media_url, videoUrl: isImage ? "" : row.media_url, imageDataUrl: isImage ? row.media_url : "", text: row.caption || "", isDefault: false, createdAt });
@@ -2600,11 +2643,18 @@ function closeStoryCreator() { document.getElementById("storyCreatorModal").clas
 function handleStoryMediaSelect(input) {
   const file = input.files && input.files[0];
   if (!file) return;
+  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+    pendingStoryMediaFile = null;
+    pendingStoryMediaType = "";
+    input.value = "";
+    document.getElementById("storyCreatorStatus").textContent = `❌ फ़ाइल ${MAX_UPLOAD_SIZE_MB} MB से बड़ी है। कृपया छोटी फ़ाइल चुनें।`;
+    return;
+  }
   const isImage = file.type.startsWith("image/") || /\.(jpe?g|png|webp|gif)$/i.test(file.name);
   pendingStoryMediaFile = file;
   pendingStoryMediaType = isImage ? "image" : "video";
   document.getElementById("storyVideoFileName").textContent = file.name;
-  document.getElementById("storyCreatorStatus").textContent = isImage ? "✅ फोटो तैयार (24 घंटे के लिए)" : "✅ वीडियो तैयार (अधिकतम 60s • 24 घंटे के लिए)";
+  document.getElementById("storyCreatorStatus").textContent = isImage ? "✅ फोटो तैयार (24 घंटे के लिए)" : "✅ वीडियो तैयार (अधिकतम 60s • 50 MB तक • 24 घंटे के लिए)";
 }
 
 async function publishNewStory() {
@@ -2625,28 +2675,19 @@ async function publishNewStory() {
     imageDataUrl = await readImageFileAsCompressedDataUrl(pendingStoryMediaFile);
   }
 
-  if (pendingStoryMediaFile) {
-    statusEl.textContent = "Cloudflare R2 पर स्टोरी अपलोड हो रही है...";
-    try {
-      const uploadRes = await uploadVideo(pendingStoryMediaFile, { caption: caption || "__STORY_ONLY__", isStory: true });
-      remoteVideoUrl = uploadRes.url || uploadRes.videoUrl || uploadRes.r2Url || "";
-    } catch (err) {
-      statusEl.textContent = "⚠️ क्लाउड अपलोड नहीं हो सका, स्टोरी लोकल सेव की गई।";
-    }
-  }
-
   const newStory = {
     id: storyId, user: pubAuthor, label: pubAuthor,
     mediaType: pendingStoryMediaFile ? pendingStoryMediaType : "text",
     blob: (pendingStoryMediaFile && pendingStoryMediaType === "video") ? pendingStoryMediaFile : null,
     hasBlob: Boolean(pendingStoryMediaFile && pendingStoryMediaType === "video"),
-    remoteVideoUrl: pendingStoryMediaType === "video" ? remoteVideoUrl : "",
-    videoUrl: pendingStoryMediaType === "video" ? remoteVideoUrl : "",
+    remoteVideoUrl: "",
+    videoUrl: "",
     imageDataUrl: pendingStoryMediaType === "image" ? imageDataUrl : "",
     text: caption || "", isDefault: false, createdAt
   };
 
   if (pendingStoryMediaFile) {
+    statusEl.textContent = "Cloudflare R2 पर स्टोरी अपलोड हो रही है...";
     try {
       const storyForm = new FormData();
       storyForm.append("media", pendingStoryMediaFile);
@@ -2658,10 +2699,18 @@ async function publishNewStory() {
         const storyData = await storyRes.json();
         if (storyData.story && storyData.story.media_url) {
           if (pendingStoryMediaType === "image") newStory.imageDataUrl = storyData.story.media_url;
-          else { newStory.remoteVideoUrl = storyData.story.media_url; newStory.videoUrl = storyData.story.media_url; }
+          else {
+            remoteVideoUrl = storyData.story.media_url;
+            newStory.remoteVideoUrl = remoteVideoUrl;
+            newStory.videoUrl = remoteVideoUrl;
+          }
         }
+      } else {
+        statusEl.textContent = "⚠️ क्लाउड अपलोड नहीं हो सका, स्टोरी लोकल सेव की गई।";
       }
-    } catch (e) {}
+    } catch (e) {
+      statusEl.textContent = "⚠️ क्लाउड अपलोड नहीं हो सका, स्टोरी लोकल सेव की गई।";
+    }
   }
 
   await saveStoryRecordToDB({ id: storyId, user: pubAuthor, mediaType: newStory.mediaType, blob: newStory.blob, remoteVideoUrl: newStory.remoteVideoUrl, imageDataUrl: newStory.imageDataUrl, text: newStory.text, createdAt });
@@ -2849,6 +2898,16 @@ function validateSelectedVideo(input) {
   const previewVid = document.getElementById("uploadPreviewVideo");
   const durBadge = document.getElementById("uploadDurationBadge");
 
+  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+    pendingVideoFile = null;
+    input.value = "";
+    if (previewBox) previewBox.style.display = "none";
+    feedback.style.color = "#f87171";
+    feedback.innerText = `❌ वीडियो ${MAX_UPLOAD_SIZE_MB} MB से बड़ा है। कृपया छोटा वीडियो चुनें।`;
+    publishBtn.disabled = true;
+    return;
+  }
+
   if (pendingVideoURL) { URL.revokeObjectURL(pendingVideoURL); pendingVideoURL = null; }
   const objectUrl = URL.createObjectURL(file);
   pendingVideoURL = objectUrl;
@@ -2861,7 +2920,7 @@ function validateSelectedVideo(input) {
       const rawDur = previewVid.duration || 0;
       if (durBadge) durBadge.textContent = formatVideoTime(Math.min(rawDur, MAX_VIDEO_DURATION_SEC));
       feedback.style.color = rawDur > MAX_VIDEO_DURATION_SEC ? "#facc15" : "#4ade80";
-      feedback.innerText = rawDur > MAX_VIDEO_DURATION_SEC ? "⏱️ वीडियो 60s से लंबा है — प्लेबैक व अपलोड 60 सेकंड पर सेट होगा।" : "✅ वीडियो तैयार है (480p / 720p / 1080p सपोर्टेड)।";
+      feedback.innerText = rawDur > MAX_VIDEO_DURATION_SEC ? "⏱️ वीडियो 60s से लंबा है — प्लेबैक व अपलोड 60 सेकंड पर सेट होगा।" : "✅ वीडियो तैयार है (480p / 720p / 1080p • 50 MB तक सपोर्टेड)।";
       publishBtn.disabled = false;
     };
     previewVid.ontimeupdate = () => { if (previewVid.currentTime >= MAX_VIDEO_DURATION_SEC) { previewVid.pause(); previewVid.currentTime = 0; } };
@@ -2962,8 +3021,14 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   userDiv.appendChild(makeReelAvatar(publicAuthor));
   const authorSpan = document.createElement("span"); authorSpan.className = "reel-author-link"; authorSpan.textContent = publicAuthor;
   authorSpan.onclick = (e) => { e.stopPropagation(); openPublicUserProfile(publicAuthor); };
-  const followBtn = document.createElement("button"); followBtn.className = "follow-chip"; followBtn.textContent = "Follow";
-  followBtn.onclick = (e) => { e.stopPropagation(); toggleFollow(followBtn, publicAuthor); };
+  const followBtn = document.createElement("button");
+  followBtn.className = "follow-chip";
+  if (publicAuthor === resolvePublicDisplayName(loggedInUser)) {
+    followBtn.style.display = "none";
+  } else {
+    applyFollowButtonUI(followBtn, isFollowingUser(publicAuthor));
+    followBtn.onclick = (e) => { e.stopPropagation(); toggleFollow(followBtn, publicAuthor); };
+  }
   userDiv.appendChild(authorSpan); userDiv.appendChild(followBtn);
 
   const descDiv = document.createElement("div"); descDiv.className = "reel-desc"; descDiv.textContent = caption;
@@ -3094,12 +3159,29 @@ function toggleLike(btn, cntEl, reelId) {
   syncLikeToServer(reelId, liked, updated);
 }
 
-function toggleFollow(btn, author) {
-  const following = btn.innerText !== "Following";
-  btn.innerText = following ? "Following" : "Follow";
-  btn.style.background = following ? "#4ade80" : "#ff2a6d";
-  btn.style.color = following ? "#000" : "#fff";
-  syncFollowToServer(author, following);
+async function toggleFollow(btn, author) {
+  const target = resolvePublicDisplayName(author || "");
+  const me = resolvePublicDisplayName(loggedInUser || "User");
+  if (!target || target === me) return;
+
+  const set = getFollowingSet(me);
+  const prevFollowing = set.has(target);
+  const nextFollowing = !prevFollowing;
+
+  if (nextFollowing) set.add(target);
+  else set.delete(target);
+
+  saveFollowingSet(set, me);
+  syncAllFollowButtonsForAuthor(target, nextFollowing);
+
+  const res = await syncFollowToServer(target, nextFollowing);
+  if (res && !res.ok && res.status !== 0) {
+    if (prevFollowing) set.add(target);
+    else set.delete(target);
+    saveFollowingSet(set, me);
+    syncAllFollowButtonsForAuthor(target, prevFollowing);
+    showAppToast(res.unauthorized ? "पहले लॉगिन पूरा करें।" : "Follow अपडेट नहीं हो सका।");
+  }
 }
 
 async function openComments(cntEl, reelId) {
@@ -3459,13 +3541,13 @@ const translations = {
     userPlaceholder: "अपना नाम दर्ज करें (जैसे Verender Rawat)", passPlaceholder: "पासवर्ड बनाएं (कम से कम 4 अक्षर)", loginBtn: "अकाउंट बनाएं और शुरू करें",
     yourStory: "Your story", uploadTitle: "नया वीडियो अपलोड करें", maxDuration: "अधिकतम समय:", maxDurationVal: "1 मिनट (60 सेकंड) — लंबा वीडियो अपने-आप 60s पर सेट होगा",
     qualityRule: "क्वालिटी सपोर्ट:", qualityRuleVal: "480p / 720p / 1080p (हर मोबाइल वीडियो चलेगा)", pickVideo: "मोबाइल से वीडियो चुनें",
-    videoHint: "कोई भी क्वालिटी या फ़ॉर्मेट • 1 मिनट से लंबा वीडियो 60 सेकंड में चलेगा", captionPlaceholder: "वीडियो का कैप्शन लिखें (#hashtags)...",
+    videoHint: "कोई भी क्वालिटी या फ़ॉर्मेट • अधिकतम 50 MB • 1 मिनट से लंबा वीडियो 60 सेकंड में चलेगा", captionPlaceholder: "वीडियो का कैप्शन लिखें (#hashtags)...",
     publishBtn: "Cloudflare R2 पर सेव करें", chatSafetyBtn: "🛡️ Report / Block", chatPlaceholder: "यहाँ संदेश टाइप करें...", sendBtn: "भेजें",
     notifTitle: "Notifications", enableNotifBtn: "🔔 Enable Push", notifNew: "New", notifBtnLabel: "Notifications", bookmarksBtnLabel: "Bookmarks",
     postsLabel: "Posts", followersLabel: "Followers", langsLabel: "Languages", savedVideosTitle: "🔖 बुकमार्क किए गए वीडियो (Saved Videos)",
     noBookmarksYet: "अभी कोई वीडियो बुकमार्क नहीं किया गया है। वीडियो के दाईं तरफ 🔖 दबाएं।", accountSafetyTitle: "🔐 अकाउंट सेटिंग्स और सुरक्षा:",
     logoutBtn: "लॉगआउट (Log Out)", deleteAccountBtn: "Delete Account", storyModalTitle: "नई स्टोरी डालें (24 घंटे के लिए)",
-    storyPickVideo: "स्टोरी के लिए फोटो या वीडियो चुनें", storyHint: "फोटो या अधिकतम 60 सेकंड का वीडियो • 24 घंटे बाद स्वतः हट जाएगी",
+    storyPickVideo: "स्टोरी के लिए फोटो या वीडियो चुनें", storyHint: "फोटो या अधिकतम 60 सेकंड का वीडियो • 50 MB तक • 24 घंटे बाद स्वतः हट जाएगी",
     storyMsgPlaceholder: "या स्टोरी का संदेश लिखें...", storyShareBtn: "स्टोरी शेयर करें", commentsTitle: "Comments (क्लाउड डेटाबेस सिंक)",
     commentPlaceholder: "कमेंट लिखें...", postBtn: "Post"
   },
@@ -3474,13 +3556,13 @@ const translations = {
     userPlaceholder: "Enter your name (e.g. Verender Rawat)", passPlaceholder: "Create password (min 4 chars)", loginBtn: "Create Account & Start",
     yourStory: "Your story", uploadTitle: "Upload New Video", maxDuration: "Max Duration:", maxDurationVal: "1 minute (60s) — longer videos cap at 60s",
     qualityRule: "Quality Support:", qualityRuleVal: "480p / 720p / 1080p (all mobile videos)", pickVideo: "Pick video from mobile",
-    videoHint: "Any quality or format • >1 min caps at 60s", captionPlaceholder: "Write video caption (#hashtags)...",
+    videoHint: "Any quality or format • Max 50 MB • >1 min caps at 60s", captionPlaceholder: "Write video caption (#hashtags)...",
     publishBtn: "Save to Cloudflare R2", chatSafetyBtn: "🛡️ Report / Block", chatPlaceholder: "Type a message here...", sendBtn: "Send",
     notifTitle: "Notifications", enableNotifBtn: "🔔 Enable Push", notifNew: "New", notifBtnLabel: "Notifications", bookmarksBtnLabel: "Bookmarks",
     postsLabel: "Posts", followersLabel: "Followers", langsLabel: "Languages", savedVideosTitle: "🔖 Bookmarked Videos",
     noBookmarksYet: "No bookmarked videos yet. Tap 🔖 on any video.", accountSafetyTitle: "🔐 Account Settings & Safety:",
     logoutBtn: "Log Out", deleteAccountBtn: "Delete Account", storyModalTitle: "Add New Story (24h)",
-    storyPickVideo: "Pick photo or video for story", storyHint: "Photo or up to 60s video • Auto-deletes in 24h",
+    storyPickVideo: "Pick photo or video for story", storyHint: "Photo or up to 60s video • Max 50 MB • Auto-deletes in 24h",
     storyMsgPlaceholder: "Or write a story message...", storyShareBtn: "Share Story", commentsTitle: "Comments (Cloud Sync)",
     commentPlaceholder: "Write a comment...", postBtn: "Post"
   }
