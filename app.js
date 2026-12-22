@@ -250,7 +250,8 @@ function mergeReelComments(serverComments, localComments) {
     const author = String(c.author || c.user || "User");
     const body = String(c.text || c.comment || "");
     const stamp = parseTimestampMs(c.timestamp || c.created_at || 0);
-    const key = author.toLowerCase() + "\u0000" + body.trim();
+    const idKey = String(c.id || c.comment_id || "").trim();
+    const key = idKey || (author.toLowerCase() + "\u0000" + body.trim() + "\u0000" + stamp);
     if (seen.has(key)) return;
     seen.add(key);
     merged.push({ ...c, author, text: body, timestamp: stamp });
@@ -1087,7 +1088,9 @@ function renderProfileScreenForUser(targetUserName) {
   if (modPanel) modPanel.style.display = (isOwnProfile && isFounder) ? "flex" : "none";
 
   const safetyBox = document.getElementById("accountSafetyBox");
-  if (safetyBox) safetyBox.style.display = (isOwnProfile && !isFounder) ? "flex" : "none";
+  if (safetyBox) {
+    safetyBox.style.setProperty("display", (isOwnProfile && !isFounder) ? "flex" : "none", "important");
+  }
 
   const bookmarksSec = document.getElementById("profileBookmarksSection");
   if (bookmarksSec) bookmarksSec.style.display = isOwnProfile ? "block" : "none";
@@ -1153,10 +1156,26 @@ function renderProfileScreenForUser(targetUserName) {
     dlCount.textContent = "0";
   }
 
-  if (typeof window.syncAccountActions === "function") {
+  if (!isFounder && typeof window.syncAccountActions === "function") {
     const authUser = window.firebaseAuth?.currentUser || { displayName: loggedInUser };
     window.syncAccountActions(authUser, isOwnProfile);
   }
+  enforceFounderProfileCleanUI();
+}
+
+function enforceFounderProfileCleanUI() {
+  const activeOwner = resolvePublicDisplayName(viewingProfileUser || loggedInUser || "");
+  if (!isFounderAccount(activeOwner)) return;
+
+  const safetyBox = document.getElementById("accountSafetyBox");
+  if (safetyBox) safetyBox.style.setProperty("display", "none", "important");
+
+  document.querySelectorAll("#view-profile button, #accountSafetyBox button").forEach((btn) => {
+    const txt = (btn.textContent || "").toLowerCase();
+    if (txt.includes("log out") || txt.includes("लॉगआउट") || txt.includes("delete account")) {
+      btn.style.setProperty("display", "none", "important");
+    }
+  });
 }
 
 function openPublicUserProfile(targetName) {
@@ -2111,11 +2130,19 @@ async function saveReelComment(reelId, author, text) {
 }
 
 async function syncLikeToServer(reelId, liked, totalCount) {
-  await safeWorkerFetch("/api/like", {
+  const res = await safeWorkerFetch("/api/like", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reelId, reel_id: reelId, user: loggedInUser, liked, likes: totalCount })
   });
+  const serverLikes = res?.data?.likes ?? res?.data?.likes_count;
+  if (res?.ok && typeof serverLikes === "number") {
+    const finalCount = Math.max(0, serverLikes);
+    savePersistedLikeState(reelId, loggedInUser, liked, finalCount);
+    const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
+    const cntEl = slide?.querySelectorAll(".side-count")?.[0];
+    if (cntEl) cntEl.textContent = String(finalCount);
+  }
 }
 
 async function syncFollowToServer(targetUser, following) {
