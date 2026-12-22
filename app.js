@@ -155,6 +155,19 @@ function isFollowingUser(targetAuthor) {
   return getFollowingSet(loggedInUser).has(target);
 }
 
+function getFollowerCountForAuthor(targetAuthor) {
+  const target = resolvePublicDisplayName(targetAuthor || "");
+  if (!target) return 0;
+  const all = read2FriendStorage(FOLLOWING_STORAGE_KEY, {});
+  let count = 0;
+  Object.values(all || {}).forEach((list) => {
+    if (Array.isArray(list) && list.map(resolvePublicDisplayName).includes(target)) {
+      count++;
+    }
+  });
+  return count;
+}
+
 function applyFollowButtonUI(btn, following) {
   if (!btn) return;
   btn.innerText = following ? "Following" : "Follow";
@@ -162,7 +175,7 @@ function applyFollowButtonUI(btn, following) {
   btn.style.color = following ? "#000" : "#fff";
 }
 
-function syncAllFollowButtonsForAuthor(targetAuthor, following) {
+function syncAllFollowButtonsForAuthor(targetAuthor, following, serverFollowersCount = null) {
   const target = resolvePublicDisplayName(targetAuthor || "");
   document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => {
     if (resolvePublicDisplayName(slide.dataset.author || "") === target) {
@@ -170,6 +183,19 @@ function syncAllFollowButtonsForAuthor(targetAuthor, following) {
       if (btn) applyFollowButtonUI(btn, following);
     }
   });
+
+  const activeOwner = resolvePublicDisplayName(viewingProfileUser || loggedInUser || "");
+  const profileFollowBtn = document.getElementById("profileFollowBtn");
+  if (profileFollowBtn && activeOwner === target && target !== resolvePublicDisplayName(loggedInUser || "")) {
+    applyFollowButtonUI(profileFollowBtn, following);
+  }
+
+  const followersEl = document.getElementById("userFollowersCount");
+  if (followersEl && activeOwner === target) {
+    const fallbackCount = getFollowerCountForAuthor(target);
+    const nextCount = typeof serverFollowersCount === "number" ? Math.max(0, serverFollowersCount) : fallbackCount;
+    followersEl.innerText = String(nextCount);
+  }
 }
 
 function getPersistedLikeState(reelId, userName = loggedInUser) {
@@ -957,7 +983,8 @@ function closeBlockedUsersModal() {
 
 function renderProfileScreenForUser(targetUserName) {
   const profileOwner = resolvePublicDisplayName(targetUserName || loggedInUser);
-  const isOwnProfile = profileOwner === loggedInUser;
+  const me = resolvePublicDisplayName(loggedInUser || "User");
+  const isOwnProfile = profileOwner === me;
   const isFounder = isFounderAccount(profileOwner);
 
   const initials = isFounder ? "2F" : (profileOwner.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
@@ -1000,6 +1027,23 @@ function renderProfileScreenForUser(targetUserName) {
   const badge = document.getElementById("founderBadgePill");
   if (badge) badge.style.display = isFounder ? "inline-flex" : "none";
 
+  const profileFollowBtn = document.getElementById("profileFollowBtn");
+  if (profileFollowBtn) {
+    if (!isOwnProfile && profileOwner !== me) {
+      profileFollowBtn.style.display = "inline-flex";
+      profileFollowBtn.style.alignItems = "center";
+      profileFollowBtn.style.justifyContent = "center";
+      applyFollowButtonUI(profileFollowBtn, isFollowingUser(profileOwner));
+      profileFollowBtn.onclick = (e) => {
+        e.stopPropagation();
+        toggleFollow(profileFollowBtn, profileOwner);
+      };
+    } else {
+      profileFollowBtn.style.display = "none";
+      profileFollowBtn.onclick = null;
+    }
+  }
+
   const regTopBar = document.getElementById("regularUserTopBar");
   const regDashboard = document.getElementById("regularUserDashboard");
   const settingsDrawer = document.getElementById("userSettingsDrawer");
@@ -1032,7 +1076,8 @@ function renderProfileScreenForUser(targetUserName) {
     s => resolvePublicDisplayName(s.dataset.author || "") === profileOwner
   );
   document.getElementById("userPostCount").innerText = String(userSlides.length);
-  document.getElementById("userFollowersCount").innerText = "0";
+  const followersEl = document.getElementById("userFollowersCount");
+  if (followersEl) followersEl.innerText = String(getFollowerCountForAuthor(profileOwner));
 
   const dashVids = document.getElementById("dashVideosCount");
   const dashViews = document.getElementById("dashViewsCount");
@@ -3176,8 +3221,11 @@ async function toggleFollow(btn, author) {
 
   const res = await syncFollowToServer(target, nextFollowing);
   if (res && res.unauthorized) {
-    // लोकल/सेशन लॉगिन होने पर Follow स्टेटस सुरक्षित रखें और सर्वर सिंक बैकग्राउंड में दें
     showAppToast(nextFollowing ? "Following ✓" : "Unfollowed");
+    return;
+  }
+  if (res && res.ok && res.data && typeof res.data.followers_count === "number") {
+    syncAllFollowButtonsForAuthor(target, nextFollowing, res.data.followers_count);
     return;
   }
   if (res && !res.ok && res.status !== 0) {
