@@ -1021,6 +1021,9 @@ function renderProfileScreenForUser(targetUserName) {
     }
   }
 
+  const bannerEl = document.getElementById("viewingOtherProfileBanner");
+  if (bannerEl) bannerEl.style.display = isOwnProfile ? "none" : "flex";
+
   const badge = document.getElementById("founderBadgePill");
   if (badge) badge.style.display = isFounder ? "inline-flex" : "none";
 
@@ -1127,11 +1130,6 @@ function renderProfileScreenForUser(targetUserName) {
     dlBox.style.display = "none";
     dlList.innerHTML = "";
     dlCount.textContent = "0";
-  }
-
-  if (typeof window.syncAccountActions === "function") {
-    const authUser = window.firebaseAuth?.currentUser || { displayName: loggedInUser };
-    window.syncAccountActions(authUser, isOwnProfile);
   }
 }
 
