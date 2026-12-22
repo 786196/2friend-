@@ -302,11 +302,6 @@
     <!-- 6. प्रोफाइल स्क्रीन -->
     <div id="view-profile" class="screen-view">
       <div class="profile-wrapper">
-        <div id="viewingOtherProfileBanner" style="display:none; width:100%; max-width:400px; margin-bottom:10px; background:#18181b; border:1px solid #3f3f46; border-radius:10px; padding:8px 12px; justify-content:space-between; align-items:center;">
-          <span style="font-size:12px; color:#d4d4d8;">क्रिएटर प्रोफ़ाइल देख रहे हैं</span>
-          <button type="button" onclick="returnToOwnProfile()" style="background:#ff2a6d; color:#fff; border:none; padding:4px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer;">मेरी प्रोफ़ाइल</button>
-        </div>
-
         <div class="profile-top-bar" id="regularUserTopBar" style="display:none;">
           <span style="font-size:12px; color:#9ca3af; font-weight:700;">👤 My Account</span>
           <button type="button" class="settings-gear-btn" onclick="toggleUserSettingsDrawer()">☰ Settings & Privacy</button>
@@ -584,7 +579,7 @@
 
   <!-- Account Deletion & Founder Protection Integration -->
   <script>
-    const WORKER_BASE_URL = "https://still-star-01fc.sanchirawat786.workers.dev";
+    window.WORKER_BASE_URL = window.WORKER_BASE_URL || "https://still-star-01fc.sanchirawat786.workers.dev";
     const FOUNDER_UIDS = ["8AKRAcHGbtax2UQDT76XWJPaDFI3"];
 
     function isFounderAccount(currentUser) {
@@ -594,12 +589,12 @@
       return FOUNDER_UIDS.includes(uid) || name === "2friend founder";
     }
 
-    function syncAccountActions(currentUser) {
+    function syncAccountActions(currentUser, isOwnProfile = true) {
       const safetyBox = document.getElementById("accountSafetyBox");
       const logoutBtn = document.getElementById("profileLogoutBtn");
       const deleteBtn = document.getElementById("profileDeleteAccountBtn");
 
-      if (isFounderAccount(currentUser)) {
+      if (!isOwnProfile || isFounderAccount(currentUser)) {
         if (safetyBox) safetyBox.style.display = "none";
         if (logoutBtn) logoutBtn.style.display = "none";
         if (deleteBtn) deleteBtn.style.display = "none";
@@ -616,7 +611,7 @@
       const tryBindAuth = () => {
         const auth = window.firebaseAuth || (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length ? firebase.auth() : null);
         if (auth && typeof auth.onAuthStateChanged === "function") {
-          auth.onAuthStateChanged((user) => syncAccountActions(user));
+          auth.onAuthStateChanged((user) => syncAccountActions(user, true));
           return true;
         }
         return false;
@@ -645,7 +640,7 @@
 
       try {
         const idToken = await user.getIdToken(true);
-        const res = await fetch(`${WORKER_BASE_URL}/api/auth/delete-account`, {
+        const res = await fetch(`${window.WORKER_BASE_URL}/api/auth/delete-account`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
