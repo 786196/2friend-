@@ -250,8 +250,7 @@ function mergeReelComments(serverComments, localComments) {
     const author = String(c.author || c.user || "User");
     const body = String(c.text || c.comment || "");
     const stamp = parseTimestampMs(c.timestamp || c.created_at || 0);
-    const idKey = String(c.id || c.comment_id || "").trim();
-    const key = idKey || (author.toLowerCase() + "\u0000" + body.trim() + "\u0000" + stamp);
+    const key = author.toLowerCase() + "\u0000" + body.trim();
     if (seen.has(key)) return;
     seen.add(key);
     merged.push({ ...c, author, text: body, timestamp: stamp });
@@ -1088,9 +1087,7 @@ function renderProfileScreenForUser(targetUserName) {
   if (modPanel) modPanel.style.display = (isOwnProfile && isFounder) ? "flex" : "none";
 
   const safetyBox = document.getElementById("accountSafetyBox");
-  if (safetyBox) {
-    safetyBox.style.setProperty("display", (isOwnProfile && !isFounder) ? "flex" : "none", "important");
-  }
+  if (safetyBox) safetyBox.style.display = (isOwnProfile && !isFounder) ? "flex" : "none";
 
   const bookmarksSec = document.getElementById("profileBookmarksSection");
   if (bookmarksSec) bookmarksSec.style.display = isOwnProfile ? "block" : "none";
@@ -1156,26 +1153,10 @@ function renderProfileScreenForUser(targetUserName) {
     dlCount.textContent = "0";
   }
 
-  if (!isFounder && typeof window.syncAccountActions === "function") {
+  if (typeof window.syncAccountActions === "function") {
     const authUser = window.firebaseAuth?.currentUser || { displayName: loggedInUser };
     window.syncAccountActions(authUser, isOwnProfile);
   }
-  enforceFounderProfileCleanUI();
-}
-
-function enforceFounderProfileCleanUI() {
-  const activeOwner = resolvePublicDisplayName(viewingProfileUser || loggedInUser || "");
-  if (!isFounderAccount(activeOwner)) return;
-
-  const safetyBox = document.getElementById("accountSafetyBox");
-  if (safetyBox) safetyBox.style.setProperty("display", "none", "important");
-
-  document.querySelectorAll("#view-profile button, #accountSafetyBox button").forEach((btn) => {
-    const txt = (btn.textContent || "").toLowerCase();
-    if (txt.includes("log out") || txt.includes("लॉगआउट") || txt.includes("delete account")) {
-      btn.style.setProperty("display", "none", "important");
-    }
-  });
 }
 
 function openPublicUserProfile(targetName) {
@@ -1894,6 +1875,17 @@ async function fetchChatMessages(userA, userB) {
   return [];
 }
 
+async function getOptionalAuthHeader() {
+  try {
+    const user = window.firebaseAuth && window.firebaseAuth.currentUser;
+    if (!user) return {};
+    const token = await user.getIdToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch (e) {
+    return {};
+  }
+}
+
 async function uploadVideo(file, audioMeta = {}) {
   if (!file) throw new Error("No video file selected");
   if (file.size > MAX_UPLOAD_SIZE_BYTES) {
@@ -1928,11 +1920,35 @@ async function uploadVideo(file, audioMeta = {}) {
     formData.append("type", "story");
   }
 
-  const res = await fetch(`${API_BASE}/api/upload-video`, { method: "POST", body: formData });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok || payload.ok === false) throw new Error(payload.error || `Upload error: ${res.status}`);
-  return payload;
+  const authHeaders = await getOptionalAuthHeader();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+
+  try {
+    const res = await fetch(`${API_BASE}/api/upload-video`, {
+      method: "POST",
+      headers: authHeaders,
+      body: formData,
+      signal: controller.signal
+    });
+    const rawText = await res.text();
+    let payload = {};
+    try { payload = rawText ? JSON.parse(rawText) : {}; } catch (e) {}
+    if (!res.ok || payload.ok === false) {
+      const detail = payload.error || payload.message || rawText.slice(0, 160) || `HTTP ${res.status}`;
+      throw new Error(`Upload failed (${res.status}): ${detail}`);
+    }
+    return payload;
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      throw new Error("Upload timeout (45s) — फ़ाइल या नेटवर्क धीमा है।");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
+
 
 function readServerFeedCache() {
   try {
@@ -2130,19 +2146,11 @@ async function saveReelComment(reelId, author, text) {
 }
 
 async function syncLikeToServer(reelId, liked, totalCount) {
-  const res = await safeWorkerFetch("/api/like", {
+  await safeWorkerFetch("/api/like", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reelId, reel_id: reelId, user: loggedInUser, liked, likes: totalCount })
   });
-  const serverLikes = res?.data?.likes ?? res?.data?.likes_count;
-  if (res?.ok && typeof serverLikes === "number") {
-    const finalCount = Math.max(0, serverLikes);
-    savePersistedLikeState(reelId, loggedInUser, liked, finalCount);
-    const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
-    const cntEl = slide?.querySelectorAll(".side-count")?.[0];
-    if (cntEl) cntEl.textContent = String(finalCount);
-  }
 }
 
 async function syncFollowToServer(targetUser, following) {
@@ -3112,8 +3120,11 @@ async function publishVideoToFeed() {
     invalidateServerFeedCache();
     feedback.innerText = "✅ Cloudflare R2 और D1 में सेव हो गया!";
   } catch (err) {
+    console.error("2friend uploadVideo error:", err);
     feedback.style.color = "#facc15";
-    feedback.innerText = "⚠️ क्लाउड सर्वर व्यस्त है, वीडियो आपके डिवाइस पर सेव हो गया है।";
+    const reason = (err && err.message) ? err.message : "अज्ञात त्रुटि";
+    feedback.innerText = `⚠️ क्लाउड अपलोड नहीं हो सका (${reason})। वीडियो डिवाइस पर सेव है।`;
+    showAppToast(`⚠️ ${reason}`);
   }
 
   await saveVideoToLocalDB(pendingVideoFile, caption, publicAuthor, selectedTrack, selectedUploadAudioMixMode);
@@ -3132,6 +3143,43 @@ async function publishVideoToFeed() {
   navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
   const feed = document.getElementById("reelsFeedContainer");
   if (feed) feed.scrollTop = 0;
+  syncFeedPlaybackOnScroll();
+}
+
+async function deleteVideoEverywhere(reelId, author = "") {
+  const key = String(reelId || "").trim();
+  if (!key) return;
+  const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(key)}"]`);
+  if (slide) {
+    const vid = slide.querySelector("video");
+    if (vid) { try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (e) {} }
+    slide.remove();
+  }
+  loadedRemoteReelIds.delete(key);
+  if (bookmarkedVideosMap.has(key)) {
+    bookmarkedVideosMap.delete(key);
+    saveBookmarkedVideos();
+  }
+  try {
+    const cached = readServerFeedCache();
+    if (cached && Array.isArray(cached.items)) {
+      cached.items = cached.items.filter(it => String(it.id || it.reelId || it.videoId || "") !== key);
+      localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify(cached));
+    }
+  } catch (e) {}
+
+  const authHeaders = await getOptionalAuthHeader();
+  const res = await safeWorkerFetch("/api/videos/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders },
+    body: JSON.stringify({ reelId: key, id: key, author: resolvePublicDisplayName(author || loggedInUser) })
+  });
+  if (res && res.ok) {
+    showAppToast("🗑️ वीडियो सर्वर और डिवाइस से हटा दिया गया है।");
+  } else {
+    showAppToast("🗑️ वीडियो डिवाइस से हटा दिया गया (Worker delete रूट बाद में जोड़ें)।");
+  }
+  renderProfileScreenForUser(viewingProfileUser || loggedInUser);
   syncFeedPlaybackOnScroll();
 }
 
@@ -3211,10 +3259,8 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   const shrObj = makeSide("↗", null, (e) => { e.stopPropagation(); shareReel(reelId, vidId); });
   const repObj = makeSide("🛡️", null, (e) => { e.stopPropagation(); openSafetyMenu(reelId, publicAuthor); }, "", "", "14px");
   actions.appendChild(likeObj.wrap); actions.appendChild(cmtObj.wrap); actions.appendChild(bmObj.wrap); actions.appendChild(shrObj.wrap); actions.appendChild(repObj.wrap);
-  const canDeleteVideo = isFounderAccount(loggedInUser) || (publicAuthor === resolvePublicDisplayName(loggedInUser || ""));
-  if (canDeleteVideo) {
-    const delObj = makeSide("🗑️", null, (e) => { e.stopPropagation(); deleteVideoEverywhere(reelId, publicAuthor, slide, playableSrc); }, "", "del-btn-" + reelId, "14px");
-    delObj.btn.title = "वीडियो डिलीट करें";
+  if (isFounderAccount(loggedInUser) || publicAuthor === resolvePublicDisplayName(loggedInUser)) {
+    const delObj = makeSide("🗑️", null, (e) => { e.stopPropagation(); deleteVideoEverywhere(reelId, publicAuthor); }, "", "del-btn-" + reelId, "14px");
     actions.appendChild(delObj.wrap);
   }
 
@@ -3238,85 +3284,6 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   bindVideoTimelineControls(video);
   applyFourDayAdVisibility();
   enforceMaxTwoVideoPreload();
-}
-
-
-async function deleteVideoEverywhere(reelId, author, slideEl, videoSrc = "") {
-  const cleanId = String(reelId || "").trim();
-  if (!cleanId) return;
-
-  const isOwner = resolvePublicDisplayName(author || "") === resolvePublicDisplayName(loggedInUser || "");
-  const isFounder = isFounderAccount(loggedInUser);
-  if (!isOwner && !isFounder) {
-    showAppToast("आप केवल अपना वीडियो या फ़ाउंडर के रूप में वीडियो डिलीट कर सकते हैं।");
-    return;
-  }
-
-  const confirmed = window.confirm("क्या आप इस वीडियो को हर जगह से हमेशा के लिए डिलीट करना चाहते हैं?");
-  if (!confirmed) return;
-
-  showAppToast("वीडियो डिलीट किया जा रहा है...");
-
-  // 1. Delete from Cloudflare Worker (D1 + R2) if it's a server reel
-  if (!cleanId.startsWith("local-")) {
-    const res = await safeWorkerFetch("/api/videos/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: cleanId,
-        reelId: cleanId,
-        videoUrl: videoSrc || "",
-        requestedBy: resolvePublicDisplayName(loggedInUser || ""),
-        isFounder: isFounder
-      })
-    });
-    if (!res.ok && res.status !== 0 && res.status !== 404) {
-      // Fallback DELETE endpoint attempt
-      await safeWorkerFetch(`/api/videos/${encodeURIComponent(cleanId)}`, {
-        method: "DELETE"
-      });
-    }
-  }
-
-  // 2. Remove from IndexedDB if it's a local video
-  if (cleanId.startsWith("local-db-")) {
-    const numericId = Number(cleanId.replace("local-db-", ""));
-    if (Number.isFinite(numericId)) {
-      try {
-        const db = await openVideoDB();
-        const tx = db.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).delete(numericId);
-      } catch (e) {}
-    }
-  }
-
-  // 3. Remove from bookmarks
-  if (bookmarkedVideosMap.has(cleanId)) {
-    bookmarkedVideosMap.delete(cleanId);
-    saveBookmarkedVideos();
-  }
-
-  // 4. Mark as hidden/deleted locally so it never flashes back from stale cache
-  const reported = getReportedReelsSet();
-  reported.add(cleanId);
-  try { localStorage.setItem(REPORTED_REELS_KEY, JSON.stringify(Array.from(reported))); } catch (e) {}
-
-  loadedRemoteReelIds.delete(cleanId);
-  invalidateServerFeedCache();
-
-  // 5. Remove from DOM and sync UI
-  if (slideEl && slideEl.parentNode) {
-    const vid = slideEl.querySelector("video");
-    if (vid) { try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (e) {} }
-    slideEl.remove();
-  }
-  document.querySelectorAll(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(cleanId)}"]`).forEach(el => el.remove());
-
-  insertSixReelAdSlides();
-  renderProfileScreenForUser(viewingProfileUser || loggedInUser);
-  if (document.getElementById("view-search")?.classList.contains("active")) renderSearchScreen();
-  syncFeedPlaybackOnScroll();
-  showAppToast("🗑️ वीडियो हर जगह से डिलीट हो गया।");
 }
 
 function pauseAndMuteOtherVideos(activeVideoId) {
