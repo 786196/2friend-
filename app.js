@@ -3211,6 +3211,12 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   const shrObj = makeSide("↗", null, (e) => { e.stopPropagation(); shareReel(reelId, vidId); });
   const repObj = makeSide("🛡️", null, (e) => { e.stopPropagation(); openSafetyMenu(reelId, publicAuthor); }, "", "", "14px");
   actions.appendChild(likeObj.wrap); actions.appendChild(cmtObj.wrap); actions.appendChild(bmObj.wrap); actions.appendChild(shrObj.wrap); actions.appendChild(repObj.wrap);
+  const canDeleteVideo = isFounderAccount(loggedInUser) || (publicAuthor === resolvePublicDisplayName(loggedInUser || ""));
+  if (canDeleteVideo) {
+    const delObj = makeSide("🗑️", null, (e) => { e.stopPropagation(); deleteVideoEverywhere(reelId, publicAuthor, slide, playableSrc); }, "", "del-btn-" + reelId, "14px");
+    delObj.btn.title = "वीडियो डिलीट करें";
+    actions.appendChild(delObj.wrap);
+  }
 
   const timelineWrap = document.createElement("div"); timelineWrap.className = "reel-timeline-wrap"; timelineWrap.onclick = (e) => e.stopPropagation();
   const timeRow = document.createElement("div"); timeRow.className = "reel-time-row";
@@ -3232,6 +3238,85 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   bindVideoTimelineControls(video);
   applyFourDayAdVisibility();
   enforceMaxTwoVideoPreload();
+}
+
+
+async function deleteVideoEverywhere(reelId, author, slideEl, videoSrc = "") {
+  const cleanId = String(reelId || "").trim();
+  if (!cleanId) return;
+
+  const isOwner = resolvePublicDisplayName(author || "") === resolvePublicDisplayName(loggedInUser || "");
+  const isFounder = isFounderAccount(loggedInUser);
+  if (!isOwner && !isFounder) {
+    showAppToast("आप केवल अपना वीडियो या फ़ाउंडर के रूप में वीडियो डिलीट कर सकते हैं।");
+    return;
+  }
+
+  const confirmed = window.confirm("क्या आप इस वीडियो को हर जगह से हमेशा के लिए डिलीट करना चाहते हैं?");
+  if (!confirmed) return;
+
+  showAppToast("वीडियो डिलीट किया जा रहा है...");
+
+  // 1. Delete from Cloudflare Worker (D1 + R2) if it's a server reel
+  if (!cleanId.startsWith("local-")) {
+    const res = await safeWorkerFetch("/api/videos/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: cleanId,
+        reelId: cleanId,
+        videoUrl: videoSrc || "",
+        requestedBy: resolvePublicDisplayName(loggedInUser || ""),
+        isFounder: isFounder
+      })
+    });
+    if (!res.ok && res.status !== 0 && res.status !== 404) {
+      // Fallback DELETE endpoint attempt
+      await safeWorkerFetch(`/api/videos/${encodeURIComponent(cleanId)}`, {
+        method: "DELETE"
+      });
+    }
+  }
+
+  // 2. Remove from IndexedDB if it's a local video
+  if (cleanId.startsWith("local-db-")) {
+    const numericId = Number(cleanId.replace("local-db-", ""));
+    if (Number.isFinite(numericId)) {
+      try {
+        const db = await openVideoDB();
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(numericId);
+      } catch (e) {}
+    }
+  }
+
+  // 3. Remove from bookmarks
+  if (bookmarkedVideosMap.has(cleanId)) {
+    bookmarkedVideosMap.delete(cleanId);
+    saveBookmarkedVideos();
+  }
+
+  // 4. Mark as hidden/deleted locally so it never flashes back from stale cache
+  const reported = getReportedReelsSet();
+  reported.add(cleanId);
+  try { localStorage.setItem(REPORTED_REELS_KEY, JSON.stringify(Array.from(reported))); } catch (e) {}
+
+  loadedRemoteReelIds.delete(cleanId);
+  invalidateServerFeedCache();
+
+  // 5. Remove from DOM and sync UI
+  if (slideEl && slideEl.parentNode) {
+    const vid = slideEl.querySelector("video");
+    if (vid) { try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (e) {} }
+    slideEl.remove();
+  }
+  document.querySelectorAll(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(cleanId)}"]`).forEach(el => el.remove());
+
+  insertSixReelAdSlides();
+  renderProfileScreenForUser(viewingProfileUser || loggedInUser);
+  if (document.getElementById("view-search")?.classList.contains("active")) renderSearchScreen();
+  syncFeedPlaybackOnScroll();
+  showAppToast("🗑️ वीडियो हर जगह से डिलीट हो गया।");
 }
 
 function pauseAndMuteOtherVideos(activeVideoId) {
