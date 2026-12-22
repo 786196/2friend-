@@ -18,7 +18,6 @@ function showAppToast(message) {
     toast.style.opacity = "0";
   }, 2800);
 }
-
 const CHAT_PARTNER = "2friend_support";
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 const FOUNDER_DISPLAY_NAME = "2friend founder";
@@ -27,7 +26,7 @@ const MAX_VIDEO_DURATION_SEC = 60;
 const MAX_UPLOAD_SIZE_MB = 50;
 const MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024;
 const SERVER_FEED_CACHE_KEY = "2friend_server_feed_cache_v1";
-const SERVER_FEED_CACHE_TTL_MS = 30 * 1000;
+const SERVER_FEED_CACHE_TTL_MS = 90 * 1000;
 let serverFeedFetchPromise = null;
 const AUTH_SESSION_KEY = "2friend_auth_session_v1";
 
@@ -73,7 +72,6 @@ if (!window.__twofriendFetchAuthInstalled) {
     return originalFetch(input, init);
   };
 }
-
 const LOCAL_ACCOUNTS_KEY = "2friend_registered_users_v1";
 const BLOCKED_USERS_KEY = "2friend_blocked_users_v1";
 const REPORTED_REELS_KEY = "2friend_reported_reels_v1";
@@ -86,15 +84,6 @@ const FOLLOWING_STORAGE_KEY = "2friend_persisted_following_v1";
 const COMMENTS_STORAGE_KEY = "2friend_persisted_comments_v1";
 const FIRST_USED_AT_KEY = "2friend_first_used_at_v1";
 const AD_GRACE_PERIOD_MS = 0;
-
-function parseTimestampMs(val) {
-  if (val === null || val === undefined || val === "") return 0;
-  if (typeof val === "number") return Number.isFinite(val) ? (val < 1e12 ? val * 1000 : val) : 0;
-  const num = Number(val);
-  if (Number.isFinite(num) && num > 0) return num < 1e12 ? num * 1000 : num;
-  const parsed = Date.parse(String(val));
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
 
 function applyRepoLogoFallback() {
   const repoLogo = "1795486781322.png";
@@ -249,8 +238,8 @@ function mergeReelComments(serverComments, localComments) {
     if (!c) return;
     const author = String(c.author || c.user || "User");
     const body = String(c.text || c.comment || "");
-    const stamp = parseTimestampMs(c.timestamp || c.created_at || 0);
-    const key = author.toLowerCase() + "\u0000" + body.trim();
+    const stamp = Number(c.timestamp || c.created_at || 0);
+    const key = author + "\u0000" + body + "\u0000" + (stamp ? String(stamp) : "");
     if (seen.has(key)) return;
     seen.add(key);
     merged.push({ ...c, author, text: body, timestamp: stamp });
@@ -774,10 +763,8 @@ async function completeLoginSession(publicName) {
   loggedInUser = resolvePublicDisplayName(publicName || "User");
   viewingProfileUser = null;
 
-  const dispEl = document.getElementById("displayUser");
-  if (dispEl) dispEl.innerText = loggedInUser;
-  const authScreen = document.getElementById("auth-screen");
-  if (authScreen) authScreen.style.display = "none";
+  document.getElementById("displayUser").innerText = loggedInUser;
+  document.getElementById("auth-screen").style.display = "none";
 
   renderProfileScreenForUser(loggedInUser);
   renderStoriesBar();
@@ -789,11 +776,12 @@ async function completeLoginSession(publicName) {
   syncFeedPlaybackOnScroll();
   sendUserPresenceHeartbeat();
 
-  invalidateServerFeedCache();
-  await syncFeedFromD1AndR2(true).catch(() => {});
-  applyBlockedAndReportedFilters();
-  if (feed) feed.scrollTop = 0;
-  syncFeedPlaybackOnScroll();
+  syncFeedFromD1AndR2().then(() => {
+    applyBlockedAndReportedFilters();
+    const feedEl = document.getElementById("reelsFeedContainer");
+    if (feedEl) feedEl.scrollTop = 0;
+    syncFeedPlaybackOnScroll();
+  }).catch(() => {});
 
   if (window.OneSignalDeferred) {
     window.OneSignalDeferred.push(async function(OneSignal) {
@@ -818,10 +806,9 @@ function handleLogout() {
 
 const PRESENCE_STORAGE_KEY = "2friend_device_presence_v1";
 const PRESENCE_DEVICE_ID_KEY = "2friend_device_uid_v1";
-const HEARTBEAT_INTERVAL_MS = 30000;
-const ONLINE_WINDOW_MS = 3 * 60 * 1000;
+const HEARTBEAT_INTERVAL_MS = 60000;
+const ONLINE_WINDOW_MS = 2 * 60 * 1000;
 const ACTIVE_24H_WINDOW_MS = 24 * 60 * 60 * 1000;
-let serverOnlineUsersCache = [];
 
 function getDevicePresenceId() {
   try {
@@ -855,23 +842,22 @@ async function sendUserPresenceHeartbeat() {
   const authScreen = document.getElementById("auth-screen");
   if (authScreen && authScreen.style.display !== "none") return;
 
-  const currentUser = resolvePublicDisplayName(loggedInUser || "User");
+  const firebaseUser = window.firebaseAuth?.currentUser;
+  if (!firebaseUser) return;
+
+  const currentUser = resolvePublicDisplayName(loggedInUser || firebaseUser.displayName || "User");
   const deviceId = getDevicePresenceId();
   updateLocalPresenceFallback(currentUser);
 
-  const headers = { "Content-Type": "application/json" };
   try {
-    const firebaseUser = window.firebaseAuth?.currentUser;
-    if (firebaseUser) {
-      const idToken = await firebaseUser.getIdToken();
-      if (idToken) headers["Authorization"] = `Bearer ${idToken}`;
-    }
-  } catch (e) {}
-
-  try {
+    const idToken = await firebaseUser.getIdToken();
+    if (!idToken) return;
     await safeWorkerFetch("/api/presence/ping", {
       method: "POST",
-      headers,
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${idToken}`
+      },
       body: JSON.stringify({
         user: currentUser,
         deviceId: deviceId,
@@ -899,22 +885,13 @@ async function refreshFounderLiveUsersCount(isManual = false) {
   let onlineNames = [];
 
   const res = await safeWorkerFetch(`/api/presence/stats?requester=${encodeURIComponent(FOUNDER_DISPLAY_NAME)}`);
-  if (res.ok && res.data) {
-    onlineNames = Array.isArray(res.data.onlineUsers)
-      ? res.data.onlineUsers
-      : (Array.isArray(res.data.users) ? res.data.users : []);
-    onlineCount = typeof res.data.onlineCount === "number" ? res.data.onlineCount : onlineNames.length;
-    totalActive24h = typeof res.data.active24hCount === "number"
-      ? res.data.active24hCount
-      : Math.max(onlineCount, Number(res.data.totalCount || 0));
+  if (res.ok && res.data && typeof res.data.onlineCount === "number") {
+    onlineCount = res.data.onlineCount;
+    totalActive24h = typeof res.data.active24hCount === "number" ? res.data.active24hCount : onlineCount;
+    onlineNames = Array.isArray(res.data.onlineUsers) ? res.data.onlineUsers : [];
   }
 
-  const uniqueOnlineNames = Array.from(
-    new Set(onlineNames.map(n => resolvePublicDisplayName(typeof n === "string" ? n : (n?.user || n?.name || ""))))
-  ).filter(Boolean);
-  serverOnlineUsersCache = uniqueOnlineNames;
-
-  if (onlineCount === 0 && uniqueOnlineNames.length === 0) {
+  if (onlineCount === 0) {
     try {
       const raw = localStorage.getItem(PRESENCE_STORAGE_KEY);
       const map = raw ? JSON.parse(raw) : {};
@@ -924,19 +901,20 @@ async function refreshFounderLiveUsersCount(isManual = false) {
       const activeEntries = entries.filter(u => u && (now - (u.lastSeen || 0)) <= ACTIVE_24H_WINDOW_MS);
       onlineCount = Math.max(1, onlineEntries.length);
       totalActive24h = Math.max(onlineCount, activeEntries.length);
-      onlineEntries.forEach(u => { if (u?.name) uniqueOnlineNames.push(resolvePublicDisplayName(u.name)); });
+      onlineNames = onlineEntries.map(u => u.name).filter(Boolean);
     } catch (e) {
       onlineCount = 1;
       totalActive24h = 1;
     }
   }
 
-  onlineEl.textContent = String(Math.max(onlineCount, uniqueOnlineNames.length, 1));
-  totalEl.textContent = String(Math.max(totalActive24h, onlineCount, 1));
+  onlineEl.textContent = String(onlineCount);
+  totalEl.textContent = String(totalActive24h);
 
+  const uniqueOnlineNames = Array.from(new Set(onlineNames)).map(n => resolvePublicDisplayName(n)).filter(Boolean);
   if (listEl) {
     listEl.innerHTML = "";
-    Array.from(new Set(uniqueOnlineNames)).slice(0, 20).forEach(pubName => {
+    uniqueOnlineNames.slice(0, 12).forEach(pubName => {
       const pill = document.createElement("span");
       pill.className = "live-user-pill";
       pill.textContent = "🟢 " + pubName;
@@ -948,7 +926,7 @@ async function refreshFounderLiveUsersCount(isManual = false) {
 
   if (hintEl && isManual) {
     const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    hintEl.textContent = `अंतिम अपडेट: ${nowStr} • हर 30 सेकंड में ऑटो-अपडेट`;
+    hintEl.textContent = `अंतिम अपडेट: ${nowStr} • हर 60 सेकंड में ऑटो-अपडेट`;
   }
 }
 
@@ -1011,8 +989,7 @@ function renderProfileScreenForUser(targetUserName) {
 
   const initials = isFounder ? "2F" : (profileOwner.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
 
-  const profileUsernameEl = document.getElementById("profileUsername");
-  if (profileUsernameEl) profileUsernameEl.innerText = profileOwner;
+  document.getElementById("profileUsername").innerText = profileOwner;
   const avatarPic = document.getElementById("profileAvatarPic");
   if (avatarPic) {
     const savedPhoto = getUserAvatarDataUrl(profileOwner);
@@ -1095,8 +1072,7 @@ function renderProfileScreenForUser(targetUserName) {
   const userSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")).filter(
     s => resolvePublicDisplayName(s.dataset.author || "") === profileOwner
   );
-  const postCountEl = document.getElementById("userPostCount");
-  if (postCountEl) postCountEl.innerText = String(userSlides.length);
+  document.getElementById("userPostCount").innerText = String(userSlides.length);
   const followersEl = document.getElementById("userFollowersCount");
   if (followersEl) followersEl.innerText = String(getFollowerCountForAuthor(profileOwner));
 
@@ -1189,9 +1165,6 @@ function getAllKnownProfiles() {
 
   addProfile(FOUNDER_DISPLAY_NAME, "Official Founder • 2friend");
   if (loggedInUser) addProfile(loggedInUser, "Your Profile");
-  if (Array.isArray(serverOnlineUsersCache)) {
-    serverOnlineUsersCache.forEach(u => addProfile(u, "Online Now"));
-  }
 
   const regMap = getRegisteredUsersMap();
   Object.values(regMap).forEach(u => {
@@ -1708,8 +1681,7 @@ function renderFounderRewardsPanel() {
 }
 
 setInterval(() => {
-  const authEl = document.getElementById("auth-screen");
-  if (document.visibilityState === "visible" && authEl && authEl.style.display === "none") {
+  if (document.visibilityState === "visible" && document.getElementById("auth-screen").style.display === "none") {
     try {
       const cur = parseInt(localStorage.getItem(SCREEN_TIME_SECONDS_KEY) || "0", 10) || 0;
       localStorage.setItem(SCREEN_TIME_SECONDS_KEY, String(cur + 10));
@@ -1749,11 +1721,11 @@ function openSafetyMenu(reelId, author) {
   safetyTarget = { reelId: String(reelId || ""), author: String(author || "") };
   const infoEl = document.getElementById("safetyTargetInfo");
   if (infoEl) infoEl.textContent = `यूज़र: ${safetyTarget.author || "User"} — उचित विकल्प चुनें:`;
-  document.getElementById("safetyModal")?.classList.add("open");
+  document.getElementById("safetyModal").classList.add("open");
 }
 
 function closeSafetyMenu() {
-  document.getElementById("safetyModal")?.classList.remove("open");
+  document.getElementById("safetyModal").classList.remove("open");
 }
 
 async function submitSafetyAction(reason) {
@@ -1791,11 +1763,11 @@ async function submitSafetyAction(reason) {
 
 function openDeleteAccountModal() {
   if (isFounderAccount(loggedInUser)) return;
-  document.getElementById("deleteAccountModal")?.classList.add("open");
+  document.getElementById("deleteAccountModal").classList.add("open");
 }
 
 function closeDeleteAccountModal() {
-  document.getElementById("deleteAccountModal")?.classList.remove("open");
+  document.getElementById("deleteAccountModal").classList.remove("open");
 }
 
 async function confirmDeleteAccount() {
@@ -1830,7 +1802,6 @@ async function confirmDeleteAccount() {
 function openPolicyModal(type) {
   const titleEl = document.getElementById("policyModalTitle");
   const bodyEl = document.getElementById("policyModalBody");
-  if (!titleEl || !bodyEl) return;
   if (type === "terms") {
     titleEl.textContent = "Terms of Service — 2friend";
     bodyEl.innerHTML = `
@@ -1846,11 +1817,11 @@ function openPolicyModal(type) {
       <p><strong>3. डेटा हटाने का अधिकार:</strong> सामान्य यूज़र अपनी प्रोफाइल से <strong>Delete Account</strong> द्वारा अपना डेटा हटा सकते हैं।</p>
     `;
   }
-  document.getElementById("policyModal")?.classList.add("open");
+  document.getElementById("policyModal").classList.add("open");
 }
 
 function closePolicyModal() {
-  document.getElementById("policyModal")?.classList.remove("open");
+  document.getElementById("policyModal").classList.remove("open");
 }
 
 async function sendChatMessage(sender, receiver, text) {
@@ -1873,17 +1844,6 @@ async function fetchChatMessages(userA, userB) {
   if (Array.isArray(res.data)) return res.data;
   if (Array.isArray(res.data.messages)) return res.data.messages;
   return [];
-}
-
-async function getOptionalAuthHeader() {
-  try {
-    const user = window.firebaseAuth && window.firebaseAuth.currentUser;
-    if (!user) return {};
-    const token = await user.getIdToken();
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  } catch (e) {
-    return {};
-  }
 }
 
 async function uploadVideo(file, audioMeta = {}) {
@@ -1920,35 +1880,11 @@ async function uploadVideo(file, audioMeta = {}) {
     formData.append("type", "story");
   }
 
-  const authHeaders = await getOptionalAuthHeader();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45000);
-
-  try {
-    const res = await fetch(`${API_BASE}/api/upload-video`, {
-      method: "POST",
-      headers: authHeaders,
-      body: formData,
-      signal: controller.signal
-    });
-    const rawText = await res.text();
-    let payload = {};
-    try { payload = rawText ? JSON.parse(rawText) : {}; } catch (e) {}
-    if (!res.ok || payload.ok === false) {
-      const detail = payload.error || payload.message || rawText.slice(0, 160) || `HTTP ${res.status}`;
-      throw new Error(`Upload failed (${res.status}): ${detail}`);
-    }
-    return payload;
-  } catch (err) {
-    if (err && err.name === "AbortError") {
-      throw new Error("Upload timeout (45s) — फ़ाइल या नेटवर्क धीमा है।");
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
+  const res = await fetch(`${API_BASE}/api/upload-video`, { method: "POST", body: formData });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.ok === false) throw new Error(payload.error || `Upload error: ${res.status}`);
+  return payload;
 }
-
 
 function readServerFeedCache() {
   try {
@@ -1967,31 +1903,21 @@ async function fetchServerFeedReels(forceRefresh = false) {
   if (!forceRefresh && cached && Number(cached.savedAt || 0) + SERVER_FEED_CACHE_TTL_MS > Date.now()) {
     return cached.items;
   }
-  if (serverFeedFetchPromise && !forceRefresh) return serverFeedFetchPromise;
+  if (serverFeedFetchPromise) return serverFeedFetchPromise;
 
-  const runner = (async () => {
+  serverFeedFetchPromise = (async () => {
     const endpoints = ["/api/feed", "/api/videos", "/api/reels"];
     const merged = [];
     const seenKeys = new Set();
 
     for (const ep of endpoints) {
-      const res = await safeWorkerFetch(`${ep}?limit=80&offset=0&_t=${Date.now()}`);
+      const res = await safeWorkerFetch(`${ep}?limit=60&offset=0`);
       if (!res.ok || !res.data) continue;
       const data = res.data;
-      const list = Array.isArray(data)
-        ? data
-        : (Array.isArray(data.reels)
-            ? data.reels
-            : (Array.isArray(data.videos)
-                ? data.videos
-                : (Array.isArray(data.items)
-                    ? data.items
-                    : (Array.isArray(data.results)
-                        ? data.results
-                        : (Array.isArray(data.data) ? data.data : [])))));
+      const list = Array.isArray(data) ? data : (Array.isArray(data.reels) ? data.reels : (Array.isArray(data.videos) ? data.videos : (Array.isArray(data.items) ? data.items : (Array.isArray(data.results) ? data.results : (Array.isArray(data.data) ? data.data : [])))));
       list.forEach(item => {
         if (!item || typeof item !== "object") return;
-        const rawUrl = resolveFeedItemVideoUrl(item);
+        const rawUrl = item.url || item.videoUrl || item.video_url || item.r2Url || item.fileUrl || item.src || item.r2_key || item.r2Key || "";
         const key = String(item.id || item.reelId || item.videoId || rawUrl);
         if (!key || seenKeys.has(key)) return;
         seenKeys.add(key);
@@ -2001,14 +1927,13 @@ async function fetchServerFeedReels(forceRefresh = false) {
     }
 
     if (merged.length > 0) {
-      try { localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items: merged.slice(0, 80) })); } catch (e) {}
+      try { localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items: merged.slice(0, 60) })); } catch (e) {}
       return merged;
     }
     return cached && Array.isArray(cached.items) ? cached.items : merged;
   })();
 
-  if (!forceRefresh) serverFeedFetchPromise = runner;
-  try { return await runner; } finally { if (serverFeedFetchPromise === runner) serverFeedFetchPromise = null; }
+  try { return await serverFeedFetchPromise; } finally { serverFeedFetchPromise = null; }
 }
 
 function resolvePlayableVideoUrl(rawUrl) {
@@ -2029,50 +1954,20 @@ function resolveFeedItemVideoUrl(item) {
   return resolvePlayableVideoUrl(`/media/${safeKey}`);
 }
 
-function showFeedEmptyMessage(message) {
-  const feedContainer = document.getElementById("reelsFeedContainer");
-  if (!feedContainer) return;
-  if (feedContainer.querySelectorAll(".reel-slide").length > 0) return;
-  let emptyEl = document.getElementById("reelsFeedEmptyState");
-  if (!emptyEl) {
-    emptyEl = document.createElement("div");
-    emptyEl.id = "reelsFeedEmptyState";
-    emptyEl.style.cssText = "height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;color:#9ca3af;gap:10px;";
-    feedContainer.appendChild(emptyEl);
-  }
-  emptyEl.innerHTML = `<div style="font-size:36px;">🎬</div><div style="font-size:15px;font-weight:700;color:#fff;">${message}</div><div style="font-size:12px;">नीचे + बटन से अपना 60 सेकंड तक का वीडियो पोस्ट करें।</div>`;
-}
-
-async function syncFeedFromD1AndR2(forceRefresh = false) {
+async function syncFeedFromD1AndR2() {
   try {
-    const reels = await fetchServerFeedReels(forceRefresh);
-    const feedContainer = document.getElementById("reelsFeedContainer");
-    if (!feedContainer) return;
-
-    if (!Array.isArray(reels) || reels.length === 0) {
-      if (feedContainer.querySelectorAll(".reel-slide").length === 0) {
-        showFeedEmptyMessage("अभी कोई वीडियो उपलब्ध नहीं है");
-      }
-      return;
-    }
+    const reels = await fetchServerFeedReels();
+    if (!Array.isArray(reels) || reels.length === 0) return;
 
     const blocked = getBlockedUsersSet();
     const reported = getReportedReelsSet();
+    const feedContainer = document.getElementById("reelsFeedContainer");
+    const starterSlide = feedContainer ? feedContainer.querySelector('.reel-slide[data-reel-id="reel-1"]') : null;
 
-    // Sort newest first so the latest uploaded video always appears at the top
-    const newestFirstReels = [...reels].sort((a, b) => {
-      const diff = parseTimestampMs(b.created_at || b.createdAt || b.timestamp || b.uploaded_at) -
-                   parseTimestampMs(a.created_at || a.createdAt || a.timestamp || a.uploaded_at);
-      if (diff !== 0) return diff;
-      return String(b.id || "").localeCompare(String(a.id || ""));
-    });
-
-    const existingUrlSet = new Set(
-      Array.from(feedContainer.querySelectorAll(".reel-slide video")).map(v => v.dataset.videoSrc || v.getAttribute("src") || "")
-    );
+    const chronologicalReels = [...reels].sort((a, b) => Number(a.created_at || a.createdAt || a.timestamp || 0) - Number(b.created_at || b.createdAt || b.timestamp || 0));
 
     let addedAny = false;
-    newestFirstReels.forEach((item) => {
+    chronologicalReels.forEach((item) => {
       if (
         item.is_story === 1 || item.is_story === "1" || item.is_story === true || item.isStory === true ||
         String(item.type || "").toLowerCase() === "story" || String(item.kind || "").toLowerCase() === "story" ||
@@ -2087,26 +1982,14 @@ async function syncFeedFromD1AndR2(forceRefresh = false) {
       const author = resolvePublicDisplayName(item.display_name || item.author || item.username || item.user || item.uploader || "User");
 
       if (reported.has(reelId) || (author && blocked.has(author))) return;
-      if (loadedRemoteReelIds.has(reelId) || existingUrlSet.has(videoUrl)) {
-        const existingSlide = feedContainer.querySelector(`.reel-slide[data-reel-id="${CSS.escape(reelId)}"]`);
-        if (existingSlide) {
-          const likes = Number(item.likes_count ?? item.likes ?? item.likeCount ?? item.like_count ?? 0);
-          const comments = Number(item.comments_count ?? item.commentsCount ?? item.commentCount ?? item.comment_count ?? 0);
-          const counts = existingSlide.querySelectorAll(".side-count");
-          if (counts[0] && !getPersistedLikeState(reelId, loggedInUser)) counts[0].textContent = String(likes);
-          if (counts[1]) counts[1].textContent = String(Math.max(comments, getLocalReelComments(reelId).length));
-        }
-        return;
-      }
-
+      if (loadedRemoteReelIds.has(reelId)) return;
       loadedRemoteReelIds.add(reelId);
-      existingUrlSet.add(videoUrl);
 
       const caption = item.caption || item.description || item.title || "2friend Reel #2friend";
       const likes = Number(item.likes_count ?? item.likes ?? item.likeCount ?? item.like_count ?? 0);
       const comments = Number(item.comments_count ?? item.commentsCount ?? item.commentCount ?? item.comment_count ?? 0);
 
-      appendVideoSlideToFeed(videoUrl, caption, author, false, {
+      appendVideoSlideToFeed(videoUrl, caption, author, true, {
         reelId, likes, comments,
         audioTrack: item.audioTrack || item.audio_track || "none",
         audioMode: item.audioMode || item.audio_mode || "both"
@@ -2114,21 +1997,21 @@ async function syncFeedFromD1AndR2(forceRefresh = false) {
       addedAny = true;
     });
 
+    if (addedAny && starterSlide && feedContainer && feedContainer.children.length > 1) feedContainer.appendChild(starterSlide);
+
     insertSixReelAdSlides();
     enforceMaxTwoVideoPreload();
     renderBookmarkedVideos();
     renderProfileScreenForUser(viewingProfileUser || loggedInUser);
     if (document.getElementById("view-search")?.classList.contains("active")) renderSearchScreen();
-    if (addedAny) feedContainer.scrollTop = 0;
+    if (feedContainer && addedAny) feedContainer.scrollTop = 0;
     syncFeedPlaybackOnScroll();
-  } catch (err) {
-    showFeedEmptyMessage("वीडियो लोड करने में समस्या आई");
-  }
+  } catch (err) {}
 }
 
 async function fetchReelComments(reelId) {
   let serverComments = [];
-  const res = await safeWorkerFetch(`/api/comments?reelId=${encodeURIComponent(reelId)}&reel_id=${encodeURIComponent(reelId)}`);
+  const res = await safeWorkerFetch(`/api/comments?reelId=${encodeURIComponent(reelId)}`);
   if (res.ok && res.data) {
     serverComments = Array.isArray(res.data) ? res.data : (Array.isArray(res.data.comments) ? res.data.comments : []);
   }
@@ -2139,7 +2022,7 @@ async function saveReelComment(reelId, author, text) {
   const res = await safeWorkerFetch("/api/comments", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reelId, reel_id: reelId, author, text })
+    body: JSON.stringify({ reelId, author, text })
   });
   if (!res.ok) throw new Error(`Comment save error: ${res.status}`);
   return res.data || {};
@@ -2149,7 +2032,7 @@ async function syncLikeToServer(reelId, liked, totalCount) {
   await safeWorkerFetch("/api/like", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reelId, reel_id: reelId, user: loggedInUser, liked, likes: totalCount })
+    body: JSON.stringify({ reelId, user: loggedInUser, liked, likes: totalCount })
   });
 }
 
@@ -2681,7 +2564,7 @@ async function initStories() {
   if (serverRes.ok && serverRes.data && Array.isArray(serverRes.data.stories)) {
     for (const row of serverRes.data.stories) {
       if (!row || !row.id || !row.media_url) continue;
-      const createdAt = parseTimestampMs(row.created_at || Date.now());
+      const createdAt = Number(row.created_at || Date.now());
       const ext = String(row.r2_key || "").split("?")[0].split(".").pop().toLowerCase();
       const isImage = ["jpg", "jpeg", "png", "webp"].includes(ext);
       const pubUser = resolvePublicDisplayName(row.display_name || row.username || FOUNDER_DISPLAY_NAME);
@@ -2799,10 +2682,10 @@ function openStoryCreator() {
   if (nameEl) nameEl.textContent = "स्टोरी के लिए फोटो या वीडियो चुनें";
   if (capEl) capEl.value = "";
   if (stEl) stEl.textContent = "";
-  document.getElementById("storyCreatorModal")?.classList.add("open");
+  document.getElementById("storyCreatorModal").classList.add("open");
 }
 
-function closeStoryCreator() { document.getElementById("storyCreatorModal")?.classList.remove("open"); }
+function closeStoryCreator() { document.getElementById("storyCreatorModal").classList.remove("open"); }
 
 function handleStoryMediaSelect(input) {
   const file = input.files && input.files[0];
@@ -2945,7 +2828,7 @@ function openStoryByIndex(idx) {
   if (bottomBar) bottomBar.style.display = "flex";
 
   renderStoryProgressBars(safeIdx);
-  document.getElementById("storyModal")?.classList.add("open");
+  document.getElementById("storyModal").classList.add("open");
 
   textEl.innerText = story.text || "";
   textEl.style.display = story.text ? "block" : "none";
@@ -3049,7 +2932,7 @@ function closeStory() {
   const bottomBar = document.getElementById("storyBottomBar");
   if (replyOverlay) replyOverlay.style.display = "none";
   if (bottomBar) bottomBar.style.display = "flex";
-  document.getElementById("storyModal")?.classList.remove("open");
+  document.getElementById("storyModal").classList.remove("open");
   syncFeedPlaybackOnScroll();
 }
 
@@ -3120,11 +3003,8 @@ async function publishVideoToFeed() {
     invalidateServerFeedCache();
     feedback.innerText = "✅ Cloudflare R2 और D1 में सेव हो गया!";
   } catch (err) {
-    console.error("2friend uploadVideo error:", err);
     feedback.style.color = "#facc15";
-    const reason = (err && err.message) ? err.message : "अज्ञात त्रुटि";
-    feedback.innerText = `⚠️ क्लाउड अपलोड नहीं हो सका (${reason})। वीडियो डिवाइस पर सेव है।`;
-    showAppToast(`⚠️ ${reason}`);
+    feedback.innerText = "⚠️ क्लाउड सर्वर व्यस्त है, वीडियो आपके डिवाइस पर सेव हो गया है।";
   }
 
   await saveVideoToLocalDB(pendingVideoFile, caption, publicAuthor, selectedTrack, selectedUploadAudioMixMode);
@@ -3146,46 +3026,8 @@ async function publishVideoToFeed() {
   syncFeedPlaybackOnScroll();
 }
 
-async function deleteVideoEverywhere(reelId, author = "") {
-  const key = String(reelId || "").trim();
-  if (!key) return;
-  const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(key)}"]`);
-  if (slide) {
-    const vid = slide.querySelector("video");
-    if (vid) { try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (e) {} }
-    slide.remove();
-  }
-  loadedRemoteReelIds.delete(key);
-  if (bookmarkedVideosMap.has(key)) {
-    bookmarkedVideosMap.delete(key);
-    saveBookmarkedVideos();
-  }
-  try {
-    const cached = readServerFeedCache();
-    if (cached && Array.isArray(cached.items)) {
-      cached.items = cached.items.filter(it => String(it.id || it.reelId || it.videoId || "") !== key);
-      localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify(cached));
-    }
-  } catch (e) {}
-
-  const authHeaders = await getOptionalAuthHeader();
-  const res = await safeWorkerFetch("/api/videos/delete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders },
-    body: JSON.stringify({ reelId: key, id: key, author: resolvePublicDisplayName(author || loggedInUser) })
-  });
-  if (res && res.ok) {
-    showAppToast("🗑️ वीडियो सर्वर और डिवाइस से हटा दिया गया है।");
-  } else {
-    showAppToast("🗑️ वीडियो डिवाइस से हटा दिया गया (Worker delete रूट बाद में जोड़ें)।");
-  }
-  renderProfileScreenForUser(viewingProfileUser || loggedInUser);
-  syncFeedPlaybackOnScroll();
-}
-
 function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, options = {}) {
   const feed = document.getElementById("reelsFeedContainer");
-  if (!feed) return;
   document.getElementById("reelsFeedEmptyState")?.remove();
   videoCounter++;
   const vidId = "vid-" + videoCounter;
@@ -3259,10 +3101,6 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   const shrObj = makeSide("↗", null, (e) => { e.stopPropagation(); shareReel(reelId, vidId); });
   const repObj = makeSide("🛡️", null, (e) => { e.stopPropagation(); openSafetyMenu(reelId, publicAuthor); }, "", "", "14px");
   actions.appendChild(likeObj.wrap); actions.appendChild(cmtObj.wrap); actions.appendChild(bmObj.wrap); actions.appendChild(shrObj.wrap); actions.appendChild(repObj.wrap);
-  if (isFounderAccount(loggedInUser) || publicAuthor === resolvePublicDisplayName(loggedInUser)) {
-    const delObj = makeSide("🗑️", null, (e) => { e.stopPropagation(); deleteVideoEverywhere(reelId, publicAuthor); }, "", "del-btn-" + reelId, "14px");
-    actions.appendChild(delObj.wrap);
-  }
 
   const timelineWrap = document.createElement("div"); timelineWrap.className = "reel-timeline-wrap"; timelineWrap.onclick = (e) => e.stopPropagation();
   const timeRow = document.createElement("div"); timeRow.className = "reel-time-row";
@@ -3354,7 +3192,7 @@ function syncFeedPlaybackOnScroll() {
   });
 }
 
-document.getElementById("reelsFeedContainer")?.addEventListener("scroll", () => {
+document.getElementById("reelsFeedContainer").addEventListener("scroll", () => {
   if (feedScrollDebounce) clearTimeout(feedScrollDebounce);
   feedScrollDebounce = setTimeout(syncFeedPlaybackOnScroll, 80);
 }, { passive: true });
@@ -3405,22 +3243,16 @@ async function openComments(cntEl, reelId) {
   currentCommentCountEl = cntEl;
   currentActiveReelId = reelId || "reel-1";
   const sheet = document.getElementById("commentSheet");
-  if (!sheet) return;
   if (!sheet.classList.contains("open")) {
     sheet.classList.add("open");
     try { window.history.pushState({ twofriendModal: "comments" }, ""); } catch (e) {}
   }
   const list = document.getElementById("commentsList");
   const localComments = getLocalReelComments(currentActiveReelId);
-  list.innerHTML = localComments.length > 0 ? "" : `<div style="color:#9ca3af;">कमेंट लोड हो रहे हैं...</div>`;
+  list.innerHTML = localComments.length > 0 ? "" : `<div style="color:#9ca3af;">अभी कोई कमेंट नहीं है। पहले कमेंट करें!</div>`;
   if (localComments.length > 0) renderCommentsList(localComments);
   const comments = await fetchReelComments(currentActiveReelId);
-  if (comments.length > 0) {
-    renderCommentsList(comments);
-    if (currentCommentCountEl) currentCommentCountEl.innerText = String(comments.length);
-  } else if (localComments.length === 0) {
-    list.innerHTML = `<div style="color:#9ca3af;">अभी कोई कमेंट नहीं है। पहले कमेंट करें!</div>`;
-  }
+  if (comments.length > 0) renderCommentsList(comments);
 }
 
 function renderCommentsList(comments) {
@@ -3483,21 +3315,14 @@ async function postComment() {
   const inp = document.getElementById("commentInput");
   const text = inp.value.trim();
   if (!text) return;
-  inp.value = "";
-  saveLocalReelComment(currentActiveReelId, loggedInUser, text);
-  const merged = mergeReelComments([], getLocalReelComments(currentActiveReelId));
-  renderCommentsList(merged);
   const list = document.getElementById("commentsList");
-  if (list) list.scrollTop = list.scrollHeight;
+  const div = document.createElement("div");
+  const strong = document.createElement("strong"); strong.textContent = `${loggedInUser}: `;
+  div.appendChild(strong); div.appendChild(document.createTextNode(text));
+  list.appendChild(div); list.scrollTop = list.scrollHeight; inp.value = "";
   if (currentCommentCountEl) currentCommentCountEl.innerText = String((parseInt(currentCommentCountEl.innerText, 10) || 0) + 1);
-  try {
-    await saveReelComment(currentActiveReelId, loggedInUser, text);
-    const serverMerged = await fetchReelComments(currentActiveReelId);
-    if (serverMerged.length > 0) {
-      renderCommentsList(serverMerged);
-      if (currentCommentCountEl) currentCommentCountEl.innerText = String(serverMerged.length);
-    }
-  } catch (err) {}
+  saveLocalReelComment(currentActiveReelId, loggedInUser, text);
+  try { await saveReelComment(currentActiveReelId, loggedInUser, text); } catch (err) {}
 }
 
 let activeChatPartner = FOUNDER_DISPLAY_NAME;
@@ -3576,18 +3401,15 @@ function renderIgChatInbox() {
     const lbl = document.createElement("div"); lbl.className = "ig-online-label"; lbl.textContent = "Your note";
     selfNode.appendChild(bubble); selfNode.appendChild(wrap); selfNode.appendChild(lbl); stripEl.appendChild(selfNode);
 
-    let onlineNames = [...serverOnlineUsersCache];
+    let onlineNames = [];
     try {
       const map = JSON.parse(localStorage.getItem(PRESENCE_STORAGE_KEY) || "{}");
       const now = Date.now();
-      Object.values(map).filter(u => u && (now - (u.lastSeen || 0)) <= ONLINE_WINDOW_MS).forEach(u => {
-        const pub = resolvePublicDisplayName(u.name);
-        if (pub && pub !== resolvePublicDisplayName(loggedInUser)) onlineNames.push(pub);
-      });
+      onlineNames = Object.values(map).filter(u => u && (now - (u.lastSeen || 0)) <= ONLINE_WINDOW_MS).map(u => resolvePublicDisplayName(u.name)).filter(n => n && n !== resolvePublicDisplayName(loggedInUser));
     } catch (e) {}
 
     const known = getAllKnownProfiles().map(p => p.name).filter(n => n !== resolvePublicDisplayName(loggedInUser));
-    Array.from(new Set([...onlineNames, ...known])).filter(n => n && n !== resolvePublicDisplayName(loggedInUser)).slice(0, 12).forEach(uName => {
+    Array.from(new Set([...onlineNames, ...known])).slice(0, 12).forEach(uName => {
       const node = document.createElement("div"); node.className = "ig-online-node"; node.onclick = () => openIgChatThread(uName);
       const uNote = getUserNoteText(uName);
       if (uNote) { const nb = document.createElement("div"); nb.className = "ig-note-bubble"; nb.textContent = uNote; node.appendChild(nb); }
@@ -3707,7 +3529,7 @@ async function loadChatFromServer() {
       renderedChatKeys.add(key);
       const existing = chatMessagesByPartner.get(partner) || [];
       if (!existing.some(x => x.text === text && Boolean(x.isSent) === isSent)) {
-        existing.push({ text, isSent, ts: parseTimestampMs(m.created_at || m.timestamp || Date.now()) });
+        existing.push({ text, isSent, ts: Number(m.created_at || m.timestamp || Date.now()) });
         chatMessagesByPartner.set(partner, existing);
         added = true;
       }
@@ -3825,7 +3647,7 @@ function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = fals
       feed.scrollTop = 0;
       feed.querySelectorAll("video").forEach(v => { try { v.currentTime = 0; } catch (e) {} });
       invalidateServerFeedCache();
-      syncFeedFromD1AndR2(true).then(() => { applyBlockedAndReportedFilters(); feed.scrollTop = 0; syncFeedPlaybackOnScroll(); }).catch(() => {});
+      syncFeedFromD1AndR2().then(() => { applyBlockedAndReportedFilters(); feed.scrollTop = 0; syncFeedPlaybackOnScroll(); }).catch(() => {});
     }
     renderStoriesBar(); syncFeedPlaybackOnScroll();
   } else {
@@ -3838,17 +3660,16 @@ function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = fals
 }
 
 (async function initApp() {
-  try { applyRepoLogoFallback(); } catch (e) {}
-  try { switchAuthMode("signup"); } catch (e) {}
-  try { loadBookmarkedVideos(); } catch (e) {}
-  try { loadSavedChatMessages(); } catch (e) {}
-  try { loadFounderRewardsState(); } catch (e) {}
-  try { applyFourDayAdVisibility(); } catch (e) {}
+  applyRepoLogoFallback();
+  switchAuthMode("signup");
+  loadBookmarkedVideos();
+  loadSavedChatMessages();
+  loadFounderRewardsState();
+  applyFourDayAdVisibility();
 
   document.querySelector('#reelsFeedContainer .reel-slide[data-reel-id="reel-1"]')?.remove();
-
-  try { await initStories(); } catch (e) {}
-  try { renderNotificationsList(); } catch (e) {}
+  await initStories();
+  renderNotificationsList();
 
   let savedSession = null;
   try { const raw = localStorage.getItem(AUTH_SESSION_KEY); if (raw) savedSession = JSON.parse(raw); } catch (e) {}
@@ -3856,38 +3677,33 @@ function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = fals
   if (savedSession && savedSession.publicName) {
     loggedInUser = resolvePublicDisplayName(savedSession.publicName);
     viewingProfileUser = null;
-    const dispEl = document.getElementById("displayUser");
-    if (dispEl) dispEl.innerText = loggedInUser;
-    const authScreen = document.getElementById("auth-screen");
-    if (authScreen) authScreen.style.display = "none";
-    try { renderProfileScreenForUser(loggedInUser); } catch (e) {}
-    try { renderStoriesBar(); } catch (e) {}
-    try { sendUserPresenceHeartbeat(); } catch (e) {}
+    document.getElementById("displayUser").innerText = loggedInUser;
+    document.getElementById("auth-screen").style.display = "none";
+    renderProfileScreenForUser(loggedInUser);
+    renderStoriesBar();
+    sendUserPresenceHeartbeat();
   } else {
-    const authScreen = document.getElementById("auth-screen");
-    if (authScreen) authScreen.style.display = "flex";
+    document.getElementById("auth-screen").style.display = "flex";
   }
 
-  try {
-    const savedVideos = await loadSavedVideosFromLocalDB();
-    if (savedVideos && savedVideos.length > 0) {
-      savedVideos.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-      savedVideos.forEach((v, idx) => {
-        if (v.blob) {
-          appendVideoSlideToFeed(URL.createObjectURL(v.blob), v.caption || "2friend Video", v.author || loggedInUser, true, {
-            reelId: "local-db-" + (v.id || idx), audioTrack: v.audioTrack || "none", audioMode: v.audioMode || "both"
-          });
-        }
-      });
-    }
-  } catch (e) {}
+  const savedVideos = await loadSavedVideosFromLocalDB();
+  if (savedVideos && savedVideos.length > 0) {
+    savedVideos.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    savedVideos.forEach((v, idx) => {
+      if (v.blob) {
+        appendVideoSlideToFeed(URL.createObjectURL(v.blob), v.caption || "2friend Video", v.author || loggedInUser, true, {
+          reelId: "local-db-" + (v.id || idx), audioTrack: v.audioTrack || "none", audioMode: v.audioMode || "both"
+        });
+      }
+    });
+  }
 
-  try { await syncFeedFromD1AndR2(true); } catch (e) {}
-  try { applyBlockedAndReportedFilters(); } catch (e) {}
-  try { renderProfileScreenForUser(viewingProfileUser || loggedInUser); } catch (e) {}
+  await syncFeedFromD1AndR2();
+  applyBlockedAndReportedFilters();
+  renderProfileScreenForUser(viewingProfileUser || loggedInUser);
   const feed = document.getElementById("reelsFeedContainer");
   if (feed) feed.scrollTop = 0;
-  try { syncFeedPlaybackOnScroll(); } catch (e) {}
+  syncFeedPlaybackOnScroll();
   try { window.history.replaceState({ twofriendTab: "home" }, ""); window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
   if (isFounderAccount(loggedInUser)) syncTop6FromServer();
   setInterval(() => { if (isFounderAccount(loggedInUser)) syncTop6FromServer(); }, 30000);
