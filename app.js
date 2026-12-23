@@ -1302,15 +1302,8 @@ function renderSearchVideoCards(container, slides, emptyMsg) {
   });
 }
 
-const ALLOWED_REWARD_AMOUNTS = [10, 20, 100, 200, 500];
-const DEFAULT_TOP6_REWARD_USERS = [
-  { id: "rwd-1", name: "@priya_jaipur", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
-  { id: "rwd-2", name: "@rohan_lucknow", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
-  { id: "rwd-3", name: "@neha_patna", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
-  { id: "rwd-4", name: "@aarav_mumbai", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
-  { id: "rwd-5", name: "@vikram_bhopal", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 },
-  { id: "rwd-6", name: "@kavita_pune", amount: 20, approved: false, paytm: "", paid: false, rewardCount: 0 }
-];
+const ALLOWED_REWARD_AMOUNTS = [];
+const DEFAULT_TOP6_REWARD_USERS = [];
 let founderRewardCandidates = [];
 
 function getDeletedRewardUsersSet() {
@@ -1461,7 +1454,7 @@ async function approveUserReward(userId) {
   saveFounderRewardsState();
   renderFounderRewardsPanel();
 
-  const userApprovalMessage = "इनाम अप्रूव हो गया है";
+  const userApprovalMessage = "आपका इनाम अप्रूव हो गया है";
   appendChatBubbleForPartner(target.name, userApprovalMessage, true, true);
   try { await sendChatMessage(FOUNDER_DISPLAY_NAME, target.name, userApprovalMessage); } catch (e) {}
 
@@ -1710,8 +1703,12 @@ function applyBlockedAndReportedFilters() {
   const reported = getReportedReelsSet();
   document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => {
     const rId = String(slide.dataset.reelId || "");
-    const author = String(slide.dataset.author || "");
-    if (reported.has(rId) || (author && blocked.has(author))) slide.remove();
+    const author = resolvePublicDisplayName(slide.dataset.author || "");
+    if (reported.has(rId)) {
+      slide.remove();
+    } else if (author && !isFounderAccount(author) && blocked.has(author)) {
+      slide.remove();
+    }
   });
 }
 
@@ -1954,7 +1951,7 @@ function resolveFeedItemVideoUrl(item) {
 
 async function syncFeedFromD1AndR2() {
   try {
-    const reels = await fetchServerFeedReels();
+    const reels = await fetchServerFeedReels(true);
     if (!Array.isArray(reels) || reels.length === 0) return;
 
     const blocked = getBlockedUsersSet();
@@ -1962,7 +1959,11 @@ async function syncFeedFromD1AndR2() {
     const feedContainer = document.getElementById("reelsFeedContainer");
     const starterSlide = feedContainer ? feedContainer.querySelector('.reel-slide[data-reel-id="reel-1"]') : null;
 
-    const chronologicalReels = [...reels].sort((a, b) => Number(a.created_at || a.createdAt || a.timestamp || 0) - Number(b.created_at || b.createdAt || b.timestamp || 0));
+    const chronologicalReels = [...reels].sort((a, b) => {
+      const timeA = Number(a.created_at || a.createdAt || a.timestamp || 0);
+      const timeB = Number(b.created_at || b.createdAt || b.timestamp || 0);
+      return timeA - timeB;
+    });
 
     let addedAny = false;
     chronologicalReels.forEach((item) => {
