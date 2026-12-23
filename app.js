@@ -1906,18 +1906,28 @@ async function fetchServerFeedReels(forceRefresh = false) {
     const seenKeys = new Set();
 
     for (const ep of endpoints) {
-      const res = await safeWorkerFetch(`${ep}?limit=60&offset=0`);
-      if (!res.ok || !res.data) continue;
-      const data = res.data;
-      const list = Array.isArray(data) ? data : (Array.isArray(data.reels) ? data.reels : (Array.isArray(data.videos) ? data.videos : (Array.isArray(data.items) ? data.items : (Array.isArray(data.results) ? data.results : (Array.isArray(data.data) ? data.data : [])))));
-      list.forEach(item => {
-        if (!item || typeof item !== "object") return;
-        const rawUrl = item.url || item.videoUrl || item.video_url || item.r2Url || item.fileUrl || item.src || item.r2_key || item.r2Key || "";
-        const key = String(item.id || item.reelId || item.videoId || rawUrl);
-        if (!key || seenKeys.has(key)) return;
-        seenKeys.add(key);
-        merged.push(item);
-      });
+      let offset = 0;
+      let keepGoing = true;
+      while (keepGoing && merged.length < 100) {
+        const res = await safeWorkerFetch(`${ep}?limit=20&offset=${offset}`);
+        if (!res.ok || !res.data) break;
+        const data = res.data;
+        const list = Array.isArray(data) ? data : (Array.isArray(data.reels) ? data.reels : (Array.isArray(data.videos) ? data.videos : (Array.isArray(data.items) ? data.items : (Array.isArray(data.results) ? data.results : (Array.isArray(data.data) ? data.data : [])))));
+        if (list.length === 0) break;
+        list.forEach(item => {
+          if (!item || typeof item !== "object") return;
+          const rawUrl = item.url || item.videoUrl || item.video_url || item.r2Url || item.fileUrl || item.src || item.r2_key || item.r2Key || "";
+          const key = String(item.id || item.reelId || item.videoId || rawUrl);
+          if (!key || seenKeys.has(key)) return;
+          seenKeys.add(key);
+          merged.push(item);
+        });
+        if (data.has_more === true) {
+          offset += list.length;
+        } else {
+          keepGoing = false;
+        }
+      }
       if (merged.length > 0) break;
     }
 
