@@ -3002,7 +3002,8 @@ async function publishVideoToFeed() {
     feedback.innerText = "✅ Cloudflare R2 और D1 में सेव हो गया!";
   } catch (err) {
     feedback.style.color = "#facc15";
-    feedback.innerText = "⚠️ क्लाउड सर्वर व्यस्त है, वीडियो आपके डिवाइस पर सेव हो गया है।";
+    const uploadReason = String(err && err.message ? err.message : "अज्ञात त्रुटि").slice(0, 180);
+    feedback.innerText = `⚠️ वीडियो क्लाउड पर अपलोड नहीं हुआ। यह केवल इस डिवाइस में सेव है। कारण: ${uploadReason}`;
   }
 
   await saveVideoToLocalDB(pendingVideoFile, caption, publicAuthor, selectedTrack, selectedUploadAudioMixMode);
