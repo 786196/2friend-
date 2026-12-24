@@ -77,7 +77,6 @@ const BLOCKED_USERS_KEY = "2friend_blocked_users_v1";
 const REPORTED_REELS_KEY = "2friend_reported_reels_v1";
 const FOUNDER_REWARDS_KEY = "2friend_founder_top6_rewards_v2";
 const DELETED_REWARD_USERS_KEY = "2friend_deleted_reward_users_v1";
-const SCREEN_TIME_SECONDS_KEY = "2friend_daily_screen_seconds_v1";
 const CHAT_PERSIST_KEY = "2friend_saved_chat_messages_v1";
 const LIKES_STORAGE_KEY = "2friend_persisted_likes_v1";
 const FOLLOWING_STORAGE_KEY = "2friend_persisted_following_v1";
@@ -1455,7 +1454,7 @@ async function approveUserReward(userId) {
   saveFounderRewardsState();
   renderFounderRewardsPanel();
 
-  const userApprovalMessage = "आपका इनाम अप्रूव हो गया है";
+  const userApprovalMessage = "आपका Creator Bonus अप्रूव हो गया है";
   appendChatBubbleForPartner(target.name, userApprovalMessage, true, true);
   try { await sendChatMessage(FOUNDER_DISPLAY_NAME, target.name, userApprovalMessage); } catch (e) {}
 
@@ -1473,7 +1472,7 @@ async function approveUserReward(userId) {
     })
   });
 
-  showAppToast(`✅ ${target.name} को इनाम #${roundNumber} के लिए मैसेज भेज दिया गया है।`);
+  showAppToast(`✅ ${target.name} को Creator Bonus #${roundNumber} के लिए मैसेज भेज दिया गया है।`);
 }
 
 function saveUserPaytmNumber(userId, paytmValue) {
@@ -1535,7 +1534,7 @@ async function clearAllRewardCandidates() {
     body: JSON.stringify({ deletedBy: FOUNDER_DISPLAY_NAME })
   });
 
-  showAppToast("🗑️ इनाम सूची डिलीट कर दी गई है।");
+  showAppToast("🗑️ Creator Bonus सूची डिलीट कर दी गई है।");
 }
 
 function renderFounderRewardsPanel() {
@@ -1543,7 +1542,7 @@ function renderFounderRewardsPanel() {
   if (!listEl) return;
 
   if (founderRewardCandidates.length === 0) {
-    listEl.innerHTML = `<div style="font-size:11.5px; color:#9ca3af; padding:8px 0; text-align:center;">कोई डाउनलोड यूज़र इनाम सूची सक्रिय नहीं है।</div>`;
+    listEl.innerHTML = `<div style="font-size:11.5px; color:#9ca3af; padding:8px 0; text-align:center;">कोई Creator Bonus सूची सक्रिय नहीं है।</div>`;
     return;
   }
 
@@ -1559,7 +1558,7 @@ function renderFounderRewardsPanel() {
     topRow.className = "reward-user-top";
     topRow.innerHTML = `
       <span><strong style="color:#ffb74d;">#${index + 1}</strong> <strong>${u.name}</strong></span>
-      <span style="color:#4ade80; font-size:11px; font-weight:700;">${paidTimes > 0 ? `🏆 ${paidTimes} बार इनाम मिला` : "📲 App User"}</span>
+      <span style="color:#4ade80; font-size:11px; font-weight:700;">${paidTimes > 0 ? `🏆 ${paidTimes} बार Bonus मिला` : "📲 App User"}</span>
     `;
 
     const amtRow = document.createElement("div");
@@ -1598,7 +1597,7 @@ function renderFounderRewardsPanel() {
     customInput.inputMode = "decimal";
     customInput.min = "1";
     customInput.value = String(currentAmt);
-    customInput.placeholder = "अपनी इनाम राशि लिखें (₹)";
+    customInput.placeholder = "Creator Bonus राशि लिखें (₹)";
     customInput.style.cssText = "flex:1; min-width:0; padding:6px 8px; border-radius:7px; border:1px solid #374151; background:#14151c; color:#fff; font-size:12px;";
     customInput.oninput = () => {
       const rawVal = customInput.value.trim();
@@ -1623,7 +1622,7 @@ function renderFounderRewardsPanel() {
         return;
       }
       selectRewardAmount(u.id, val);
-      showAppToast(`इनाम राशि ₹${val} सेव हो गई है।`);
+      showAppToast(`Creator Bonus राशि ₹${val} सेव हो गई है।`);
     };
     customBox.appendChild(customInput);
     customBox.appendChild(customSetBtn);
@@ -1663,7 +1662,7 @@ function renderFounderRewardsPanel() {
       const nextRoundBtn = document.createElement("button");
       nextRoundBtn.type = "button";
       nextRoundBtn.style.cssText = "width:100%; background:#1f2937; color:#fbbf24; border:1px solid #d97706; padding:7px 10px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;";
-      nextRoundBtn.textContent = `🔄 अगला इनाम (#${paidTimes + 1}) देने के लिए नया राउंड शुरू करें`;
+      nextRoundBtn.textContent = `🔄 अगला Creator Bonus (#${paidTimes + 1}) देने के लिए नया राउंड शुरू करें`;
       nextRoundBtn.onclick = () => startNextRewardRound(u.id);
       card.appendChild(nextRoundBtn);
     }
@@ -1672,14 +1671,7 @@ function renderFounderRewardsPanel() {
   });
 }
 
-setInterval(() => {
-  if (document.visibilityState === "visible" && document.getElementById("auth-screen").style.display === "none") {
-    try {
-      const cur = parseInt(localStorage.getItem(SCREEN_TIME_SECONDS_KEY) || "0", 10) || 0;
-      localStorage.setItem(SCREEN_TIME_SECONDS_KEY, String(cur + 10));
-    } catch (e) {}
-  }
-}, 30000);
+
 
 function getBlockedUsersSet() {
   try {
@@ -3143,6 +3135,21 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   seekFill.appendChild(seekThumb); seekTrack.appendChild(seekFill); seekBar.appendChild(seekTrack);
   timelineWrap.appendChild(timeRow); timelineWrap.appendChild(seekBar);
 
+  // ====== सिर्फ़ 2friend founder को दिखने वाला सीधा Delete (🗑️) बटन ======
+  if (isFounderAccount(loggedInUser)) {
+    const founderDelBtn = document.createElement("button");
+    founderDelBtn.type = "button";
+    founderDelBtn.className = "founder-video-del-btn";
+    founderDelBtn.title = "Founder Delete (इस वीडियो को हटाएँ)";
+    founderDelBtn.textContent = "🗑️";
+    founderDelBtn.style.cssText = "position:absolute;top:14px;right:14px;z-index:25;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,80,80,0.65);background:rgba(120,0,0,0.85);color:#fff;font-size:16px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.5);";
+    founderDelBtn.onclick = (e) => {
+      e.stopPropagation();
+      openFounderDeleteForVideo(reelId, publicAuthor);
+    };
+    slide.appendChild(founderDelBtn);
+  }
+
   slide.appendChild(video); slide.appendChild(overlay); slide.appendChild(info); slide.appendChild(actions); slide.appendChild(timelineWrap);
   if (prepend && feed.firstChild) feed.insertBefore(slide, feed.firstChild); else feed.appendChild(slide);
 
@@ -3831,6 +3838,35 @@ async function openFounderModerationDelete(reasonLabel) {
   const ok = confirm(`क्या आप इस वीडियो को "${reasonLabel}" के तहत स्थायी रूप से डिलीट करना चाहते हैं?`);
   if (!ok) return;
   await deleteVideoFromEverywhere(targetId, reasonLabel);
+  showAppToast(`🗑️ वीडियो (${reasonLabel}) स्थायी रूप से डिलीट हो गया है।`);
+}
+
+async function openFounderDeleteForVideo(reelId, author) {
+  if (!isFounderAccount(loggedInUser)) {
+    showAppToast("यह सुविधा केवल 2friend founder के लिए है।");
+    return;
+  }
+  const cleanId = String(reelId || "");
+  if (!cleanId) return;
+
+  const choice = prompt(
+    `यूज़र: ${author}\nइस वीडियो को डिलीट करने का कारण चुनें (1, 2 या 3 लिखें):\n1 = हिंसा वाला वीडियो\n2 = धार्मिक विरुद्ध वीडियो\n3 = अश्लील कंटेंट`
+  );
+  if (choice === null) return;
+
+  let reasonLabel = "";
+  if (choice.trim() === "1") reasonLabel = "हिंसा वाला वीडियो";
+  else if (choice.trim() === "2") reasonLabel = "धार्मिक विरुद्ध वीडियो";
+  else if (choice.trim() === "3") reasonLabel = "अश्लील कंटेंट";
+  else {
+    showAppToast("कृपया केवल 1, 2 या 3 चुनें।");
+    return;
+  }
+
+  const ok = confirm(`क्या आप ${author} के इस वीडियो को "${reasonLabel}" के तहत स्थायी रूप से डिलीट करना चाहते हैं?`);
+  if (!ok) return;
+
+  await deleteVideoFromEverywhere(cleanId, reasonLabel);
   showAppToast(`🗑️ वीडियो (${reasonLabel}) स्थायी रूप से डिलीट हो गया है।`);
 }
 
