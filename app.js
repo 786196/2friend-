@@ -776,6 +776,7 @@ async function completeLoginSession(publicName) {
   syncFeedPlaybackOnScroll();
   sendUserPresenceHeartbeat();
 
+  invalidateServerFeedCache();
   syncFeedFromD1AndR2().then(() => {
     applyBlockedAndReportedFilters();
     const feedEl = document.getElementById("reelsFeedContainer");
@@ -1819,21 +1820,33 @@ function closePolicyModal() {
   document.getElementById("policyModal").classList.remove("open");
 }
 
-async function sendChatMessage(sender, receiver, text) {
+async function sendChatMessage(sender, receiver, text, peerUid = "") {
   const cleanText = typeof text === "string" ? text.trim() : "";
   if (!cleanText) throw new Error("Empty message");
 
   const res = await safeWorkerFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sender, receiver, text: cleanText })
+    body: JSON.stringify({
+      sender,
+      receiver,
+      peerUid: peerUid || receiver,
+      receiverId: peerUid || receiver,
+      text: cleanText
+    })
   });
   if (!res.ok) throw new Error(`Chat error: ${res.status}`);
   return res.data || {};
 }
 
-async function fetchChatMessages(userA, userB) {
-  const params = new URLSearchParams({ user1: userA || loggedInUser || "User", user2: userB || CHAT_PARTNER });
+async function fetchChatMessages(userA, userB, peerUid = "") {
+  const target = peerUid || userB || CHAT_PARTNER;
+  const params = new URLSearchParams({
+    user1: userA || loggedInUser || "User",
+    user2: userB || CHAT_PARTNER,
+    peerUid: target,
+    receiverId: target
+  });
   const res = await safeWorkerFetch(`/api/chat?${params.toString()}`);
   if (!res.ok || !res.data) return [];
   if (Array.isArray(res.data)) return res.data;
@@ -1908,8 +1921,8 @@ async function fetchServerFeedReels(forceRefresh = false) {
     for (const ep of endpoints) {
       let offset = 0;
       let keepGoing = true;
-      while (keepGoing && merged.length < 100) {
-        const res = await safeWorkerFetch(`${ep}?limit=20&offset=${offset}`);
+      while (keepGoing && merged.length < 200) {
+        const res = await safeWorkerFetch(`${ep}?limit=100&offset=${offset}`);
         if (!res.ok || !res.data) break;
         const data = res.data;
         const list = Array.isArray(data) ? data : (Array.isArray(data.reels) ? data.reels : (Array.isArray(data.videos) ? data.videos : (Array.isArray(data.items) ? data.items : (Array.isArray(data.results) ? data.results : (Array.isArray(data.data) ? data.data : [])))));
@@ -1990,7 +2003,7 @@ async function syncFeedFromD1AndR2() {
       const reelId = String(item.id || item.reelId || item.videoId || videoUrl);
       const author = resolvePublicDisplayName(item.display_name || item.author || item.username || item.user || item.uploader || "User");
 
-      if (reported.has(reelId) || (author && blocked.has(author))) return;
+      if (reported.has(reelId) || (author && !isFounderAccount(author) && blocked.has(author))) return;
       if (loadedRemoteReelIds.has(reelId)) return;
       loadedRemoteReelIds.add(reelId);
 
@@ -2746,17 +2759,21 @@ async function publishNewStory() {
     statusEl.textContent = "Cloudflare R2 पर स्टोरी अपलोड हो रही है...";
     try {
       const storyForm = new FormData();
-      storyForm.append("media", pendingStoryMediaFile);
+      storyForm.append("story", pendingStoryMediaFile);
+      storyForm.append("file", pendingStoryMediaFile);
+      storyForm.append("is_story", "1");
+      storyForm.append("type", "story");
       storyForm.append("caption", caption || "");
       storyForm.append("display_name", pubAuthor);
       storyForm.append("username", pubAuthor);
-      const storyRes = await fetch(`${API_BASE}/api/stories`, { method: "POST", body: storyForm });
+      const storyRes = await fetch(`${API_BASE}/api/upload-story`, { method: "POST", body: storyForm });
       if (storyRes.ok) {
         const storyData = await storyRes.json();
-        if (storyData.story && storyData.story.media_url) {
-          if (pendingStoryMediaType === "image") newStory.imageDataUrl = storyData.story.media_url;
+        const uploadedStoryUrl = (storyData.story && storyData.story.media_url) || storyData.media_url || storyData.video_url || storyData.url || "";
+        if (uploadedStoryUrl) {
+          if (pendingStoryMediaType === "image") newStory.imageDataUrl = uploadedStoryUrl;
           else {
-            remoteVideoUrl = storyData.story.media_url;
+            remoteVideoUrl = uploadedStoryUrl;
             newStory.remoteVideoUrl = remoteVideoUrl;
             newStory.videoUrl = remoteVideoUrl;
           }
