@@ -33,8 +33,49 @@
       }
     });
   </script>
+
+  <!-- Instagram / Facebook जैसा साफ़ Pull-to-Refresh स्टाइल -->
+  <style>
+    #ptr-loader {
+      position: fixed;
+      top: -48px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 34px;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      opacity: 0;
+      pointer-events: none;
+      transition: top 0.2s ease, opacity 0.2s ease;
+    }
+    #ptr-loader.visible {
+      opacity: 1;
+    }
+    .ptr-spinner {
+      width: 26px;
+      height: 26px;
+      border: 3px solid rgba(255, 255, 255, 0.22);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      box-sizing: border-box;
+    }
+    .ptr-spinner.spinning {
+      animation: ptr-spin 0.65s linear infinite;
+    }
+    @keyframes ptr-spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
 </head>
 <body oncontextmenu="return false;">
+
+  <!-- साफ़ गोल चकरी (Pull-to-Refresh Spinner) -->
+  <div id="ptr-loader" aria-hidden="true">
+    <div class="ptr-spinner" id="ptrSpinner"></div>
+  </div>
 
   <!-- लॉगिन व नया अकाउंट (Sign Up) स्क्रीन -->
   <div id="auth-screen">
@@ -398,6 +439,17 @@
           <div id="founderLiveSyncHint" style="font-size:10px; color:#9ca3af; margin-top:6px;">हर 60 सेकंड में ऑटो-अपडेट • सिर्फ़ 2friend founder को दिखता है</div>
         </div>
 
+        <!-- सिर्फ़ 2friend founder के लिए: सभी यूज़र्स को नोटिफिकेशन भेजने वाला पैनल -->
+        <div class="founder-live-stats-box" id="founderBroadcastPanel" style="display:none; border-color:#1877f2;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:13px; color:#60a5fa;">📢 सभी यूज़र्स को नोटिफिकेशन भेजें</strong>
+          </div>
+          <input type="text" id="broadcastTitleInput" class="caption-input" placeholder="शीर्षक (जैसे: 2friend नया अपडेट)" style="margin-bottom:8px;">
+          <textarea id="broadcastMsgInput" class="caption-input" rows="2" placeholder="यहाँ संदेश लिखें जो सभी यूज़र्स को जाएगा..." style="margin-bottom:8px; resize:vertical;"></textarea>
+          <button type="button" id="broadcastSendBtn" class="primary-btn" onclick="sendBroadcastNotification()" style="background:#1877f2;">सभी को भेजें</button>
+          <div id="broadcastStatusMsg" style="font-size:11px; color:#4ade80; margin-top:6px; text-align:center;"></div>
+        </div>
+
         <div class="founder-rewards-box" id="founderRewardsPanel">
           <div class="founder-rewards-header">
             <div>
@@ -649,7 +701,7 @@
 
   <script src="app.js" defer></script>
 
-  <!-- Account Deletion & Founder Protection Integration -->
+  <!-- Account Deletion, Founder Protection & Broadcast Notification -->
   <script>
     window.WORKER_BASE_URL = window.WORKER_BASE_URL || "https://still-star-01fc.sanchirawat786.workers.dev";
     const FOUNDER_UIDS = ["8AKRAcHGbtax2UQDT76XWJPaDFI3"];
@@ -665,8 +717,11 @@
       const safetyBox = document.getElementById("accountSafetyBox");
       const logoutBtn = document.getElementById("profileLogoutBtn");
       const deleteBtn = document.getElementById("profileDeleteAccountBtn");
+      const broadcastPanel = document.getElementById("founderBroadcastPanel");
 
-      if (!isOwnProfile || isFounderAccount(currentUser)) {
+      const isFounder = isFounderAccount(currentUser);
+
+      if (!isOwnProfile || isFounder) {
         if (safetyBox) safetyBox.style.display = "none";
         if (logoutBtn) logoutBtn.style.display = "none";
         if (deleteBtn) deleteBtn.style.display = "none";
@@ -675,9 +730,73 @@
         if (logoutBtn) logoutBtn.style.display = "";
         if (deleteBtn) deleteBtn.style.display = "";
       }
+
+      if (broadcastPanel) {
+        broadcastPanel.style.display = (isOwnProfile && isFounder) ? "" : "none";
+      }
     }
 
     window.syncAccountActions = syncAccountActions;
+
+    window.sendBroadcastNotification = async function () {
+      const auth = window.firebaseAuth || (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length ? firebase.auth() : null);
+      const user = auth && auth.currentUser;
+      const titleEl = document.getElementById("broadcastTitleInput");
+      const msgEl = document.getElementById("broadcastMsgInput");
+      const statusEl = document.getElementById("broadcastStatusMsg");
+      const btn = document.getElementById("broadcastSendBtn");
+
+      if (!user || !isFounderAccount(user)) {
+        alert("सिर्फ़ 2friend founder ही सभी यूज़र्स को नोटिफिकेशन भेज सकते हैं।");
+        return;
+      }
+
+      const title = (titleEl && titleEl.value.trim()) || "2friend";
+      const message = msgEl ? msgEl.value.trim() : "";
+
+      if (!message) {
+        if (statusEl) {
+          statusEl.style.color = "#f87171";
+          statusEl.textContent = "कृपया नोटिफिकेशन का संदेश लिखें।";
+        }
+        return;
+      }
+
+      if (btn) btn.disabled = true;
+      if (statusEl) {
+        statusEl.style.color = "#60a5fa";
+        statusEl.textContent = "सभी यूज़र्स को नोटिफिकेशन भेजा जा रहा है...";
+      }
+
+      try {
+        const idToken = await user.getIdToken(true);
+        const res = await fetch(`${window.WORKER_BASE_URL}/api/admin/broadcast-notification`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${idToken}`
+          },
+          body: JSON.stringify({ title, message })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || "नोटिफिकेशन नहीं भेजा जा सका।");
+        }
+        if (statusEl) {
+          statusEl.style.color = "#4ade80";
+          statusEl.textContent = "✅ सभी यूज़र्स को नोटिफिकेशन भेज दिया गया है।";
+        }
+        if (titleEl) titleEl.value = "";
+        if (msgEl) msgEl.value = "";
+      } catch (err) {
+        if (statusEl) {
+          statusEl.style.color = "#f87171";
+          statusEl.textContent = err && err.message ? err.message : "कुछ गड़बड़ हुई।";
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
 
     document.addEventListener("DOMContentLoaded", function () {
       const tryBindAuth = () => {
@@ -738,6 +857,78 @@
         if (confirmBtn) confirmBtn.disabled = false;
       }
     };
+  </script>
+
+  <!-- साफ़ गोल चकरी Pull-to-Refresh स्क्रिप्ट -->
+  <script>
+    (function () {
+      const feed = document.getElementById("reelsFeedContainer");
+      const homeView = document.getElementById("view-home");
+      const loader = document.getElementById("ptr-loader");
+      const spinner = document.getElementById("ptrSpinner");
+      if (!feed || !homeView || !loader || !spinner) return;
+
+      let startY = 0;
+      let pullDist = 0;
+      let isPulling = false;
+      let isRefreshing = false;
+
+      homeView.addEventListener("touchstart", function (e) {
+        if (isRefreshing || !homeView.classList.contains("active")) return;
+        if (feed.scrollTop <= 0) {
+          startY = e.touches[0].clientY;
+          isPulling = true;
+          pullDist = 0;
+        }
+      }, { passive: true });
+
+      homeView.addEventListener("touchmove", function (e) {
+        if (!isPulling || isRefreshing) return;
+        const currentY = e.touches[0].clientY;
+        pullDist = currentY - startY;
+
+        if (pullDist > 0 && feed.scrollTop <= 0) {
+          const clamped = Math.min(pullDist * 0.55, 80);
+          loader.style.transition = "none";
+          loader.style.top = (clamped - 24) + "px";
+          loader.classList.add("visible");
+          spinner.style.transform = `rotate(${clamped * 4}deg)`;
+        } else {
+          isPulling = false;
+        }
+      }, { passive: true });
+
+      homeView.addEventListener("touchend", async function () {
+        if (!isPulling || isRefreshing) return;
+        isPulling = false;
+        loader.style.transition = "top 0.25s ease, opacity 0.25s ease";
+
+        if (pullDist > 85) {
+          isRefreshing = true;
+          loader.style.top = "62px";
+          spinner.classList.add("spinning");
+
+          try {
+            if (typeof loadReelsFeed === "function") await loadReelsFeed();
+            else if (typeof loadFeed === "function") await loadFeed();
+            if (typeof loadStories === "function") await loadStories();
+          } catch (err) {
+            console.log("Refresh error:", err);
+          }
+
+          setTimeout(() => {
+            spinner.classList.remove("spinning");
+            loader.style.top = "-48px";
+            loader.classList.remove("visible");
+            isRefreshing = false;
+          }, 650);
+        } else {
+          loader.style.top = "-48px";
+          loader.classList.remove("visible");
+        }
+        pullDist = 0;
+      });
+    })();
   </script>
 </body>
 </html>
