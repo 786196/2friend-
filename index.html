@@ -323,6 +323,15 @@
           </button>
         </div>
 
+        <div class="fb-profile-cta-row" id="fbProfileCtaRow" style="display:flex; gap:10px; width:100%; max-width:420px; margin:10px 0 4px;">
+          <button type="button" id="openCreatorDashboardBtn" onclick="openCreatorDashboardModal()" style="flex:1; background:#1877f2; color:#fff; border:none; border-radius:10px; padding:10px 12px; font-size:13px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+            <span>📊</span> <span>Dashboard</span>
+          </button>
+          <button type="button" onclick="navigateTab('create', document.querySelectorAll('.nav-tab')[2])" style="flex:1; background:#262936; color:#fff; border:1px solid #374151; border-radius:10px; padding:10px 12px; font-size:13px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+            <span>＋</span> <span>Create</span>
+          </button>
+        </div>
+
         <div class="stats-row">
           <div class="stat-box"><strong id="userPostCount">0</strong><span data-key="postsLabel">Posts</span></div>
           <div class="stat-box"><strong id="userFollowersCount">0</strong><span data-key="followersLabel">Followers</span></div>
@@ -572,6 +581,69 @@
     <div class="chat-footer" style="position:relative;">
       <input type="text" id="commentInput" placeholder="कमेंट लिखें..." data-key-placeholder="commentPlaceholder" onkeypress="if(event.key==='Enter') postComment()">
       <button onclick="postComment()" data-key="postBtn">Post</button>
+    </div>
+  </div>
+
+  <!-- तीन डॉट (⋯) रील ऑप्शन्स मेनू -->
+  <div class="generic-modal-overlay" id="reelOptionsSheet" onclick="closeReelOptionsMenu()" style="align-items:flex-end; padding:0;">
+    <div class="generic-modal-card" onclick="event.stopPropagation()" style="width:100%; max-width:480px; border-radius:18px 18px 0 0; padding:14px 16px 24px; background:#14161f; border-top:1px solid #2d3242;">
+      <div style="width:38px; height:4px; background:#4b5563; border-radius:99px; margin:0 auto 12px;"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong style="font-size:15px; color:#fff;">⋯ Video Options</strong>
+        <button type="button" onclick="closeReelOptionsMenu()" style="background:none; border:none; color:#9ca3af; font-size:18px; cursor:pointer;">✕</button>
+      </div>
+      <div id="reelOptionsList" style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="report-option-btn" id="reelOptSaveBtn" onclick="reelOptionSave()">🔖 Save / Bookmark Reel</button>
+        <button type="button" class="report-option-btn" id="reelOptEditBtn" onclick="reelOptionEdit()" style="display:none;">✏️ Edit Caption</button>
+        <button type="button" class="report-option-btn" id="reelOptDeleteBtn" onclick="reelOptionDelete()" style="display:none; border-color:#ef4444; background:#3b1114; color:#fca5a5; font-weight:800;">🗑️ Delete Video (स्थायी रूप से हटाएँ)</button>
+        <button type="button" class="report-option-btn" id="reelOptReportBtn" onclick="reelOptionReport()">🛡️ Report / Block</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Creator Dashboard मॉडल (Facebook जैसा) -->
+  <div class="generic-modal-overlay" id="creatorDashboardModal" onclick="closeCreatorDashboardModal()">
+    <div class="generic-modal-card" onclick="event.stopPropagation()" style="max-width:440px; width:94%; max-height:85vh; overflow-y:auto; background:#11131a; border:1px solid #2d3242;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <strong style="font-size:16px; color:#fff;">📊 Creator Dashboard</strong>
+        <button type="button" onclick="closeCreatorDashboardModal()" style="background:none; border:none; color:#fff; font-size:18px; cursor:pointer;">✕</button>
+      </div>
+
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
+        <button type="button" class="ig-pill-btn active" id="cdFilter30Btn" onclick="setCreatorDashboardRange('30d')">30 days</button>
+        <button type="button" class="ig-pill-btn" id="cdFilter7Btn" onclick="setCreatorDashboardRange('7d')">7 days</button>
+        <button type="button" class="ig-pill-btn" id="cdFilterTodayBtn" onclick="setCreatorDashboardRange('today')">Today</button>
+      </div>
+
+      <div style="font-size:13px; font-weight:800; color:#e5e7eb; margin-bottom:8px;">Analytics</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px;">
+        <div style="background:#181b24; border:1px solid #2b2f3d; border-radius:12px; padding:12px;">
+          <div style="font-size:11px; color:#9ca3af;">Views</div>
+          <div id="cdViewsCount" style="font-size:20px; font-weight:800; color:#fff; margin-top:2px;">0</div>
+        </div>
+        <div style="background:#181b24; border:1px solid #2b2f3d; border-radius:12px; padding:12px;">
+          <div style="font-size:11px; color:#9ca3af;">Engagement (Likes)</div>
+          <div id="cdLikesCount" style="font-size:20px; font-weight:800; color:#fff; margin-top:2px;">0</div>
+        </div>
+        <div style="background:#181b24; border:1px solid #2b2f3d; border-radius:12px; padding:12px;">
+          <div style="font-size:11px; color:#9ca3af;">Follows</div>
+          <div id="cdFollowsCount" style="font-size:20px; font-weight:800; color:#4ade80; margin-top:2px;">0</div>
+        </div>
+        <div style="background:#181b24; border:1px solid #2b2f3d; border-radius:12px; padding:12px;">
+          <div style="font-size:11px; color:#9ca3af;">Uploaded Videos</div>
+          <div id="cdVideosCount" style="font-size:20px; font-weight:800; color:#60a5fa; margin-top:2px;">0</div>
+        </div>
+      </div>
+
+      <div style="font-size:13px; font-weight:800; color:#e5e7eb; margin-bottom:8px;">Content (Latest Post)</div>
+      <div id="cdLatestPostBox" style="background:#181b24; border:1px solid #2b2f3d; border-radius:12px; padding:12px; font-size:12px; color:#9ca3af; margin-bottom:14px;">
+        अभी कोई नया वीडियो उपलब्ध नहीं है।
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button type="button" onclick="closeCreatorDashboardModal(); navigateTab('create', document.querySelectorAll('.nav-tab')[2]);" style="flex:1; background:#1877f2; color:#fff; border:none; border-radius:10px; padding:10px; font-size:12.5px; font-weight:700; cursor:pointer;">＋ नया वीडियो बनाएं</button>
+        <button type="button" onclick="closeCreatorDashboardModal(); toggleUserSettingsDrawer();" style="flex:1; background:#262936; color:#fff; border:1px solid #374151; border-radius:10px; padding:10px; font-size:12.5px; font-weight:700; cursor:pointer;">⚙️ Settings</button>
+      </div>
     </div>
   </div>
 
