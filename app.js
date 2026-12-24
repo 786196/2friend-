@@ -3126,8 +3126,8 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   cmtObj.btn.onclick = (e) => { e.stopPropagation(); openComments(cmtObj.cnt, reelId); };
   const bmObj = makeSide("🔖", null, (e) => { e.stopPropagation(); toggleBookmark(bmObj.btn, reelId); }, bookmarkedVideosMap.has(String(reelId)) ? "bookmarked" : "", "bm-btn-" + reelId);
   const shrObj = makeSide("↗", null, (e) => { e.stopPropagation(); shareReel(reelId, vidId); });
-  const repObj = makeSide("🛡️", null, (e) => { e.stopPropagation(); openSafetyMenu(reelId, publicAuthor); }, "", "", "14px");
-  actions.appendChild(likeObj.wrap); actions.appendChild(cmtObj.wrap); actions.appendChild(bmObj.wrap); actions.appendChild(shrObj.wrap); actions.appendChild(repObj.wrap);
+  const moreObj = makeSide("⋯", null, (e) => { e.stopPropagation(); openReelOptionsMenu(reelId, publicAuthor, vidId); }, "", "", "20px");
+  actions.appendChild(likeObj.wrap); actions.appendChild(cmtObj.wrap); actions.appendChild(bmObj.wrap); actions.appendChild(shrObj.wrap); actions.appendChild(moreObj.wrap);
 
   const timelineWrap = document.createElement("div"); timelineWrap.className = "reel-timeline-wrap"; timelineWrap.onclick = (e) => e.stopPropagation();
   const timeRow = document.createElement("div"); timeRow.className = "reel-time-row";
@@ -3683,6 +3683,212 @@ function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = fals
     else if (tabName === "chat") closeIgChatThread();
     else if (tabName === "notifications") renderNotificationsList();
     else if (tabName === "profile") { renderProfileScreenForUser(viewingProfileUser || loggedInUser); renderBookmarkedVideos(); }
+  }
+}
+
+
+// ====== तीन डॉट (⋯) रील ऑप्शन्स और स्थायी डिलीट लॉजिक ======
+let activeReelMenuTarget = { reelId: "", author: "", videoId: "" };
+let activeCreatorDashRange = "30d";
+
+function openReelOptionsMenu(reelId, author, videoId = "") {
+  const cleanId = String(reelId || "");
+  const cleanAuthor = resolvePublicDisplayName(author || "");
+  activeReelMenuTarget = { reelId: cleanId, author: cleanAuthor, videoId: String(videoId || "") };
+
+  const me = resolvePublicDisplayName(loggedInUser || "User");
+  const isOwner = Boolean(cleanAuthor && cleanAuthor === me);
+  const isFounder = isFounderAccount(me);
+
+  const editBtn = document.getElementById("reelOptEditBtn");
+  const delBtn = document.getElementById("reelOptDeleteBtn");
+  const repBtn = document.getElementById("reelOptReportBtn");
+  const saveBtn = document.getElementById("reelOptSaveBtn");
+
+  if (saveBtn) {
+    saveBtn.textContent = bookmarkedVideosMap.has(cleanId)
+      ? "🔖 Remove from Saved / Bookmarks"
+      : "🔖 Save / Bookmark Reel";
+  }
+  if (editBtn) editBtn.style.display = isOwner ? "block" : "none";
+  if (delBtn) delBtn.style.display = (isOwner || isFounder) ? "block" : "none";
+  if (repBtn) repBtn.style.display = isOwner ? "none" : "block";
+
+  document.getElementById("reelOptionsSheet")?.classList.add("open");
+}
+
+function closeReelOptionsMenu() {
+  document.getElementById("reelOptionsSheet")?.classList.remove("open");
+}
+
+function reelOptionSave() {
+  const { reelId } = activeReelMenuTarget;
+  closeReelOptionsMenu();
+  if (!reelId) return;
+  const btn = document.getElementById("bm-btn-" + reelId);
+  toggleBookmark(btn, reelId);
+  showAppToast(bookmarkedVideosMap.has(String(reelId)) ? "🔖 वीडियो सेव हो गया है।" : "बुकमार्क से हटाया गया।");
+}
+
+function reelOptionEdit() {
+  const { reelId } = activeReelMenuTarget;
+  closeReelOptionsMenu();
+  if (!reelId) return;
+  const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
+  const descEl = slide ? slide.querySelector(".reel-desc") : null;
+  const currentCaption = descEl ? descEl.textContent.trim() : "";
+  const updated = prompt("नया कैप्शन लिखें:", currentCaption);
+  if (updated === null) return;
+  const cleanCaption = updated.trim();
+  if (!cleanCaption) return;
+  if (descEl) descEl.textContent = cleanCaption;
+  if (bookmarkedVideosMap.has(String(reelId))) {
+    const item = bookmarkedVideosMap.get(String(reelId));
+    item.caption = cleanCaption;
+    saveBookmarkedVideos();
+  }
+  showAppToast("✏️ कैप्शन अपडेट हो गया है।");
+}
+
+async function deleteVideoFromEverywhere(reelId, reason = "") {
+  const key = String(reelId || "");
+  if (!key) return;
+
+  // 1. Delete from Cloudflare D1 & R2 via Worker
+  if (!key.startsWith("local-")) {
+    try {
+      await safeWorkerFetch("/api/delete-video", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: key,
+          videoId: key,
+          reelId: key,
+          reason: reason || "User deleted own video",
+          requestedBy: resolvePublicDisplayName(loggedInUser || "User")
+        })
+      });
+    } catch (e) {}
+  }
+
+  // 2. Delete from Local IndexedDB cache if it's a local video
+  if (key.startsWith("local-db-")) {
+    const numericId = Number(key.replace("local-db-", ""));
+    if (Number.isFinite(numericId)) {
+      try {
+        const db = await openVideoDB();
+        db.transaction(STORE_NAME, "readwrite").objectStore(STORE_NAME).delete(numericId);
+      } catch (e) {}
+    }
+  }
+
+  // 3. Remove from Home Feed DOM & loadedRemoteReelIds
+  const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(key)}"]`);
+  if (slide) slide.remove();
+  loadedRemoteReelIds.delete(key);
+
+  // 4. Remove from Bookmarks
+  if (bookmarkedVideosMap.has(key)) {
+    bookmarkedVideosMap.delete(key);
+    saveBookmarkedVideos();
+  }
+
+  // 5. Refresh Feed Cache, Profile, Search, and Ads
+  invalidateServerFeedCache();
+  insertSixReelAdSlides();
+  renderProfileScreenForUser(viewingProfileUser || loggedInUser);
+  if (document.getElementById("view-search")?.classList.contains("active")) renderSearchScreen();
+  syncFeedPlaybackOnScroll();
+}
+
+async function reelOptionDelete() {
+  const { reelId } = activeReelMenuTarget;
+  closeReelOptionsMenu();
+  if (!reelId) return;
+  const ok = confirm("क्या आप अपना यह वीडियो हमेशा के लिए डिलीट करना चाहते हैं? यह हर जगह से हट जाएगा।");
+  if (!ok) return;
+  await deleteVideoFromEverywhere(reelId, "Deleted by owner/founder via 3-dot menu");
+  showAppToast("🗑️ वीडियो हर जगह से स्थायी रूप से डिलीट कर दिया गया है।");
+}
+
+function reelOptionReport() {
+  const { reelId, author } = activeReelMenuTarget;
+  closeReelOptionsMenu();
+  openSafetyMenu(reelId, author);
+}
+
+// Founder Moderation buttons (हिंसा / धार्मिक विरुद्ध / अश्लील)
+async function openFounderModerationDelete(reasonLabel) {
+  if (!isFounderAccount(loggedInUser)) {
+    showAppToast("यह सुविधा केवल 2friend founder के लिए है।");
+    return;
+  }
+  const targetId = currentActiveReelId || "";
+  if (!targetId) {
+    showAppToast("पहले होम फ़ीड पर वह वीडियो चलाएं जिसे हटाना है।");
+    return;
+  }
+  const ok = confirm(`क्या आप इस वीडियो को "${reasonLabel}" के तहत स्थायी रूप से डिलीट करना चाहते हैं?`);
+  if (!ok) return;
+  await deleteVideoFromEverywhere(targetId, reasonLabel);
+  showAppToast(`🗑️ वीडियो (${reasonLabel}) स्थायी रूप से डिलीट हो गया है।`);
+}
+
+// ====== Creator Dashboard (Facebook जैसा) ======
+function openCreatorDashboardModal() {
+  renderCreatorDashboardStats();
+  document.getElementById("creatorDashboardModal")?.classList.add("open");
+}
+
+function closeCreatorDashboardModal() {
+  document.getElementById("creatorDashboardModal")?.classList.remove("open");
+}
+
+function setCreatorDashboardRange(range) {
+  activeCreatorDashRange = range || "30d";
+  document.getElementById("cdFilter30Btn")?.classList.toggle("active", activeCreatorDashRange === "30d");
+  document.getElementById("cdFilter7Btn")?.classList.toggle("active", activeCreatorDashRange === "7d");
+  document.getElementById("cdFilterTodayBtn")?.classList.toggle("active", activeCreatorDashRange === "today");
+  renderCreatorDashboardStats();
+}
+
+function renderCreatorDashboardStats() {
+  const profileOwner = resolvePublicDisplayName(viewingProfileUser || loggedInUser || "User");
+  const userSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")).filter(
+    s => resolvePublicDisplayName(s.dataset.author || "") === profileOwner
+  );
+
+  let totalLikes = 0;
+  let totalComments = 0;
+  userSlides.forEach(s => {
+    const counts = s.querySelectorAll(".side-count");
+    if (counts[0]) totalLikes += parseInt(counts[0].textContent, 10) || 0;
+    if (counts[1]) totalComments += parseInt(counts[1].textContent, 10) || 0;
+  });
+
+  const followers = getFollowerCountForAuthor(profileOwner);
+  const viewsEl = document.getElementById("cdViewsCount");
+  const likesEl = document.getElementById("cdLikesCount");
+  const followsEl = document.getElementById("cdFollowsCount");
+  const vidsEl = document.getElementById("cdVideosCount");
+  const latestBox = document.getElementById("cdLatestPostBox");
+
+  if (viewsEl) viewsEl.textContent = String(totalLikes + totalComments);
+  if (likesEl) likesEl.textContent = String(totalLikes);
+  if (followsEl) followsEl.textContent = String(followers);
+  if (vidsEl) vidsEl.textContent = String(userSlides.length);
+
+  if (latestBox) {
+    if (userSlides.length === 0) {
+      latestBox.innerHTML = "अभी कोई नया वीडियो उपलब्ध नहीं है।";
+    } else {
+      const latest = userSlides[0];
+      const desc = latest.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
+      const counts = latest.querySelectorAll(".side-count");
+      const lCount = counts[0] ? (parseInt(counts[0].textContent, 10) || 0) : 0;
+      const cCount = counts[1] ? (parseInt(counts[1].textContent, 10) || 0) : 0;
+      latestBox.innerHTML = `<div style="font-weight:700; color:#fff; margin-bottom:4px;">${desc}</div><div style="font-size:11.5px; color:#9ca3af;">❤️ ${lCount} Likes &nbsp;•&nbsp; 💬 ${cCount} Comments</div>`;
+    }
   }
 }
 
