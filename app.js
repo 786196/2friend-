@@ -2054,7 +2054,12 @@ async function syncFollowToServer(targetUser, following) {
   return safeWorkerFetch("/api/follow", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ follower: loggedInUser, targetUser, following })
+    body: JSON.stringify({
+      follower: loggedInUser,
+      targetUser,
+      targetUid: targetUser,
+      following
+    })
   });
 }
 
@@ -3608,10 +3613,15 @@ async function checkAndSyncPushStatus(OneSignal) {
     if (label) label.innerText = isEnabled ? "Notifications On" : "Notifications";
     if (btn) btn.classList.toggle("enabled", isEnabled);
     if (isEnabled && OneSignal.User?.PushSubscription?.id) {
-      safeWorkerFetch("/api/push/register", {
+      safeWorkerFetch("/api/save-token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user: loggedInUser, playerId: OneSignal.User.PushSubscription.id, platform: "web-push" })
+        body: JSON.stringify({
+          user: loggedInUser,
+          subscriptionId: OneSignal.User.PushSubscription.id,
+          playerId: OneSignal.User.PushSubscription.id,
+          platform: "web-push"
+        })
       }).catch(() => {});
     }
   } catch (err) {}
