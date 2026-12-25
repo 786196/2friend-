@@ -102,7 +102,7 @@ function applyRepoLogoFallback() {
   });
 }
 
-async function safeWorkerFetch(path, options = {}, timeoutMs = 8000) {
+async function safeWorkerFetch(path, options = {}, timeoutMs = 20000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
