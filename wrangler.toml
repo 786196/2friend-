@@ -1,4 +1,14 @@
+
+
 name = "still-star-01fc"
 main = "src/worker.js"
 compatibility_date = "2026-12-01"
 
+[[d1_databases]]
+binding = "DB"
+database_name = "2friend-db"
+database_id = "965808d4-319f-428e-b9d0-195079f90829"
+
+[[r2_buckets]]
+binding = "VIDEOS_BUCKET"
+bucket_name = "2friend"
