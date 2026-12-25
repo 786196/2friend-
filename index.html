@@ -770,7 +770,7 @@
 
       try {
         const idToken = await user.getIdToken(true);
-        const res = await fetch(`${window.WORKER_BASE_URL}/api/admin/broadcast-notification`, {
+        const res = await fetch(`${window.WORKER_BASE_URL}/api/notifications/broadcast`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
