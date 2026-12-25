@@ -110,7 +110,8 @@ async function safeWorkerFetch(path, options = {}, timeoutMs = 8000) {
       signal: controller.signal,
     });
     if (res.status === 401 || res.status === 403) {
-      return { ok: false, unauthorized: true, status: res.status, data: null };
+      const errData = await res.json().catch(() => null);
+      return { ok: false, unauthorized: true, status: res.status, data: errData };
     }
     const data = await res.json().catch(() => null);
     return { ok: res.ok, unauthorized: false, status: res.status, data };
@@ -1880,7 +1881,15 @@ async function uploadVideo(file, audioMeta = {}) {
     formData.append("type", "story");
   }
 
-  const res = await fetch(`${API_BASE}/api/upload-video`, { method: "POST", body: formData });
+  const headers = {};
+  if (window.firebaseAuth && window.firebaseAuth.currentUser) {
+    try {
+      const token = await window.firebaseAuth.currentUser.getIdToken(true);
+      headers["Authorization"] = "Bearer " + token;
+    } catch (e) {}
+  }
+
+  const res = await fetch(`${API_BASE}/api/upload-video`, { method: "POST", headers, body: formData });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok || payload.ok === false) throw new Error(payload.error || `Upload error: ${res.status}`);
   return payload;
@@ -3140,7 +3149,6 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   seekFill.appendChild(seekThumb); seekTrack.appendChild(seekFill); seekBar.appendChild(seekTrack);
   timelineWrap.appendChild(timeRow); timelineWrap.appendChild(seekBar);
 
-  // ====== सिर्फ़ 2friend founder को दिखने वाला सीधा Delete (🗑️) बटन ======
   if (isFounderAccount(loggedInUser)) {
     const founderDelBtn = document.createElement("button");
     founderDelBtn.type = "button";
@@ -3641,8 +3649,12 @@ async function triggerEnableNotificationsFromProfile() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "2friend", message: cleanMsg })
     });
-    if (res.ok) showAppToast("📢 नोटिफिकेशन सभी यूज़र्स को भेज दिया गया है!");
-    else showAppToast("⚠️ नोटिफिकेशन नहीं भेजा जा सका। कृपया दुबारा लॉगिन करके प्रयास करें।");
+    if (res.ok) {
+      showAppToast("📢 नोटिफिकेशन सभी यूज़र्स को भेज दिया गया है!");
+    } else {
+      const errDetail = (res.data && res.data.error) ? res.data.error : `Status: ${res.status}`;
+      showAppToast(`⚠️ नोटिफिकेशन फेल (${errDetail})`);
+    }
     return;
   }
 
@@ -3736,8 +3748,6 @@ function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = fals
   }
 }
 
-
-// ====== तीन डॉट (⋯) रील ऑप्शन्स और स्थायी डिलीट लॉजिक ======
 let activeReelMenuTarget = { reelId: "", author: "", videoId: "" };
 let activeCreatorDashRange = "30d";
 
@@ -3804,7 +3814,6 @@ async function deleteVideoFromEverywhere(reelId, reason = "") {
   const key = String(reelId || "");
   if (!key) return;
 
-  // 1. Delete from Cloudflare D1 & R2 via Worker
   if (!key.startsWith("local-")) {
     try {
       await safeWorkerFetch("/api/delete-video", {
@@ -3821,7 +3830,6 @@ async function deleteVideoFromEverywhere(reelId, reason = "") {
     } catch (e) {}
   }
 
-  // 2. Delete from Local IndexedDB cache if it's a local video
   if (key.startsWith("local-db-")) {
     const numericId = Number(key.replace("local-db-", ""));
     if (Number.isFinite(numericId)) {
@@ -3832,18 +3840,15 @@ async function deleteVideoFromEverywhere(reelId, reason = "") {
     }
   }
 
-  // 3. Remove from Home Feed DOM & loadedRemoteReelIds
   const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(key)}"]`);
   if (slide) slide.remove();
   loadedRemoteReelIds.delete(key);
 
-  // 4. Remove from Bookmarks
   if (bookmarkedVideosMap.has(key)) {
     bookmarkedVideosMap.delete(key);
     saveBookmarkedVideos();
   }
 
-  // 5. Refresh Feed Cache, Profile, Search, and Ads
   invalidateServerFeedCache();
   insertSixReelAdSlides();
   renderProfileScreenForUser(viewingProfileUser || loggedInUser);
@@ -3867,7 +3872,6 @@ function reelOptionReport() {
   openSafetyMenu(reelId, author);
 }
 
-// Founder Moderation buttons (हिंसा / धार्मिक विरुद्ध / अश्लील)
 async function openFounderModerationDelete(reasonLabel) {
   if (!isFounderAccount(loggedInUser)) {
     showAppToast("यह सुविधा केवल 2friend founder के लिए है।");
@@ -3914,7 +3918,6 @@ async function openFounderDeleteForVideo(reelId, author) {
   showAppToast(`🗑️ वीडियो (${reasonLabel}) स्थायी रूप से डिलीट हो गया है।`);
 }
 
-// ====== Creator Dashboard (Facebook जैसा) ======
 function openCreatorDashboardModal() {
   renderCreatorDashboardStats();
   document.getElementById("creatorDashboardModal")?.classList.add("open");
