@@ -3337,6 +3337,12 @@ window.addEventListener("popstate", () => {
     }
     const activeTabEl = document.querySelector(".screen-view.active");
     if (activeTabEl && activeTabEl.id !== "view-home") {
+      if (lastVisitedTab === "profile" && activeTabEl.id === "view-create") {
+        lastVisitedTab = "home";
+        navigateTab("profile", document.querySelectorAll(".nav-tab")[5], false, true);
+        try { window.history.pushState({ twofriendTab: "profile" }, ""); } catch (e) {}
+        return;
+      }
       navigateTab("home", document.querySelectorAll(".nav-tab")[0], false, true);
       try { window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
       return;
@@ -3612,6 +3618,24 @@ async function checkAndSyncPushStatus(OneSignal) {
 }
 
 async function triggerEnableNotificationsFromProfile() {
+  if (isFounderAccount(loggedInUser)) {
+    const msg = prompt("सभी 2friend यूज़र्स को भेजने के लिए नोटिफिकेशन मैसेज लिखें:");
+    if (msg === null) return;
+    const cleanMsg = msg.trim();
+    if (!cleanMsg) {
+      showAppToast("कृपया कोई मैसेज लिखें।");
+      return;
+    }
+    const res = await safeWorkerFetch("/api/notifications/broadcast", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "2friend", message: cleanMsg })
+    });
+    if (res.ok) showAppToast("📢 नोटिफिकेशन सभी यूज़र्स को भेज दिया गया है!");
+    else showAppToast("⚠️ नोटिफिकेशन नहीं भेजा जा सका। कृपया दुबारा लॉगिन करके प्रयास करें।");
+    return;
+  }
+
   pushPromptRequested = true;
   if (!window.OneSignalDeferred) return;
   window.OneSignalDeferred.push(async function(OneSignal) {
@@ -3666,8 +3690,17 @@ function applyLanguage() {
   renderStoriesBar();
 }
 
+let lastVisitedTab = "home";
+
 function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = false) {
-  if (!fromPopState && tabName !== "home") { try { window.history.pushState({ twofriendTab: tabName }, ""); } catch (e) {} }
+  const currentActive = document.querySelector(".screen-view.active");
+  if (!fromPopState && currentActive && currentActive.id) {
+    const curName = currentActive.id.replace("view-", "");
+    if (curName && curName !== tabName) {
+      lastVisitedTab = curName;
+    }
+  }
+  if (!fromPopState && tabName !== "home") { try { window.history.pushState({ twofriendTab: tabName, fromTab: lastVisitedTab }, ""); } catch (e) {} }
   if (tabName !== "home") exitFeedFullscreen();
   stopRoyaltyFreeAudio();
   document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
@@ -3850,7 +3883,7 @@ async function openFounderDeleteForVideo(reelId, author) {
   if (!cleanId) return;
 
   const choice = prompt(
-    `यूज़र: ${author}\nइस वीडियो को डिलीट करने का कारण चुनें (1, 2 या 3 लिखें):\n1 = हिंसा वाला वीडियो\n2 = धार्मिक विरुद्ध वीडियो\n3 = अश्लील कंटेंट`
+    `यूज़र: ${author}\nइस वीडियो को डिलीट करने का कारण चुनें (1, 2, 3 या 4 लिखें):\n1 = हिंसा वाला वीडियो\n2 = धार्मिक विरुद्ध वीडियो\n3 = अश्लील कंटेंट\n4 = गलती से वीडियो डल गया है, उसे डिलीट करें`
   );
   if (choice === null) return;
 
@@ -3858,8 +3891,9 @@ async function openFounderDeleteForVideo(reelId, author) {
   if (choice.trim() === "1") reasonLabel = "हिंसा वाला वीडियो";
   else if (choice.trim() === "2") reasonLabel = "धार्मिक विरुद्ध वीडियो";
   else if (choice.trim() === "3") reasonLabel = "अश्लील कंटेंट";
+  else if (choice.trim() === "4") reasonLabel = "गलती से वीडियो डल गया है, उसे डिलीट करें";
   else {
-    showAppToast("कृपया केवल 1, 2 या 3 चुनें।");
+    showAppToast("कृपया केवल 1, 2, 3 या 4 चुनें।");
     return;
   }
 
