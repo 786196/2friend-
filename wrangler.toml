@@ -1,1 +1,4 @@
+name = "still-star-01fc"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
 
