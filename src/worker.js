@@ -1,9 +1,8 @@
-
 import { handleMediaRoutes, cleanupExpiredStories } from "./media.js";
 import { handleUserRoutes } from "./users.js";
 
 let firebaseCertsCache = { keys: null, expiresAt: 0 };
-const schemaPromises = new WeakMap();
+let schemaReady = false;
 
 const FOUNDER_NAME = "2friend founder";
 const DB_BATCH_CHUNK = 25;
@@ -268,65 +267,59 @@ async function ensureColumn(db, table, column, definition) {
 }
 
 async function ensureSchema(db) {
-  let pending = schemaPromises.get(db);
-  if (!pending) {
-    pending = (async () => {
-      const tables = [
-        `CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT NOT NULL DEFAULT '',display_name TEXT NOT NULL DEFAULT '',bio TEXT DEFAULT '',avatar_url TEXT DEFAULT '',cover_url TEXT DEFAULT '',updated_at INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS videos(id TEXT PRIMARY KEY,user_id TEXT NOT NULL DEFAULT '',username TEXT NOT NULL DEFAULT '',display_name TEXT NOT NULL DEFAULT '',title TEXT DEFAULT '',caption TEXT DEFAULT '',r2_key TEXT DEFAULT '',video_url TEXT DEFAULT '',duration_sec INTEGER DEFAULT 0,resolution TEXT DEFAULT 'auto',likes_count INTEGER DEFAULT 0,views_count INTEGER DEFAULT 0,comments_count INTEGER DEFAULT 0,created_at INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS stories(id TEXT PRIMARY KEY,user_id TEXT NOT NULL DEFAULT '',username TEXT NOT NULL DEFAULT '',display_name TEXT NOT NULL DEFAULT '',caption TEXT DEFAULT '',r2_key TEXT NOT NULL DEFAULT '',media_url TEXT NOT NULL DEFAULT '',duration_sec INTEGER DEFAULT 0,resolution TEXT DEFAULT 'auto',created_at INTEGER NOT NULL DEFAULT 0,expires_at INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS comments(id TEXT PRIMARY KEY,video_id TEXT NOT NULL DEFAULT '',user_id TEXT NOT NULL DEFAULT '',display_name TEXT NOT NULL DEFAULT '',text TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS presence(user_id TEXT PRIMARY KEY,display_name TEXT NOT NULL DEFAULT '',username TEXT NOT NULL DEFAULT '',avatar_url TEXT DEFAULT '',last_seen INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY,sender_id TEXT NOT NULL DEFAULT '',sender_name TEXT NOT NULL DEFAULT '',receiver_id TEXT NOT NULL DEFAULT '',receiver_name TEXT NOT NULL DEFAULT '',text TEXT NOT NULL DEFAULT '',reply_to_id TEXT NOT NULL DEFAULT '',reply_to_text TEXT NOT NULL DEFAULT '',reply_to_sender TEXT NOT NULL DEFAULT '',reactions_json TEXT NOT NULL DEFAULT '{}',is_deleted INTEGER NOT NULL DEFAULT 0,deleted_at INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS video_likes(video_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(video_id,user_id))`,
-        `CREATE TABLE IF NOT EXISTS notification_tokens(user_id TEXT PRIMARY KEY,subscription_id TEXT NOT NULL,updated_at INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,recipient_id TEXT NOT NULL,type TEXT NOT NULL,video_id TEXT NOT NULL DEFAULT '',actor_id TEXT NOT NULL DEFAULT '',actor_name TEXT NOT NULL DEFAULT '',message TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL DEFAULT 0,is_read INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS rewards(user_key TEXT PRIMARY KEY,id TEXT NOT NULL,user_name TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 20,approved INTEGER NOT NULL DEFAULT 0,paytm TEXT NOT NULL DEFAULT '',paid INTEGER NOT NULL DEFAULT 0,reward_count INTEGER NOT NULL DEFAULT 0,is_deleted INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS reward_events(id TEXT PRIMARY KEY,user_key TEXT NOT NULL,user_name TEXT NOT NULL,day_key TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,paid INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS bookmarks(user_id TEXT NOT NULL,reel_id TEXT NOT NULL,created_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,reel_id))`,
-        `CREATE TABLE IF NOT EXISTS followers(follower_id TEXT NOT NULL,following_id TEXT NOT NULL,created_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(follower_id,following_id))`,
-        `CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,reporter_id TEXT NOT NULL,target_type TEXT NOT NULL DEFAULT 'video',target_id TEXT NOT NULL,reason TEXT NOT NULL,created_at INTEGER NOT NULL DEFAULT 0)`,
-        `CREATE TABLE IF NOT EXISTS daily_usage(user_id TEXT NOT NULL,day_key TEXT NOT NULL,display_name TEXT NOT NULL DEFAULT '',active_seconds INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,day_key))`
-      ];
-      for (const query of tables) await db.prepare(query).run();
+  if (schemaReady) return;
+  const tables = [
+    `CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT NOT NULL DEFAULT '',display_name TEXT NOT NULL DEFAULT '',bio TEXT DEFAULT '',avatar_url TEXT DEFAULT '',cover_url TEXT DEFAULT '',updated_at INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS videos(id TEXT PRIMARY KEY,user_id TEXT NOT NULL DEFAULT '',username TEXT NOT NULL DEFAULT '',display_name TEXT NOT NULL DEFAULT '',title TEXT DEFAULT '',caption TEXT DEFAULT '',r2_key TEXT DEFAULT '',video_url TEXT DEFAULT '',duration_sec INTEGER DEFAULT 0,resolution TEXT DEFAULT 'auto',likes_count INTEGER DEFAULT 0,views_count INTEGER DEFAULT 0,comments_count INTEGER DEFAULT 0,created_at INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS stories(id TEXT PRIMARY KEY,user_id TEXT NOT NULL DEFAULT '',username TEXT NOT NULL DEFAULT '',display_name TEXT NOT NULL DEFAULT '',caption TEXT DEFAULT '',r2_key TEXT NOT NULL DEFAULT '',media_url TEXT NOT NULL DEFAULT '',duration_sec INTEGER DEFAULT 0,resolution TEXT DEFAULT 'auto',created_at INTEGER NOT NULL DEFAULT 0,expires_at INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS comments(id TEXT PRIMARY KEY,video_id TEXT NOT NULL DEFAULT '',user_id TEXT NOT NULL DEFAULT '',display_name TEXT NOT NULL DEFAULT '',text TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS presence(user_id TEXT PRIMARY KEY,display_name TEXT NOT NULL DEFAULT '',username TEXT NOT NULL DEFAULT '',avatar_url TEXT DEFAULT '',last_seen INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY,sender_id TEXT NOT NULL DEFAULT '',sender_name TEXT NOT NULL DEFAULT '',receiver_id TEXT NOT NULL DEFAULT '',receiver_name TEXT NOT NULL DEFAULT '',text TEXT NOT NULL DEFAULT '',reply_to_id TEXT NOT NULL DEFAULT '',reply_to_text TEXT NOT NULL DEFAULT '',reply_to_sender TEXT NOT NULL DEFAULT '',reactions_json TEXT NOT NULL DEFAULT '{}',is_deleted INTEGER NOT NULL DEFAULT 0,deleted_at INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS video_likes(video_id TEXT NOT NULL,user_id TEXT NOT NULL,created_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(video_id,user_id))`,
+    `CREATE TABLE IF NOT EXISTS notification_tokens(user_id TEXT PRIMARY KEY,subscription_id TEXT NOT NULL,updated_at INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,recipient_id TEXT NOT NULL,type TEXT NOT NULL,video_id TEXT NOT NULL DEFAULT '',actor_id TEXT NOT NULL DEFAULT '',actor_name TEXT NOT NULL DEFAULT '',message TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL DEFAULT 0,is_read INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS rewards(user_key TEXT PRIMARY KEY,id TEXT NOT NULL,user_name TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 20,approved INTEGER NOT NULL DEFAULT 0,paytm TEXT NOT NULL DEFAULT '',paid INTEGER NOT NULL DEFAULT 0,reward_count INTEGER NOT NULL DEFAULT 0,is_deleted INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS reward_events(id TEXT PRIMARY KEY,user_key TEXT NOT NULL,user_name TEXT NOT NULL,day_key TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,paid INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS bookmarks(user_id TEXT NOT NULL,reel_id TEXT NOT NULL,created_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,reel_id))`,
+    `CREATE TABLE IF NOT EXISTS followers(follower_id TEXT NOT NULL,following_id TEXT NOT NULL,created_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(follower_id,following_id))`,
+    `CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,reporter_id TEXT NOT NULL,target_type TEXT NOT NULL DEFAULT 'video',target_id TEXT NOT NULL,reason TEXT NOT NULL,created_at INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS daily_usage(user_id TEXT NOT NULL,day_key TEXT NOT NULL,display_name TEXT NOT NULL DEFAULT '',active_seconds INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,day_key))`
+  ];
+  for (const query of tables) await db.prepare(query).run();
 
-      const migrations = [
-        ["rewards", "user_key", "TEXT NOT NULL DEFAULT ''"], ["rewards", "id", "TEXT NOT NULL DEFAULT ''"],
-        ["rewards", "user_name", "TEXT NOT NULL DEFAULT ''"], ["rewards", "amount", "INTEGER NOT NULL DEFAULT 20"],
-        ["rewards", "approved", "INTEGER NOT NULL DEFAULT 0"], ["rewards", "paytm", "TEXT NOT NULL DEFAULT ''"],
-        ["rewards", "paid", "INTEGER NOT NULL DEFAULT 0"], ["rewards", "reward_count", "INTEGER NOT NULL DEFAULT 0"],
-        ["rewards", "is_deleted", "INTEGER NOT NULL DEFAULT 0"], ["rewards", "updated_at", "INTEGER NOT NULL DEFAULT 0"],
-        ["videos", "username", "TEXT NOT NULL DEFAULT ''"], ["videos", "display_name", "TEXT NOT NULL DEFAULT ''"],
-        ["videos", "title", "TEXT DEFAULT ''"], ["videos", "caption", "TEXT DEFAULT ''"],
-        ["videos", "r2_key", "TEXT DEFAULT ''"], ["videos", "video_url", "TEXT DEFAULT ''"],
-        ["videos", "duration_sec", "INTEGER DEFAULT 0"], ["videos", "resolution", "TEXT DEFAULT 'auto'"],
-        ["videos", "likes_count", "INTEGER DEFAULT 0"], ["videos", "views_count", "INTEGER DEFAULT 0"],
-        ["videos", "comments_count", "INTEGER DEFAULT 0"], ["videos", "created_at", "INTEGER NOT NULL DEFAULT 0"],
-        ["stories", "username", "TEXT NOT NULL DEFAULT ''"], ["stories", "display_name", "TEXT NOT NULL DEFAULT ''"],
-        ["stories", "caption", "TEXT DEFAULT ''"], ["stories", "r2_key", "TEXT NOT NULL DEFAULT ''"],
-        ["stories", "media_url", "TEXT NOT NULL DEFAULT ''"], ["stories", "duration_sec", "INTEGER DEFAULT 0"],
-        ["stories", "resolution", "TEXT DEFAULT 'auto'"], ["stories", "created_at", "INTEGER NOT NULL DEFAULT 0"],
-        ["stories", "expires_at", "INTEGER NOT NULL DEFAULT 0"]
-      ];
-      for (const [table, column, definition] of migrations) await ensureColumn(db, table, column, definition);
+  const migrations = [
+    ["rewards", "user_key", "TEXT NOT NULL DEFAULT ''"], ["rewards", "id", "TEXT NOT NULL DEFAULT ''"],
+    ["rewards", "user_name", "TEXT NOT NULL DEFAULT ''"], ["rewards", "amount", "INTEGER NOT NULL DEFAULT 20"],
+    ["rewards", "approved", "INTEGER NOT NULL DEFAULT 0"], ["rewards", "paytm", "TEXT NOT NULL DEFAULT ''"],
+    ["rewards", "paid", "INTEGER NOT NULL DEFAULT 0"], ["rewards", "reward_count", "INTEGER NOT NULL DEFAULT 0"],
+    ["rewards", "is_deleted", "INTEGER NOT NULL DEFAULT 0"], ["rewards", "updated_at", "INTEGER NOT NULL DEFAULT 0"],
+    ["videos", "username", "TEXT NOT NULL DEFAULT ''"], ["videos", "display_name", "TEXT NOT NULL DEFAULT ''"],
+    ["videos", "title", "TEXT DEFAULT ''"], ["videos", "caption", "TEXT DEFAULT ''"],
+    ["videos", "r2_key", "TEXT DEFAULT ''"], ["videos", "video_url", "TEXT DEFAULT ''"],
+    ["videos", "duration_sec", "INTEGER DEFAULT 0"], ["videos", "resolution", "TEXT DEFAULT 'auto'"],
+    ["videos", "likes_count", "INTEGER DEFAULT 0"], ["videos", "views_count", "INTEGER DEFAULT 0"],
+    ["videos", "comments_count", "INTEGER DEFAULT 0"], ["videos", "created_at", "INTEGER NOT NULL DEFAULT 0"],
+    ["stories", "username", "TEXT NOT NULL DEFAULT ''"], ["stories", "display_name", "TEXT NOT NULL DEFAULT ''"],
+    ["stories", "caption", "TEXT DEFAULT ''"], ["stories", "r2_key", "TEXT NOT NULL DEFAULT ''"],
+    ["stories", "media_url", "TEXT NOT NULL DEFAULT ''"], ["stories", "duration_sec", "INTEGER DEFAULT 0"],
+    ["stories", "resolution", "TEXT DEFAULT 'auto'"], ["stories", "created_at", "INTEGER NOT NULL DEFAULT 0"],
+    ["stories", "expires_at", "INTEGER NOT NULL DEFAULT 0"]
+  ];
+  for (const [table, column, definition] of migrations) await ensureColumn(db, table, column, definition);
 
-      const indexes = [
-        "CREATE INDEX IF NOT EXISTS idx_videos_created ON videos(created_at)",
-        "CREATE INDEX IF NOT EXISTS idx_videos_user_created ON videos(user_id,created_at)",
-        "CREATE INDEX IF NOT EXISTS idx_stories_expires ON stories(expires_at,created_at)",
-        "CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id,created_at)",
-        "CREATE INDEX IF NOT EXISTS idx_comments_video ON comments(video_id,created_at)",
-        "CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id,receiver_id,created_at)",
-        "CREATE INDEX IF NOT EXISTS idx_daily_usage_day ON daily_usage(day_key,active_seconds)",
-        "CREATE INDEX IF NOT EXISTS idx_reward_events_user ON reward_events(user_key,created_at)",
-        "CREATE INDEX IF NOT EXISTS idx_reports_target ON reports(target_type,target_id,created_at)"
-      ];
-      for (const query of indexes) await db.prepare(query).run();
-    })();
-    schemaPromises.set(db, pending);
-    pending.catch(() => schemaPromises.delete(db));
-  }
-  await pending;
+  const indexes = [
+    "CREATE INDEX IF NOT EXISTS idx_videos_created ON videos(created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_videos_user_created ON videos(user_id,created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_stories_expires ON stories(expires_at,created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id,created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_comments_video ON comments(video_id,created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id,receiver_id,created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_daily_usage_day ON daily_usage(day_key,active_seconds)",
+    "CREATE INDEX IF NOT EXISTS idx_reward_events_user ON reward_events(user_key,created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_reports_target ON reports(target_type,target_id,created_at)"
+  ];
+  for (const query of indexes) await db.prepare(query).run();
+  schemaReady = true;
 }
 
 async function verifyFirebaseAuthOptional(req, env) {
