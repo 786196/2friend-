@@ -706,7 +706,7 @@
     window.WORKER_BASE_URL = window.WORKER_BASE_URL || "https://still-star-01fc.sanchirawat786.workers.dev";
     const FOUNDER_UIDS = ["8AKRAcHGbtax2UQDT76XWJPaDFI3"];
 
-    function isFounderAccount(currentUser) {
+    function isFounderFirebaseUser(currentUser) {
       if (!currentUser) return false;
       const uid = currentUser.uid || "";
       const name = (currentUser.displayName || "").trim().toLowerCase();
@@ -719,7 +719,7 @@
       const deleteBtn = document.getElementById("profileDeleteAccountBtn");
       const broadcastPanel = document.getElementById("founderBroadcastPanel");
 
-      const isFounder = isFounderAccount(currentUser);
+      const isFounder = isFounderFirebaseUser(currentUser);
 
       if (!isOwnProfile || isFounder) {
         if (safetyBox) safetyBox.style.display = "none";
@@ -746,7 +746,7 @@
       const statusEl = document.getElementById("broadcastStatusMsg");
       const btn = document.getElementById("broadcastSendBtn");
 
-      if (!user || !isFounderAccount(user)) {
+      if (!user || !isFounderFirebaseUser(user)) {
         alert("सिर्फ़ 2friend founder ही सभी यूज़र्स को नोटिफिकेशन भेज सकते हैं।");
         return;
       }
@@ -821,7 +821,7 @@
         return;
       }
 
-      if (isFounderAccount(user)) {
+      if (isFounderFirebaseUser(user)) {
         alert("Founder/Admin account cannot be deleted.");
         return;
       }
