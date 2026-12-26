@@ -1,6 +1,6 @@
 // ==========================================
-// 2friend — app-feed.js
-// (Ads Visibility, Royalty-Free Audio, Fullscreen, Play/Pause & Share)
+// 2friend — app-feed.js (Complete with Videos Sync)
+// (Ads Visibility, Royalty-Free Audio, Fullscreen, Play/Pause, Share & D1/R2 Videos Feed)
 // ==========================================
 
 function isFourDaysAdEligible() {
@@ -257,3 +257,136 @@ async function shareReel(reelId, videoId) {
   showAppToast("लिंक: " + shareUrl);
 }
 
+// ==========================================
+// 2friend — Cloudflare D1/R2 से वीडियो वापस लोड करना
+// ==========================================
+
+function invalidateServerFeedCache() {
+  try { localStorage.removeItem(SERVER_FEED_CACHE_KEY); } catch (e) {}
+}
+
+function renderVideosIntoHomeFeed(videos) {
+  const container = document.getElementById("reelsFeedContainer");
+  if (!container) return;
+
+  if (!Array.isArray(videos) || videos.length === 0) {
+    container.innerHTML = `
+      <div id="reelsFeedEmptyState" style="height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; color:#9ca3af; gap:10px;">
+        <div style="font-size:36px;">🎬</div>
+        <div style="font-size:15px; font-weight:700; color:#f3f4f6;">अभी कोई वीडियो नहीं मिला</div>
+        <div style="font-size:12.5px; max-width:260px;">नीचे <strong>+</strong> बटन से अपना वीडियो अपलोड करें।</div>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = "";
+  videos.forEach((v, idx) => {
+    const reelId = String(v.id || v.video_id || ("vid_" + idx));
+    const author = resolvePublicDisplayName(v.author || v.user || v.username || "User");
+    const caption = String(v.caption || v.title || v.desc || "");
+    const rawUrl = String(v.url || v.video_url || v.videoUrl || "");
+    const videoSrc = rawUrl.startsWith("http") ? rawUrl : (rawUrl ? `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}` : "");
+    if (!videoSrc) return;
+
+    const vidId = `reelVid_${idx}`;
+    const ctrlId = `reelCtrl_${idx}`;
+    const spkId = `reelSpk_${idx}`;
+
+    const slide = document.createElement("div");
+    slide.className = "reel-slide";
+    slide.dataset.reelId = reelId;
+    slide.dataset.author = author;
+    slide.dataset.audioTrack = v.audioTrack || v.audio_track || "none";
+    slide.dataset.audioMode = v.audioMode || v.audio_mode || "both";
+
+    slide.innerHTML = `
+      <video id="${vidId}" class="reel-video" data-video-src="${videoSrc}" src="${idx < MAX_PRELOAD_VIDEOS ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < MAX_PRELOAD_VIDEOS ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
+      <div id="${ctrlId}" class="play-pause-overlay" style="display:flex;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</div>
+      <div class="reel-info">
+        <div class="reel-author-row">
+          <strong class="reel-author">${author}</strong>
+          <button type="button" class="follow-chip" style="background:#ff2a6d;color:#fff;">Follow</button>
+        </div>
+        <div class="reel-desc">${caption}</div>
+      </div>
+      <div class="reel-actions">
+        <button type="button" id="${spkId}" class="reel-action-btn" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">🔊</button>
+        <button type="button" class="reel-action-btn" onclick="shareReel('${reelId}', '${vidId}')">↗</button>
+      </div>
+    `;
+    container.appendChild(slide);
+  });
+
+  renderVideosIntoProfileGrid(videos);
+}
+
+function renderVideosIntoProfileGrid(videos) {
+  const activeUser = resolvePublicDisplayName(window.viewingProfileUser || window.loggedInUser || "User");
+  const isFounder = isFounderAccount(activeUser);
+  const myVideos = videos.filter(v => resolvePublicDisplayName(v.author || v.user || v.username || "") === activeUser);
+
+  const postCountEl = document.getElementById("userPostCount");
+  const ownCountEl = document.getElementById("profileOwnVideosCount");
+  const ownListEl = document.getElementById("profileOwnVideosList");
+
+  if (postCountEl) postCountEl.innerText = String(myVideos.length);
+  if (ownCountEl) ownCountEl.innerText = String(myVideos.length);
+
+  if (ownListEl) {
+    ownListEl.innerHTML = "";
+    if (myVideos.length === 0) {
+      ownListEl.innerHTML = `<div style="font-size:12px; color:#888; padding:8px 0;">अभी कोई वीडियो अपलोड नहीं किया गया है।</div>`;
+    } else {
+      myVideos.forEach(v => {
+        const rawUrl = String(v.url || v.video_url || v.videoUrl || "");
+        const src = rawUrl.startsWith("http") ? rawUrl : (rawUrl ? `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}` : "");
+        const card = document.createElement("div");
+        card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
+        card.innerHTML = `<video src="${src}" playsinline muted preload="metadata" style="width:100%; height:140px; object-fit:cover; display:block;"></video>`;
+        ownListEl.appendChild(card);
+      });
+    }
+  }
+
+  const dlCountEl = document.getElementById("profileDownloadedVideosCount");
+  const dlListEl = document.getElementById("profileDownloadedVideosList");
+  if (isFounder && dlCountEl && dlListEl) {
+    dlCountEl.innerText = String(videos.length);
+    dlListEl.innerHTML = "";
+    videos.forEach(v => {
+      const rawUrl = String(v.url || v.video_url || v.videoUrl || "");
+      const src = rawUrl.startsWith("http") ? rawUrl : (rawUrl ? `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}` : "");
+      const card = document.createElement("div");
+      card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
+      card.innerHTML = `<video src="${src}" playsinline muted preload="metadata" style="width:100%; height:120px; object-fit:cover; display:block;"></video>`;
+      dlListEl.appendChild(card);
+    });
+  }
+}
+
+async function syncFeedFromD1AndR2() {
+  const endpoints = ["/api/feed", "/api/videos", "/api/reels"];
+  let videos = [];
+
+  for (const ep of endpoints) {
+    const res = await safeWorkerFetch(ep, {}, 15000);
+    if (res.ok && res.data) {
+      const list = Array.isArray(res.data) ? res.data : (res.data.videos || res.data.reels || res.data.feed || []);
+      if (Array.isArray(list) && list.length > 0) {
+        videos = list;
+        break;
+      }
+    }
+  }
+
+  if (videos.length > 0) {
+    window.__twofriendAllVideos = videos;
+    try { localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ ts: Date.now(), videos })); } catch (e) {}
+    renderVideosIntoHomeFeed(videos);
+  }
+  return videos;
+}
+
+window.addEventListener("load", () => {
+  syncFeedFromD1AndR2();
+});
