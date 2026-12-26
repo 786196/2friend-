@@ -147,18 +147,30 @@ function applyFourDayAdVisibility() {
     el.style.display = eligible ? '' : 'none';
   });
 }
+
 let authMode = "signup";
+let googleInitAttempts = 0;
+
 function initGoogleSignInSmooth() {
   try {
+    const btnBox = document.getElementById("googleSignInBtnBox");
+    const hasRendered = btnBox && Boolean(btnBox.querySelector("iframe, div[role='button'], button"));
+    if (btnBox && !hasRendered) {
+      delete btnBox.dataset.rendered;
+    }
+
     if (window.google && window.google.accounts && window.google.accounts.id) {
-      window.google.accounts.id.initialize({
-        client_id: "857463414976-qe5jfut213pj6mmjvml1hasmicc255q2.apps.googleusercontent.com",
-        callback: handleGoogleCredentialResponse,
-        auto_select: false,
-        ux_mode: "popup",
-        use_fedcm_for_prompt: false
-      });
-      const btnBox = document.getElementById("googleSignInBtnBox");
+      if (!window.__twofriendGsiInitialized) {
+        window.google.accounts.id.initialize({
+          client_id: "857463414976-qe5jfut213pj6mmjvml1hasmicc255q2.apps.googleusercontent.com",
+          callback: handleGoogleCredentialResponse,
+          auto_select: false,
+          ux_mode: "popup",
+          use_fedcm_for_prompt: false
+        });
+        window.__twofriendGsiInitialized = true;
+      }
+
       if (btnBox && !btnBox.dataset.rendered) {
         btnBox.dataset.rendered = "true";
         window.google.accounts.id.renderButton(btnBox, {
@@ -170,12 +182,28 @@ function initGoogleSignInSmooth() {
           logo_alignment: "left"
         });
       }
+
+      setTimeout(() => {
+        if (!btnBox || !btnBox.querySelector("iframe, div[role='button'], button")) {
+          if (btnBox) delete btnBox.dataset.rendered;
+          window.showGoogleFallbackButton?.();
+        }
+      }, 1500);
+      return;
     }
   } catch (e) {
     console.error("Google Sign-In init error:", e);
   }
+
+  googleInitAttempts++;
+  if (googleInitAttempts <= 6) {
+    setTimeout(initGoogleSignInSmooth, 1000);
+  } else {
+    window.showGoogleFallbackButton?.();
+  }
 }
 
+window.addEventListener("DOMContentLoaded", initGoogleSignInSmooth);
 window.addEventListener("load", initGoogleSignInSmooth);
 setTimeout(initGoogleSignInSmooth, 800);
 
@@ -258,6 +286,7 @@ function switchAuthMode(mode) {
     if (btnUp) btnUp.classList.remove("active");
     if (submitBtn) submitBtn.textContent = "लॉगिन करें";
   }
+  initGoogleSignInSmooth();
 }
 
 function getRegisteredUsersMap() {
