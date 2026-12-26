@@ -1,8 +1,7 @@
 // ==========================================
-// 2friend — app-feed.js (Complete Final: Real Worker Endpoints + R2 /media/ + Stories + Full-Width Fix)
+// 2friend — app-feed.js (Hardened: Local DB Fallback + Stories + Full-Width Fix)
 // ==========================================
 
-// 1. CSS Override (!important से होम पेज फ़ुल-स्क्रीन फ़िक्स)
 (function forceHomeFeedLayoutFix() {
   if (document.getElementById("tf-layout-fix-style")) return;
   const style = document.createElement("style");
@@ -93,24 +92,62 @@
   document.head.appendChild(style);
 })();
 
-// वीडियो नियम और कॉन्फ़िगरेशन (पुरानी app.js से)
 const TF_API_BASE = (typeof API_BASE !== "undefined" && API_BASE) ? API_BASE : "https://still-star-01fc.sanchirawat786.workers.dev";
 const TF_MAX_PRELOAD = (typeof MAX_PRELOAD_VIDEOS !== "undefined") ? MAX_PRELOAD_VIDEOS : 2;
 const TF_MAX_DURATION_SEC = (typeof MAX_VIDEO_DURATION_SEC !== "undefined") ? MAX_VIDEO_DURATION_SEC : 60;
-const TF_MAX_UPLOAD_MB = (typeof MAX_UPLOAD_SIZE_MB !== "undefined") ? MAX_UPLOAD_SIZE_MB : 50;
 const TF_CACHE_KEY = (typeof SERVER_FEED_CACHE_KEY !== "undefined") ? SERVER_FEED_CACHE_KEY : "2friend_server_feed_cache_v1";
 const TF_CACHE_TTL_MS = 90 * 1000;
+const TF_FIRST_USED_KEY = (typeof FIRST_USED_AT_KEY !== "undefined") ? FIRST_USED_AT_KEY : "2friend_first_used_at_v1";
 
 let serverFeedFetchPromise = null;
 let isFeedFullscreenMode = false;
-let selectedUploadAudioMixMode = "both";
+let activeFallbackBlobUrls = [];
+
+function tfEscapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function tfDisplayName(raw) {
+  if (typeof resolvePublicDisplayName === "function") return resolvePublicDisplayName(raw);
+  const s = String(raw || "").trim();
+  return s || "User";
+}
+
+function tfIsFounder(name) {
+  if (typeof isFounderAccount === "function") return isFounderAccount(name);
+  return String(name || "").trim().toLowerCase() === "2friend founder";
+}
+
+function tfToast(msg) {
+  if (typeof showAppToast === "function") showAppToast(msg);
+}
+
+async function tfSafeFetch(path, options = {}, timeoutMs = 15000) {
+  if (typeof safeWorkerFetch === "function") return safeWorkerFetch(path, options, timeoutMs);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${TF_API_BASE}${path}`, { ...options, signal: controller.signal });
+    const data = await res.json().catch(() => null);
+    return { ok: res.ok, status: res.status, data };
+  } catch (e) {
+    return { ok: false, status: 0, data: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function isFourDaysAdEligible() {
   try {
-    let firstUsed = Number(localStorage.getItem(FIRST_USED_AT_KEY) || 0);
+    let firstUsed = Number(localStorage.getItem(TF_FIRST_USED_KEY) || 0);
     if (!firstUsed || !Number.isFinite(firstUsed)) {
       firstUsed = Date.now();
-      localStorage.setItem(FIRST_USED_AT_KEY, String(firstUsed));
+      localStorage.setItem(TF_FIRST_USED_KEY, String(firstUsed));
     }
     return true;
   } catch (e) {
@@ -120,12 +157,11 @@ function isFourDaysAdEligible() {
 
 function applyFourDayAdVisibility() {
   const eligible = isFourDaysAdEligible();
-  document.querySelectorAll('.ad-banner-strip, .reel-bottom-ad-bar, .story-inline-ad-card').forEach(el => {
-    el.style.display = eligible ? '' : 'none';
+  document.querySelectorAll(".ad-banner-strip, .reel-bottom-ad-bar, .story-inline-ad-card").forEach(el => {
+    el.style.display = eligible ? "" : "none";
   });
 }
 
-// असली URL बनाने वाला नियम (r2_key -> /media/)
 function resolvePlayableVideoUrl(rawUrl) {
   const s = String(rawUrl || "").trim();
   if (!s) return "";
@@ -155,63 +191,6 @@ function isStoryItem(item) {
   );
 }
 
-// रॉयल्टी-फ़्री ऑडियो कंट्रोल
-const ROYALTY_FREE_CATALOG = {
-  none: { label: "Original Audio (Copyright-Free)", type: "none" },
-  track_desh_beats: { label: "Desh Ki Dhadkan (Copyright-Free)", type: "melody", notes: [261.63, 329.63, 392.00, 523.25, 392.00, 329.63], tempoMs: 360, wave: "triangle" },
-  track_happy_vlog: { label: "Khushiyon Ka Safar (Copyright-Free)", type: "melody", notes: [293.66, 369.99, 440.00, 587.33, 440.00, 369.99], tempoMs: 320, wave: "sine" },
-  track_emotional_flute: { label: "Shant Bansuri Dhun (Copyright-Free)", type: "melody", notes: [329.63, 392.00, 493.88, 587.33, 493.88, 392.00], tempoMs: 520, wave: "sine" },
-  track_motivational: { label: "Jeet Ki Udaan (Motivational Tune)", type: "melody", notes: [220.00, 277.18, 329.63, 440.00, 554.37, 440.00], tempoMs: 300, wave: "triangle" },
-  dialogue_shukriya: { label: "Dil Se Shukriya Dosto! (Royalty-Free)", type: "dialogue", speechText: "Dil se shukriya dosto, 2friend par judne ke liye!" },
-  dialogue_namaste: { label: "Namaste India, Swagat Hai 2friend Par!", type: "dialogue", speechText: "Namaste India, swagat hai 2friend par!" }
-};
-
-let activeSynthCtx = null;
-let activeSynthTimer = null;
-let activePlayingTrackId = "none";
-
-function stopRoyaltyFreeAudio() {
-  if (activeSynthTimer) { clearInterval(activeSynthTimer); activeSynthTimer = null; }
-  if (activeSynthCtx) { try { activeSynthCtx.close(); } catch (e) {} activeSynthCtx = null; }
-  if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
-  activePlayingTrackId = "none";
-}
-
-function startRoyaltyFreeAudio(trackId, volumeLevel = 0.22) {
-  stopRoyaltyFreeAudio();
-  const spec = ROYALTY_FREE_CATALOG[trackId];
-  if (!spec || spec.type === "none") return;
-  activePlayingTrackId = trackId;
-  if (spec.type === "dialogue" && "speechSynthesis" in window) {
-    try {
-      const utter = new SpeechSynthesisUtterance(spec.speechText);
-      utter.lang = "hi-IN"; utter.rate = 0.96; utter.volume = Math.min(1, Math.max(0.2, volumeLevel * 2.5));
-      window.speechSynthesis.speak(utter);
-    } catch (e) {}
-    return;
-  }
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx(); activeSynthCtx = ctx;
-    let step = 0;
-    const playNote = () => {
-      if (!activeSynthCtx || activeSynthCtx.state === "closed") return;
-      const osc = ctx.createOscillator(); const gain = ctx.createGain();
-      osc.type = spec.wave || "sine";
-      osc.frequency.setValueAtTime(spec.notes[step % spec.notes.length], ctx.currentTime);
-      gain.gain.setValueAtTime(0.001, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.02, volumeLevel), ctx.currentTime + 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (spec.tempoMs / 1000) * 0.9);
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.start(); osc.stop(ctx.currentTime + (spec.tempoMs / 1000) * 0.95);
-      step++;
-    };
-    playNote();
-    activeSynthTimer = setInterval(playNote, spec.tempoMs || 380);
-  } catch (e) {}
-}
-
 function enterFeedFullscreen() {
   const feed = document.getElementById("reelsFeedContainer");
   if (!feed) return;
@@ -231,34 +210,10 @@ function handleSingleTapFullscreen(event, videoId, ctrlId, spkId) {
   togglePlayPauseOnly(videoId, ctrlId, spkId);
 }
 
-function syncSlideOverlayAudio(slide, video) {
-  if (!slide || !video) return;
-  const trackId = slide.dataset.audioTrack || "none";
-  const audioMode = slide.dataset.audioMode || "both";
-  if (!trackId || trackId === "none") {
-    stopRoyaltyFreeAudio();
-    video.muted = typeof userPrefersMuted !== "undefined" ? userPrefersMuted : false;
-    return;
-  }
-  if ((typeof userPrefersMuted !== "undefined" && userPrefersMuted) || video.paused) {
-    stopRoyaltyFreeAudio();
-    video.muted = true;
-    return;
-  }
-  if (audioMode === "music_only") {
-    video.muted = true;
-    if (activePlayingTrackId !== trackId) startRoyaltyFreeAudio(trackId, 0.28);
-  } else {
-    video.muted = false; video.volume = 1.0;
-    if (activePlayingTrackId !== trackId) startRoyaltyFreeAudio(trackId, 0.14);
-  }
-}
-
 function togglePlayPauseOnly(videoId, ctrlId, spkId) {
   const video = document.getElementById(videoId);
   const ctrl = document.getElementById(ctrlId);
   const spk = document.getElementById(spkId);
-  const slide = video ? video.closest(".reel-slide") : null;
   if (!video || !ctrl) return;
 
   if (video.paused || video.ended) {
@@ -270,17 +225,20 @@ function togglePlayPauseOnly(videoId, ctrlId, spkId) {
       }
     });
     if (video.ended || video.currentTime >= TF_MAX_DURATION_SEC) video.currentTime = 0;
-    if (!video.getAttribute("src") && video.dataset.videoSrc) { video.src = video.dataset.videoSrc; video.load(); }
+    if (!video.getAttribute("src") && video.dataset.videoSrc) {
+      video.src = video.dataset.videoSrc;
+      video.load();
+    }
     video.muted = typeof userPrefersMuted !== "undefined" ? userPrefersMuted : false;
     if (!video.muted) video.volume = 1.0;
     if (spk) spk.innerText = video.muted ? "🔇" : "🔊";
-    video.play().then(() => { ctrl.style.display = "none"; syncSlideOverlayAudio(slide, video); }).catch(() => {
-      video.muted = true; if (spk) spk.innerText = "🔇";
+    video.play().then(() => { ctrl.style.display = "none"; }).catch(() => {
+      video.muted = true;
+      if (spk) spk.innerText = "🔇";
       video.play().then(() => { ctrl.style.display = "none"; }).catch(() => { ctrl.style.display = "flex"; });
     });
   } else {
     video.pause();
-    stopRoyaltyFreeAudio();
     ctrl.style.display = "flex";
   }
 }
@@ -291,19 +249,20 @@ async function shareReel(reelId, videoId) {
   const vid = document.getElementById(videoId);
   const rawCand = (vid && (vid.currentSrc || vid.dataset.videoSrc)) || "";
   const shareUrl = (rawCand && !rawCand.startsWith("blob:")) ? rawCand : "https://2friend.app";
-  if (navigator.share) { try { await navigator.share({ title: "2friend Video", text: desc, url: shareUrl }); return; } catch (e) {} }
-  if (navigator.clipboard && navigator.clipboard.writeText) { try { await navigator.clipboard.writeText(shareUrl); showAppToast("वीडियो लिंक कॉपी हो गया है!"); return; } catch (e) {} }
-  showAppToast("लिंक: " + shareUrl);
+  if (navigator.share) {
+    try { await navigator.share({ title: "2friend Video", text: desc, url: shareUrl }); return; } catch (e) {}
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(shareUrl); tfToast("वीडियो लिंक कॉपी हो गया है!"); return; } catch (e) {}
+  }
+  tfToast("लिंक: " + shareUrl);
 }
 
-// ==========================================
-// 2. होम पेज के ऊपर गोलाकार स्टोरी बार (/api/stories से भी सिंक)
-// ==========================================
 function renderStoriesBar(extraStories = []) {
   const bar = document.getElementById("storiesBarContainer");
   if (!bar) return;
 
-  const currentUser = resolvePublicDisplayName(window.loggedInUser || "User");
+  const currentUser = tfDisplayName(window.loggedInUser || "User");
   const allVideos = Array.isArray(window.__twofriendAllVideos) ? window.__twofriendAllVideos : [];
   const stories = [...extraStories, ...allVideos.filter(isStoryItem)];
 
@@ -315,40 +274,80 @@ function renderStoriesBar(extraStories = []) {
     return true;
   });
 
-  let html = `
-    <div class="story-item" onclick="if(typeof openStoryCreator==='function') openStoryCreator();" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
-      <div style="width:62px; height:62px; border-radius:50%; border:2px dashed #4ade80; display:flex; align-items:center; justify-content:center; font-size:24px; color:#4ade80; background:#14161f;">+</div>
-      <span style="font-size:11px; color:#e5e7eb; max-width:68px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Your Story</span>
-    </div>
+  bar.innerHTML = "";
+
+  const createItem = document.createElement("div");
+  createItem.className = "story-item";
+  createItem.style.cssText = "display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;";
+  createItem.innerHTML = `
+    <div style="width:62px; height:62px; border-radius:50%; border:2px dashed #4ade80; display:flex; align-items:center; justify-content:center; font-size:24px; color:#4ade80; background:#14161f;">+</div>
+    <span style="font-size:11px; color:#e5e7eb; max-width:68px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Your Story</span>
   `;
+  createItem.addEventListener("click", () => {
+    if (typeof openStoryCreator === "function") openStoryCreator();
+  });
+  bar.appendChild(createItem);
 
   uniqueStories.forEach((s) => {
-    const author = resolvePublicDisplayName(s.display_name || s.author || s.user || s.username || currentUser);
+    const author = tfDisplayName(s.display_name || s.author || s.user || s.username || currentUser);
     const initials = author.slice(0, 2).toUpperCase();
     const src = resolveFeedItemVideoUrl(s);
-    const cap = String(s.caption || s.text || "").replace(/'/g, "");
-    html += `
-      <div class="story-item" onclick="if(typeof openStoryModalWithData==='function') openStoryModalWithData('${src}', '${author}', '${cap}');" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
-        <div style="width:62px; height:62px; border-radius:50%; padding:2px; background:linear-gradient(45deg,#ff2a6d,#f59e0b); display:flex; align-items:center; justify-content:center;">
-          <div style="width:100%; height:100%; border-radius:50%; background:#111; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px;">${initials}</div>
-        </div>
-        <span style="font-size:11px; color:#e5e7eb; max-width:68px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${author}</span>
-      </div>
-    `;
-  });
+    const cap = String(s.caption || s.text || "");
 
-  bar.innerHTML = html;
+    const item = document.createElement("div");
+    item.className = "story-item";
+    item.style.cssText = "display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;";
+    item.innerHTML = `
+      <div style="width:62px; height:62px; border-radius:50%; padding:2px; background:linear-gradient(45deg,#ff2a6d,#f59e0b); display:flex; align-items:center; justify-content:center;">
+        <div style="width:100%; height:100%; border-radius:50%; background:#111; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px;">${tfEscapeHtml(initials)}</div>
+      </div>
+      <span style="font-size:11px; color:#e5e7eb; max-width:68px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${tfEscapeHtml(author)}</span>
+    `;
+    item.addEventListener("click", () => {
+      if (typeof openStoryModalWithData === "function") openStoryModalWithData(src, author, cap);
+    });
+    bar.appendChild(item);
+  });
 }
 
-// ==========================================
-// 3. होम पेज वीडियो फ़ीड रेंडर करना
-// ==========================================
+function revokeFallbackBlobUrls() {
+  activeFallbackBlobUrls.forEach(u => {
+    try { URL.revokeObjectURL(u); } catch (e) {}
+  });
+  activeFallbackBlobUrls = [];
+}
+
+async function getLocalVideosFallback() {
+  if (typeof loadSavedVideosFromLocalDB !== "function") return [];
+  try {
+    const rows = await loadSavedVideosFromLocalDB();
+    if (!Array.isArray(rows) || rows.length === 0) return [];
+    revokeFallbackBlobUrls();
+    return rows
+      .filter(r => r && r.blob instanceof Blob)
+      .map((r, idx) => {
+        const blobUrl = URL.createObjectURL(r.blob);
+        activeFallbackBlobUrls.push(blobUrl);
+        return {
+          id: "local-db-" + (r.id || idx),
+          url: blobUrl,
+          caption: r.caption || "2friend Video",
+          author: r.author || window.loggedInUser || "User",
+          created_at: r.createdAt || 0,
+          type: "video"
+        };
+      });
+  } catch (e) {
+    return [];
+  }
+}
+
 function renderVideosIntoHomeFeed(videos) {
   const container = document.getElementById("reelsFeedContainer");
   if (!container) return;
 
   const allList = Array.isArray(videos) ? videos : [];
-  const reelsOnly = allList.filter(v => !isStoryItem(v));
+  const reelsOnly = allList.filter(v => !isStoryItem(v) && Boolean(resolveFeedItemVideoUrl(v)));
 
   if (reelsOnly.length === 0) {
     container.innerHTML = `
@@ -364,7 +363,7 @@ function renderVideosIntoHomeFeed(videos) {
   container.innerHTML = "";
   reelsOnly.forEach((v, idx) => {
     const reelId = String(v.id || v.reelId || v.videoId || ("vid_" + idx));
-    const author = resolvePublicDisplayName(v.display_name || v.author || v.username || v.user || v.uploader || "User");
+    const author = tfDisplayName(v.display_name || v.author || v.username || v.user || v.uploader || "User");
     const caption = String(v.caption || v.description || v.title || "2friend Reel #2friend");
     const videoSrc = resolveFeedItemVideoUrl(v);
     if (!videoSrc) return;
@@ -380,32 +379,92 @@ function renderVideosIntoHomeFeed(videos) {
     slide.dataset.audioTrack = v.audioTrack || v.audio_track || "none";
     slide.dataset.audioMode = v.audioMode || v.audio_mode || "both";
 
-    slide.innerHTML = `
-      <video id="${vidId}" class="reel-video" data-video-src="${videoSrc}" src="${idx < TF_MAX_PRELOAD ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < TF_MAX_PRELOAD ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
-      <div id="${ctrlId}" class="play-pause-overlay" style="font-size:48px; color:#fff; background:rgba(0,0,0,0.18); cursor:pointer;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</div>
-      <div class="reel-info">
-        <div class="reel-author-row" style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-          <strong class="reel-author" style="font-size:15px;">${author}</strong>
-          <button type="button" class="follow-chip" style="background:#ff2a6d;color:#fff;border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;">Follow</button>
-        </div>
-        <div class="reel-desc" style="font-size:13px;">${caption}</div>
-      </div>
-      <div class="reel-actions">
-        <button type="button" id="${spkId}" class="reel-action-btn" style="background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">🔊</button>
-        <button type="button" class="reel-action-btn" style="background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="shareReel('${reelId}', '${vidId}')">↗</button>
-      </div>
-    `;
+    const video = document.createElement("video");
+    video.id = vidId;
+    video.className = "reel-video";
+    video.dataset.videoSrc = videoSrc;
+    if (idx < TF_MAX_PRELOAD) video.src = videoSrc;
+    video.playsInline = true;
+    video.setAttribute("webkit-playsinline", "");
+    video.loop = true;
+    video.preload = idx < TF_MAX_PRELOAD ? "metadata" : "none";
+    video.addEventListener("click", (e) => handleSingleTapFullscreen(e, vidId, ctrlId, spkId));
+
+    const overlay = document.createElement("div");
+    overlay.id = ctrlId;
+    overlay.className = "play-pause-overlay";
+    overlay.style.cssText = "font-size:48px; color:#fff; background:rgba(0,0,0,0.18); cursor:pointer;";
+    overlay.textContent = "▶";
+    overlay.addEventListener("click", () => togglePlayPauseOnly(vidId, ctrlId, spkId));
+
+    const info = document.createElement("div");
+    info.className = "reel-info";
+
+    const authorRow = document.createElement("div");
+    authorRow.className = "reel-author-row";
+    authorRow.style.cssText = "display:flex; align-items:center; gap:8px; margin-bottom:4px;";
+
+    const authorEl = document.createElement("strong");
+    authorEl.className = "reel-author";
+    authorEl.style.fontSize = "15px";
+    authorEl.textContent = author;
+
+    const followBtn = document.createElement("button");
+    followBtn.type = "button";
+    followBtn.className = "follow-chip";
+    followBtn.style.cssText = "background:#ff2a6d;color:#fff;border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;";
+    followBtn.textContent = "Follow";
+    followBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (typeof toggleFollow === "function") toggleFollow(followBtn, author);
+    });
+
+    authorRow.appendChild(authorEl);
+    authorRow.appendChild(followBtn);
+
+    const descEl = document.createElement("div");
+    descEl.className = "reel-desc";
+    descEl.style.fontSize = "13px";
+    descEl.textContent = caption;
+
+    info.appendChild(authorRow);
+    info.appendChild(descEl);
+
+    const actions = document.createElement("div");
+    actions.className = "reel-actions";
+
+    const spkBtn = document.createElement("button");
+    spkBtn.type = "button";
+    spkBtn.id = spkId;
+    spkBtn.className = "reel-action-btn";
+    spkBtn.style.cssText = "background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;cursor:pointer;";
+    spkBtn.textContent = "🔊";
+    spkBtn.addEventListener("click", () => togglePlayPauseOnly(vidId, ctrlId, spkId));
+
+    const shareBtn = document.createElement("button");
+    shareBtn.type = "button";
+    shareBtn.className = "reel-action-btn";
+    shareBtn.style.cssText = "background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;cursor:pointer;";
+    shareBtn.textContent = "↗";
+    shareBtn.addEventListener("click", () => shareReel(reelId, vidId));
+
+    actions.appendChild(spkBtn);
+    actions.appendChild(shareBtn);
+
+    slide.appendChild(video);
+    slide.appendChild(overlay);
+    slide.appendChild(info);
+    slide.appendChild(actions);
     container.appendChild(slide);
   });
 
   renderVideosIntoProfileGrid(allList);
 }
 
-// प्रोफ़ाइल ग्रिड अपडेट करना
 function renderVideosIntoProfileGrid(videos) {
-  const activeUser = resolvePublicDisplayName(window.viewingProfileUser || window.loggedInUser || "User");
-  const isFounder = isFounderAccount(activeUser);
-  const myVideos = videos.filter(v => resolvePublicDisplayName(v.display_name || v.author || v.user || v.username || "") === activeUser);
+  const activeUser = tfDisplayName(window.viewingProfileUser || window.loggedInUser || "User");
+  const isFounder = tfIsFounder(activeUser);
+  const myVideos = videos.filter(v => tfDisplayName(v.display_name || v.author || v.user || v.username || "") === activeUser);
 
   const postCountEl = document.getElementById("userPostCount");
   const ownCountEl = document.getElementById("profileOwnVideosCount");
@@ -423,7 +482,13 @@ function renderVideosIntoProfileGrid(videos) {
         const src = resolveFeedItemVideoUrl(v);
         const card = document.createElement("div");
         card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
-        card.innerHTML = `<video src="${src}" playsinline muted preload="metadata" style="width:100%; height:140px; object-fit:cover; display:block;"></video>`;
+        const vid = document.createElement("video");
+        vid.src = src;
+        vid.playsInline = true;
+        vid.muted = true;
+        vid.preload = "metadata";
+        vid.style.cssText = "width:100%; height:140px; object-fit:cover; display:block;";
+        card.appendChild(vid);
         ownListEl.appendChild(card);
       });
     }
@@ -438,15 +503,18 @@ function renderVideosIntoProfileGrid(videos) {
       const src = resolveFeedItemVideoUrl(v);
       const card = document.createElement("div");
       card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
-      card.innerHTML = `<video src="${src}" playsinline muted preload="metadata" style="width:100%; height:120px; object-fit:cover; display:block;"></video>`;
+      const vid = document.createElement("video");
+      vid.src = src;
+      vid.playsInline = true;
+      vid.muted = true;
+      vid.preload = "metadata";
+      vid.style.cssText = "width:100%; height:120px; object-fit:cover; display:block;";
+      card.appendChild(vid);
       dlListEl.appendChild(card);
     });
   }
 }
 
-// ==========================================
-// 4. असली Worker से सारे वीडियो और स्टोरी लाना (?limit=100&offset=0 & has_more)
-// ==========================================
 function invalidateServerFeedCache() {
   try { localStorage.removeItem(TF_CACHE_KEY); } catch (e) {}
 }
@@ -467,13 +535,15 @@ async function fetchServerFeedReels(forceRefresh = false) {
     const endpoints = ["/api/feed", "/api/videos", "/api/reels"];
     const merged = [];
     const seenKeys = new Set();
+    let anyEndpointSucceeded = false;
 
     for (const ep of endpoints) {
       let offset = 0;
       let keepGoing = true;
       while (keepGoing && merged.length < 200) {
-        const res = await safeWorkerFetch(`${ep}?limit=100&offset=${offset}`);
+        const res = await tfSafeFetch(`${ep}?limit=100&offset=${offset}`);
         if (!res.ok || !res.data || typeof res.data !== "object") break;
+        anyEndpointSucceeded = true;
         const data = res.data;
         const list = Array.isArray(data)
           ? data
@@ -503,6 +573,14 @@ async function fetchServerFeedReels(forceRefresh = false) {
       try { localStorage.setItem(TF_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items: merged.slice(0, 200) })); } catch (e) {}
       return merged;
     }
+
+    if (anyEndpointSucceeded) {
+      const localFallback = await getLocalVideosFallback();
+      return localFallback;
+    }
+
+    const localFallback = await getLocalVideosFallback();
+    if (localFallback.length > 0) return localFallback;
     return cached && Array.isArray(cached.items) ? cached.items : [];
   })();
 
@@ -517,9 +595,8 @@ async function syncFeedFromD1AndR2() {
   const allVideos = await fetchServerFeedReels(true);
   window.__twofriendAllVideos = allVideos;
 
-  // अलग से /api/stories से भी स्टोरी लाएं
   let serverStories = [];
-  const stRes = await safeWorkerFetch("/api/stories");
+  const stRes = await tfSafeFetch("/api/stories");
   if (stRes.ok && stRes.data && Array.isArray(stRes.data.stories)) {
     serverStories = stRes.data.stories;
   }
