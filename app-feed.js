@@ -1,7 +1,98 @@
 // ==========================================
-// 2friend — app-feed.js (Home Page Complete & Fixed)
+// 2friend — app-feed.js (Complete Final with !important Layout Fix)
 // (Circular Stories Top Bar + Full-Width Video Feed + All Videos Sync)
 // ==========================================
+
+// 1. CSS Override (!important से होम पेज फ़ुल-स्क्रीन फ़िक्स)
+(function forceHomeFeedLayoutFix() {
+  if (document.getElementById("tf-layout-fix-style")) return;
+  const style = document.createElement("style");
+  style.id = "tf-layout-fix-style";
+  style.innerHTML = `
+    #storiesBarContainer {
+      display: flex !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      gap: 12px !important;
+      padding: 10px 12px !important;
+      overflow-x: auto !important;
+      background: #0b0c10 !important;
+      border-bottom: 1px solid #1f2937 !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    #reelsFeedContainer {
+      display: block !important;
+      width: 100% !important;
+      height: calc(100vh - 190px) !important;
+      min-height: 460px !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      scroll-snap-type: y mandatory !important;
+      position: relative !important;
+      background: #000 !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      box-sizing: border-box !important;
+    }
+    #reelsFeedContainer .reel-slide {
+      display: block !important;
+      position: relative !important;
+      width: 100% !important;
+      min-width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      min-height: 100% !important;
+      overflow: hidden !important;
+      background: #000 !important;
+      scroll-snap-align: start !important;
+      box-sizing: border-box !important;
+    }
+    #reelsFeedContainer .reel-slide video,
+    #reelsFeedContainer .reel-video {
+      position: absolute !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover !important;
+      display: block !important;
+      margin: 0 !important;
+    }
+    #reelsFeedContainer .play-pause-overlay {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      z-index: 3 !important;
+    }
+    #reelsFeedContainer .reel-info {
+      position: absolute !important;
+      left: 14px !important;
+      bottom: 24px !important;
+      right: 76px !important;
+      width: auto !important;
+      z-index: 5 !important;
+      color: #fff !important;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.85) !important;
+    }
+    #reelsFeedContainer .reel-actions {
+      position: absolute !important;
+      right: 12px !important;
+      bottom: 28px !important;
+      width: auto !important;
+      z-index: 6 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 14px !important;
+      align-items: center !important;
+    }
+  `;
+  document.head.appendChild(style);
+})();
 
 function isFourDaysAdEligible() {
   try {
@@ -214,13 +305,11 @@ function getFullVideoUrl(item) {
 }
 
 // ==========================================
-// 1. होम पेज के ऊपर गोलाकार स्टोरी बार (सारी स्टोरी यहाँ)
+// 2. होम पेज के ऊपर गोलाकार स्टोरी बार (सारी स्टोरी यहाँ)
 // ==========================================
 function renderStoriesBar() {
   const bar = document.getElementById("storiesBarContainer");
   if (!bar) return;
-
-  bar.style.cssText = "display:flex; flex-direction:row; align-items:center; gap:12px; padding:10px 12px; overflow-x:auto; background:#0b0c10; border-bottom:1px solid #1f2937; width:100%; box-sizing:border-box;";
 
   const currentUser = resolvePublicDisplayName(window.loggedInUser || "User");
   const allVideos = Array.isArray(window.__twofriendAllVideos) ? window.__twofriendAllVideos : [];
@@ -252,14 +341,11 @@ function renderStoriesBar() {
 }
 
 // ==========================================
-// 2. होम पेज वीडियो फ़ीड (फ़ुल-स्क्रीन फ़िटिंग, स्टोरी से अलग)
+// 3. होम पेज वीडियो फ़ीड (फ़ुल-स्क्रीन फ़िटिंग, स्टोरी से अलग)
 // ==========================================
 function renderVideosIntoHomeFeed(videos) {
   const container = document.getElementById("reelsFeedContainer");
   if (!container) return;
-
-  // फ़ुल-स्क्रीन लॉक — अब वीडियो बाईं तरफ़ नहीं दबेगा
-  container.style.cssText = "display:block; width:100%; height:calc(100vh - 210px); min-height:460px; overflow-y:auto; scroll-snap-type:y mandatory; position:relative; background:#000; box-sizing:border-box;";
 
   const allList = Array.isArray(videos) ? videos : [];
   const reelsOnly = allList.filter(v => !isStoryItem(v));
@@ -289,23 +375,22 @@ function renderVideosIntoHomeFeed(videos) {
 
     const slide = document.createElement("div");
     slide.className = "reel-slide";
-    slide.style.cssText = "display:block; position:relative; width:100%; height:100%; min-height:100%; overflow:hidden; background:#000; scroll-snap-align:start; box-sizing:border-box;";
     slide.dataset.reelId = reelId;
     slide.dataset.author = author;
     slide.dataset.audioTrack = v.audioTrack || v.audio_track || "none";
     slide.dataset.audioMode = v.audioMode || v.audio_mode || "both";
 
     slide.innerHTML = `
-      <video id="${vidId}" class="reel-video" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block;" data-video-src="${videoSrc}" src="${idx < MAX_PRELOAD_VIDEOS ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < MAX_PRELOAD_VIDEOS ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
-      <div id="${ctrlId}" class="play-pause-overlay" style="display:flex; position:absolute; inset:0; align-items:center; justify-content:center; font-size:48px; color:#fff; background:rgba(0,0,0,0.18); cursor:pointer; z-index:3;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</div>
-      <div class="reel-info" style="position:absolute; left:14px; bottom:24px; right:76px; z-index:5; color:#fff; text-shadow:0 1px 4px rgba(0,0,0,0.85);">
+      <video id="${vidId}" class="reel-video" data-video-src="${videoSrc}" src="${idx < MAX_PRELOAD_VIDEOS ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < MAX_PRELOAD_VIDEOS ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
+      <div id="${ctrlId}" class="play-pause-overlay" style="font-size:48px; color:#fff; background:rgba(0,0,0,0.18); cursor:pointer;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</div>
+      <div class="reel-info">
         <div class="reel-author-row" style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
           <strong class="reel-author" style="font-size:15px;">${author}</strong>
           <button type="button" class="follow-chip" style="background:#ff2a6d;color:#fff;border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;">Follow</button>
         </div>
         <div class="reel-desc" style="font-size:13px;">${caption}</div>
       </div>
-      <div class="reel-actions" style="position:absolute; right:12px; bottom:28px; z-index:6; display:flex; flex-direction:column; gap:14px; align-items:center;">
+      <div class="reel-actions">
         <button type="button" id="${spkId}" class="reel-action-btn" style="background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">🔊</button>
         <button type="button" class="reel-action-btn" style="background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="shareReel('${reelId}', '${vidId}')">↗</button>
       </div>
