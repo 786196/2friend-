@@ -1,10 +1,12 @@
 // ==========================================
 // 2friend — app-admin.js
-// (Founder Live Users Count, Rewards Sync & Safe Boot Helpers)
+// (Founder Live Users Count, Navigation, Profile, Rewards Sync & Auto-Login Boot)
 // ==========================================
 
+window.loggedInUser = window.loggedInUser || "User";
+
 async function refreshFounderLiveUsersCount(isManual = false) {
-  if (typeof isFounderAccount !== "function" || !isFounderAccount(typeof loggedInUser !== "undefined" ? loggedInUser : "")) return;
+  if (typeof isFounderAccount !== "function" || !isFounderAccount(window.loggedInUser)) return;
   const onlineEl = document.getElementById("founderOnlineNowCount");
   const totalEl = document.getElementById("founderTotalActiveCount");
   const listEl = document.getElementById("founderOnlineUsersList");
@@ -68,9 +70,41 @@ async function refreshFounderLiveUsersCount(isManual = false) {
   }
 }
 
-// ऐप लोड होने पर शुरुआती सुरक्षित चेक
+// Navigation, Profile & Auto-Login Boot
+function navigateTab(tabName, btnEl) {
+  document.querySelectorAll(".screen-view").forEach(v => v.classList.remove("active"));
+  document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
+  const target = document.getElementById("view-" + tabName);
+  if (target) target.classList.add("active");
+  if (btnEl) btnEl.classList.add("active");
+}
+
+function renderProfileScreenForUser(userName) {
+  const pubName = resolvePublicDisplayName(userName || window.loggedInUser || "User");
+  const nameEl = document.getElementById("profileUsername");
+  if (nameEl) nameEl.innerText = pubName;
+  const avatarEl = document.getElementById("profileAvatarPic");
+  if (avatarEl && typeof renderProfileAvatarContent === "function") {
+    renderProfileAvatarContent(avatarEl, pubName);
+  }
+  const badge = document.getElementById("founderBadgePill");
+  if (badge) badge.style.display = isFounderAccount(pubName) ? "inline-flex" : "none";
+}
+
+function initApp() {
+  if (typeof applyRepoLogoFallback === "function") applyRepoLogoFallback();
+  if (typeof applyFourDayAdVisibility === "function") applyFourDayAdVisibility();
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_KEY);
+    const session = raw ? JSON.parse(raw) : null;
+    if (session && session.publicName) {
+      completeLoginSession(session.publicName);
+    }
+  } catch (e) {}
+}
+
+document.addEventListener("DOMContentLoaded", initApp);
 window.addEventListener("load", () => {
   if (typeof applyRepoLogoFallback === "function") applyRepoLogoFallback();
   if (typeof applyFourDayAdVisibility === "function") applyFourDayAdVisibility();
 });
-
