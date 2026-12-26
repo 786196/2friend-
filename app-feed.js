@@ -1,6 +1,5 @@
 // ==========================================
-// 2friend — app-feed.js (Complete with Videos Sync)
-// (Ads Visibility, Royalty-Free Audio, Fullscreen, Play/Pause, Share & D1/R2 Videos Feed)
+// 2friend — app-feed.js (Complete with Stories + Fixed Video Layout)
 // ==========================================
 
 function isFourDaysAdEligible() {
@@ -258,7 +257,7 @@ async function shareReel(reelId, videoId) {
 }
 
 // ==========================================
-// 2friend — Cloudflare D1/R2 से वीडियो वापस लोड करना
+// 2friend — Cloudflare D1/R2 से वीडियो वापस लोड करना (फ़ुल-स्क्रीन फ़िक्स के साथ)
 // ==========================================
 
 function invalidateServerFeedCache() {
@@ -269,18 +268,26 @@ function renderVideosIntoHomeFeed(videos) {
   const container = document.getElementById("reelsFeedContainer");
   if (!container) return;
 
-  if (!Array.isArray(videos) || videos.length === 0) {
+  // स्टोरी को होम रील फ़ीड से अलग रखें
+  const reelsOnly = (Array.isArray(videos) ? videos : []).filter(v => {
+    const t = String(v.type || v.kind || "").toLowerCase();
+    const cap = String(v.caption || v.title || "").toLowerCase();
+    return t !== "story" && !cap.includes("story");
+  });
+
+  if (reelsOnly.length === 0) {
     container.innerHTML = `
       <div id="reelsFeedEmptyState" style="height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; color:#9ca3af; gap:10px;">
         <div style="font-size:36px;">🎬</div>
         <div style="font-size:15px; font-weight:700; color:#f3f4f6;">अभी कोई वीडियो नहीं मिला</div>
         <div style="font-size:12.5px; max-width:260px;">नीचे <strong>+</strong> बटन से अपना वीडियो अपलोड करें।</div>
       </div>`;
+    renderVideosIntoProfileGrid(videos);
     return;
   }
 
   container.innerHTML = "";
-  videos.forEach((v, idx) => {
+  reelsOnly.forEach((v, idx) => {
     const reelId = String(v.id || v.video_id || ("vid_" + idx));
     const author = resolvePublicDisplayName(v.author || v.user || v.username || "User");
     const caption = String(v.caption || v.title || v.desc || "");
@@ -294,24 +301,25 @@ function renderVideosIntoHomeFeed(videos) {
 
     const slide = document.createElement("div");
     slide.className = "reel-slide";
+    slide.style.cssText = "position:relative; width:100%; height:100%; overflow:hidden; background:#000;";
     slide.dataset.reelId = reelId;
     slide.dataset.author = author;
     slide.dataset.audioTrack = v.audioTrack || v.audio_track || "none";
     slide.dataset.audioMode = v.audioMode || v.audio_mode || "both";
 
     slide.innerHTML = `
-      <video id="${vidId}" class="reel-video" data-video-src="${videoSrc}" src="${idx < MAX_PRELOAD_VIDEOS ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < MAX_PRELOAD_VIDEOS ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
-      <div id="${ctrlId}" class="play-pause-overlay" style="display:flex;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</div>
-      <div class="reel-info">
-        <div class="reel-author-row">
+      <video id="${vidId}" class="reel-video" style="width:100%; height:100%; object-fit:cover; display:block;" data-video-src="${videoSrc}" src="${idx < MAX_PRELOAD_VIDEOS ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < MAX_PRELOAD_VIDEOS ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
+      <div id="${ctrlId}" class="play-pause-overlay" style="display:flex; position:absolute; inset:0; align-items:center; justify-content:center; font-size:48px; color:#fff; background:rgba(0,0,0,0.18); cursor:pointer;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</div>
+      <div class="reel-info" style="position:absolute; left:14px; bottom:24px; right:76px; z-index:5; color:#fff; text-shadow:0 1px 4px rgba(0,0,0,0.8);">
+        <div class="reel-author-row" style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
           <strong class="reel-author">${author}</strong>
-          <button type="button" class="follow-chip" style="background:#ff2a6d;color:#fff;">Follow</button>
+          <button type="button" class="follow-chip" style="background:#ff2a6d;color:#fff;border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;">Follow</button>
         </div>
-        <div class="reel-desc">${caption}</div>
+        <div class="reel-desc" style="font-size:13px;">${caption}</div>
       </div>
-      <div class="reel-actions">
-        <button type="button" id="${spkId}" class="reel-action-btn" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">🔊</button>
-        <button type="button" class="reel-action-btn" onclick="shareReel('${reelId}', '${vidId}')">↗</button>
+      <div class="reel-actions" style="position:absolute; right:12px; bottom:28px; z-index:6; display:flex; flex-direction:column; gap:14px; align-items:center;">
+        <button type="button" id="${spkId}" class="reel-action-btn" style="background:rgba(0,0,0,0.45);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">🔊</button>
+        <button type="button" class="reel-action-btn" style="background:rgba(0,0,0,0.45);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="shareReel('${reelId}', '${vidId}')">↗</button>
       </div>
     `;
     container.appendChild(slide);
@@ -364,6 +372,43 @@ function renderVideosIntoProfileGrid(videos) {
   }
 }
 
+// ==========================================
+// 2friend — गोलाकार स्टोरी बार (24h, होम फ़ीड से अलग)
+// ==========================================
+
+function renderStoriesBar() {
+  const bar = document.getElementById("storiesBarContainer");
+  if (!bar) return;
+
+  const currentUser = resolvePublicDisplayName(window.loggedInUser || "User");
+  const allVideos = Array.isArray(window.__twofriendAllVideos) ? window.__twofriendAllVideos : [];
+  const stories = allVideos.filter(v => String(v.type || v.kind || "").toLowerCase() === "story" || String(v.caption || "").toLowerCase().includes("story"));
+
+  let html = `
+    <div class="story-item" onclick="if(typeof openStoryCreator==='function') openStoryCreator();" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
+      <div style="width:62px; height:62px; border-radius:50%; border:2px dashed #4ade80; display:flex; align-items:center; justify-content:center; font-size:24px; color:#4ade80; background:#14161f;">+</div>
+      <span style="font-size:11px; color:#e5e7eb; max-width:66px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Your Story</span>
+    </div>
+  `;
+
+  stories.forEach((s) => {
+    const author = resolvePublicDisplayName(s.author || s.user || s.username || currentUser);
+    const initials = author.slice(0, 2).toUpperCase();
+    const rawUrl = String(s.url || s.video_url || s.videoUrl || "");
+    const src = rawUrl.startsWith("http") ? rawUrl : (rawUrl ? `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}` : "");
+    html += `
+      <div class="story-item" onclick="if(typeof openStoryModalWithData==='function') openStoryModalWithData('${src}', '${author}', '${String(s.caption || '').replace(/'/g, '')}');" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
+        <div style="width:62px; height:62px; border-radius:50%; padding:2px; background:linear-gradient(45deg,#ff2a6d,#f59e0b); display:flex; align-items:center; justify-content:center;">
+          <div style="width:100%; height:100%; border-radius:50%; background:#111; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px;">${initials}</div>
+        </div>
+        <span style="font-size:11px; color:#e5e7eb; max-width:66px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${author}</span>
+      </div>
+    `;
+  });
+
+  bar.innerHTML = html;
+}
+
 async function syncFeedFromD1AndR2() {
   const endpoints = ["/api/feed", "/api/videos", "/api/reels"];
   let videos = [];
@@ -384,6 +429,7 @@ async function syncFeedFromD1AndR2() {
     try { localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ ts: Date.now(), videos })); } catch (e) {}
     renderVideosIntoHomeFeed(videos);
   }
+  renderStoriesBar();
   return videos;
 }
 
