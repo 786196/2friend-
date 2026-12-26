@@ -700,8 +700,8 @@
   </div>
 
   <script src="app-core.js" defer></script>
-  <script src="app-social.js" defer></script>
   <script src="app-feed.js" defer></script>
+  <script src="app-social.js" defer></script>
   <script src="app-admin.js" defer></script>
 
   <!-- Account Deletion, Founder Protection & Broadcast Notification -->
@@ -912,7 +912,8 @@
           spinner.classList.add("spinning");
 
           try {
-            if (typeof loadReelsFeed === "function") await loadReelsFeed();
+            if (typeof syncFeedFromD1AndR2 === "function") await syncFeedFromD1AndR2();
+            else if (typeof loadReelsFeed === "function") await loadReelsFeed();
             else if (typeof loadFeed === "function") await loadFeed();
             if (typeof loadStories === "function") await loadStories();
           } catch (err) {
