@@ -1,5 +1,5 @@
 // ==========================================
-// 2friend — app-social.js (Complete Drop-in Base)
+// 2friend — app-social.js (Extracted Social Module)
 // ==========================================
 
 const TF_SOCIAL_API_BASE =
@@ -355,10 +355,6 @@ function openBlockedUsersModal() {
 function closeBlockedUsersModal() {
   document.getElementById("blockedUsersModal")?.classList.remove("open");
 }
-
-// ==========================================
-// User Own Video Delete (Ownership Protected)
-// ==========================================
 
 function canDeleteOwnVideo(videoItem) {
   const currentUser = resolvePublicDisplayName(tfSocialCurrentUser());
