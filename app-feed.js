@@ -1,5 +1,5 @@
 // ==========================================
-// 2friend — app-feed.js (Hardened: Local DB Fallback + Stories + Full-Width Fix)
+// 2friend — app-feed.js (Complete Hardened: No Stuck Loader + Local Fallback + Stories + Full-Width Fix)
 // ==========================================
 
 (function forceHomeFeedLayoutFix() {
@@ -102,6 +102,7 @@ const TF_FIRST_USED_KEY = (typeof FIRST_USED_AT_KEY !== "undefined") ? FIRST_USE
 let serverFeedFetchPromise = null;
 let isFeedFullscreenMode = false;
 let activeFallbackBlobUrls = [];
+let tfFeedBooted = false;
 
 function tfEscapeHtml(val) {
   return String(val ?? "")
@@ -127,7 +128,7 @@ function tfToast(msg) {
   if (typeof showAppToast === "function") showAppToast(msg);
 }
 
-async function tfSafeFetch(path, options = {}, timeoutMs = 15000) {
+async function tfSafeFetch(path, options = {}, timeoutMs = 10000) {
   if (typeof safeWorkerFetch === "function") return safeWorkerFetch(path, options, timeoutMs);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -574,14 +575,9 @@ async function fetchServerFeedReels(forceRefresh = false) {
       return merged;
     }
 
-    if (anyEndpointSucceeded) {
-      const localFallback = await getLocalVideosFallback();
-      return localFallback;
-    }
-
     const localFallback = await getLocalVideosFallback();
     if (localFallback.length > 0) return localFallback;
-    return cached && Array.isArray(cached.items) ? cached.items : [];
+    return anyEndpointSucceeded ? [] : (cached && Array.isArray(cached.items) ? cached.items : []);
   })();
 
   try {
@@ -592,20 +588,48 @@ async function fetchServerFeedReels(forceRefresh = false) {
 }
 
 async function syncFeedFromD1AndR2() {
-  const allVideos = await fetchServerFeedReels(true);
-  window.__twofriendAllVideos = allVideos;
-
+  renderStoriesBar([]);
+  let allVideos = [];
   let serverStories = [];
-  const stRes = await tfSafeFetch("/api/stories");
-  if (stRes.ok && stRes.data && Array.isArray(stRes.data.stories)) {
-    serverStories = stRes.data.stories;
+
+  try {
+    allVideos = await fetchServerFeedReels(true);
+  } catch (e) {
+    allVideos = await getLocalVideosFallback();
   }
 
+  window.__twofriendAllVideos = Array.isArray(allVideos) ? allVideos : [];
+
+  try {
+    const stRes = await tfSafeFetch("/api/stories");
+    if (stRes.ok && stRes.data && Array.isArray(stRes.data.stories)) {
+      serverStories = stRes.data.stories;
+    }
+  } catch (e) {}
+
   renderStoriesBar(serverStories);
-  renderVideosIntoHomeFeed(allVideos);
-  return allVideos;
+  renderVideosIntoHomeFeed(window.__twofriendAllVideos);
+  return window.__twofriendAllVideos;
 }
 
+async function bootFeedOnce() {
+  if (tfFeedBooted) return;
+  tfFeedBooted = true;
+  renderStoriesBar([]);
+  await syncFeedFromD1AndR2();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  renderStoriesBar([]);
+  bootFeedOnce().catch(() => {});
+  setTimeout(() => {
+    const emptyEl = document.getElementById("reelsFeedEmptyState");
+    if (emptyEl && /लोड हो रही हैं/.test(emptyEl.textContent || "")) {
+      syncFeedFromD1AndR2().catch(() => {});
+    }
+  }, 3000);
+});
+
 window.addEventListener("load", () => {
-  syncFeedFromD1AndR2();
+  bootFeedOnce().catch(() => {});
 });
