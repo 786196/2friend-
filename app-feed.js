@@ -1,5 +1,5 @@
 // ==========================================
-// 2friend — app-feed.js (Complete Hardened: No Stuck Loader + Local Fallback + Stories + Full-Width Fix)
+// 2friend — app-feed.js (Complete Instagram/Facebook-Style Home Feed)
 // ==========================================
 
 (function forceHomeFeedLayoutFix() {
@@ -85,8 +85,57 @@
       z-index: 6 !important;
       display: flex !important;
       flex-direction: column !important;
-      gap: 14px !important;
+      gap: 12px !important;
       align-items: center !important;
+    }
+    .tf-action-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+    .tf-action-count {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+    }
+    .tf-interstitial-card {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #11131a;
+      color: #f3f4f6;
+      scroll-snap-align: start;
+      padding: 24px;
+      box-sizing: border-box;
+      text-align: center;
+      gap: 12px;
+    }
+    #tfCommentSheet {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      max-height: 62vh;
+      background: #12141c;
+      border-top: 1px solid #2d3343;
+      border-radius: 16px 16px 0 0;
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      padding: 14px;
+      box-sizing: border-box;
+      color: #fff;
+    }
+    #tfCommentList {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 10px 0;
     }
   `;
   document.head.appendChild(style);
@@ -95,14 +144,21 @@
 const TF_API_BASE = (typeof API_BASE !== "undefined" && API_BASE) ? API_BASE : "https://still-star-01fc.sanchirawat786.workers.dev";
 const TF_MAX_PRELOAD = (typeof MAX_PRELOAD_VIDEOS !== "undefined") ? MAX_PRELOAD_VIDEOS : 2;
 const TF_MAX_DURATION_SEC = (typeof MAX_VIDEO_DURATION_SEC !== "undefined") ? MAX_VIDEO_DURATION_SEC : 60;
+const TF_MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const TF_CACHE_KEY = (typeof SERVER_FEED_CACHE_KEY !== "undefined") ? SERVER_FEED_CACHE_KEY : "2friend_server_feed_cache_v1";
 const TF_CACHE_TTL_MS = 90 * 1000;
 const TF_FIRST_USED_KEY = (typeof FIRST_USED_AT_KEY !== "undefined") ? FIRST_USED_AT_KEY : "2friend_first_used_at_v1";
+const TF_LIKES_KEY = "2friend_liked_reels_v1";
+const TF_COMMENTS_KEY = "2friend_reel_comments_v1";
+const TF_FOLLOWS_KEY = "2friend_followed_creators_v1";
+const TF_STORY_TTL_MS = 24 * 60 * 60 * 1000;
 
 let tfServerFeedFetchPromise = null;
 let isFeedFullscreenMode = false;
 let activeFallbackBlobUrls = [];
 let tfFeedBooted = false;
+let tfActiveCommentReelId = null;
+let tfFeedObserver = null;
 
 function tfEscapeHtml(val) {
   return String(val ?? "")
@@ -114,9 +170,13 @@ function tfEscapeHtml(val) {
 }
 
 function tfDisplayName(raw) {
-  if (typeof resolvePublicDisplayName === "function") return resolvePublicDisplayName(raw);
   const s = String(raw || "").trim();
-  return s || "User";
+  if (!s) return "User";
+  if (/^(2friend founder|founder|verender|birendra|sanchi trust)/i.test(s) && s.toLowerCase().includes("founder")) {
+    return "2friend founder";
+  }
+  if (typeof resolvePublicDisplayName === "function") return resolvePublicDisplayName(s);
+  return s;
 }
 
 function tfIsFounder(name) {
@@ -126,6 +186,19 @@ function tfIsFounder(name) {
 
 function tfToast(msg) {
   if (typeof showAppToast === "function") showAppToast(msg);
+}
+
+function tfReadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function tfWriteJson(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
 }
 
 async function tfSafeFetch(path, options = {}, timeoutMs = 10000) {
@@ -183,6 +256,8 @@ function resolveFeedItemVideoUrl(item) {
 
 function isStoryItem(item) {
   if (!item || typeof item !== "object") return false;
+  const created = Number(item.created_at || item.createdAt || item.timestamp || 0);
+  if (created > 0 && Date.now() - created > TF_STORY_TTL_MS) return false;
   return (
     item.is_story === 1 || item.is_story === "1" || item.is_story === true || item.isStory === true ||
     String(item.type || "").toLowerCase() === "story" ||
@@ -244,6 +319,157 @@ function togglePlayPauseOnly(videoId, ctrlId, spkId) {
   }
 }
 
+function setupFeedViewportAutoplay() {
+  const container = document.getElementById("reelsFeedContainer");
+  if (!container || typeof IntersectionObserver === "undefined") return;
+  if (tfFeedObserver) tfFeedObserver.disconnect();
+
+  tfFeedObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      const slide = entry.target;
+      const vid = slide.querySelector("video");
+      if (!vid) return;
+      const overlay = slide.querySelector(".play-pause-overlay");
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
+        if (!vid.getAttribute("src") && vid.dataset.videoSrc) {
+          vid.src = vid.dataset.videoSrc;
+          vid.load();
+        }
+        vid.muted = true;
+        vid.play().then(() => {
+          if (overlay) overlay.style.display = "none";
+        }).catch(() => {
+          if (overlay) overlay.style.display = "flex";
+        });
+      } else {
+        vid.pause();
+        if (overlay) overlay.style.display = "flex";
+      }
+    });
+  }, { root: container, threshold: [0.65] });
+
+  container.querySelectorAll(".reel-slide").forEach(s => tfFeedObserver.observe(s));
+}
+
+function toggleReelLike(reelId, btnEl, countEl, baseCount = 0) {
+  const likedMap = tfReadJson(TF_LIKES_KEY, {});
+  const isNowLiked = !likedMap[reelId];
+  likedMap[reelId] = isNowLiked;
+  tfWriteJson(TF_LIKES_KEY, likedMap);
+
+  const delta = isNowLiked ? 1 : 0;
+  const shownCount = Math.max(0, baseCount + delta);
+  if (btnEl) {
+    btnEl.textContent = isNowLiked ? "♥" : "♡";
+    btnEl.style.color = isNowLiked ? "#ff2a6d" : "#fff";
+    btnEl.dataset.liked = isNowLiked ? "1" : "0";
+  }
+  if (countEl) countEl.textContent = String(shownCount);
+
+  if (typeof toggleLike === "function") {
+    try { toggleLike(reelId, btnEl); } catch (e) {}
+  }
+  tfSafeFetch("/api/likes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reelId, liked: isNowLiked })
+  }, 5000).catch(() => {});
+}
+
+function ensureCommentSheet() {
+  let sheet = document.getElementById("tfCommentSheet");
+  if (sheet) return sheet;
+
+  sheet = document.createElement("div");
+  sheet.id = "tfCommentSheet";
+  sheet.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:14px;">
+      <span>Comments</span>
+      <button id="tfCommentClose" type="button" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✕</button>
+    </div>
+    <div id="tfCommentList"></div>
+    <form id="tfCommentForm" style="display:flex;gap:8px;">
+      <input id="tfCommentInput" type="text" maxlength="240" placeholder="Add a comment..." required
+        style="flex:1;padding:9px 12px;border-radius:999px;border:1px solid #333;background:#1b1e29;color:#fff;font-size:13px;" />
+      <button type="submit" style="padding:9px 14px;border-radius:999px;border:none;background:#ff2a6d;color:#fff;font-weight:700;cursor:pointer;">Send</button>
+    </form>
+  `;
+  document.body.appendChild(sheet);
+
+  document.getElementById("tfCommentClose").addEventListener("click", () => {
+    sheet.style.display = "none";
+    tfActiveCommentReelId = null;
+  });
+
+  document.getElementById("tfCommentForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!tfActiveCommentReelId) return;
+    const input = document.getElementById("tfCommentInput");
+    const text = String(input.value || "").trim();
+    if (!text) return;
+
+    const allComments = tfReadJson(TF_COMMENTS_KEY, {});
+    const list = Array.isArray(allComments[tfActiveCommentReelId]) ? allComments[tfActiveCommentReelId] : [];
+    const author = tfDisplayName(window.loggedInUser || "User");
+    list.push({ author, text, at: Date.now() });
+    allComments[tfActiveCommentReelId] = list;
+    tfWriteJson(TF_COMMENTS_KEY, allComments);
+
+    input.value = "";
+    renderCommentList(tfActiveCommentReelId);
+    const countBadge = document.querySelector(`[data-comment-count-for="${CSS.escape(tfActiveCommentReelId)}"]`);
+    if (countBadge) countBadge.textContent = String(Number(countBadge.textContent || 0) + 1);
+
+    tfSafeFetch("/api/comments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reelId: tfActiveCommentReelId, text, author })
+    }, 5000).catch(() => {});
+  });
+
+  return sheet;
+}
+
+function renderCommentList(reelId) {
+  const listEl = document.getElementById("tfCommentList");
+  if (!listEl) return;
+  const allComments = tfReadJson(TF_COMMENTS_KEY, {});
+  const items = Array.isArray(allComments[reelId]) ? allComments[reelId] : [];
+  if (items.length === 0) {
+    listEl.innerHTML = `<div style="color:#9ca3af;font-size:12px;">अभी कोई कमेंट नहीं है।</div>`;
+    return;
+  }
+  listEl.innerHTML = items.map(c => `
+    <div style="background:#1a1d28;padding:8px 10px;border-radius:10px;font-size:12.5px;">
+      <strong>${tfEscapeHtml(tfDisplayName(c.author || "User"))}</strong>
+      <div style="margin-top:2px;color:#e5e7eb;">${tfEscapeHtml(c.text || "")}</div>
+    </div>
+  `).join("");
+}
+
+function openReelComments(reelId) {
+  tfActiveCommentReelId = String(reelId);
+  const sheet = ensureCommentSheet();
+  renderCommentList(tfActiveCommentReelId);
+  sheet.style.display = "flex";
+}
+
+function toggleCreatorFollow(btnEl, creatorName) {
+  const cleanCreator = tfDisplayName(creatorName);
+  const follows = tfReadJson(TF_FOLLOWS_KEY, {});
+  const isNowFollowing = !follows[cleanCreator];
+  follows[cleanCreator] = isNowFollowing;
+  tfWriteJson(TF_FOLLOWS_KEY, follows);
+
+  if (btnEl) {
+    btnEl.textContent = isNowFollowing ? "Following" : "Follow";
+    btnEl.style.background = isNowFollowing ? "#22c55e" : "#ff2a6d";
+  }
+  if (typeof toggleFollow === "function") {
+    try { toggleFollow(btnEl, cleanCreator); } catch (e) {}
+  }
+}
+
 async function shareReel(reelId, videoId) {
   const slide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
   const desc = slide?.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
@@ -289,6 +515,7 @@ function renderStoriesBar(extraStories = []) {
   });
   bar.appendChild(createItem);
 
+  let storyShown = 0;
   uniqueStories.forEach((s) => {
     const author = tfDisplayName(s.display_name || s.author || s.user || s.username || currentUser);
     const initials = author.slice(0, 2).toUpperCase();
@@ -308,6 +535,18 @@ function renderStoriesBar(extraStories = []) {
       if (typeof openStoryModalWithData === "function") openStoryModalWithData(src, author, cap);
     });
     bar.appendChild(item);
+
+    storyShown++;
+    if (isFourDaysAdEligible() && storyShown % 3 === 0) {
+      const adPill = document.createElement("div");
+      adPill.className = "story-inline-ad-card";
+      adPill.style.cssText = "display:flex; flex-direction:column; align-items:center; gap:4px; flex-shrink:0; opacity:0.9;";
+      adPill.innerHTML = `
+        <div style="width:62px; height:62px; border-radius:50%; border:2px solid #38bdf8; background:#101827; color:#7dd3fc; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:11px;">AD</div>
+        <span style="font-size:10px; color:#9ca3af;">Sponsored</span>
+      `;
+      bar.appendChild(adPill);
+    }
   });
 }
 
@@ -325,7 +564,7 @@ async function getLocalVideosFallback() {
     if (!Array.isArray(rows) || rows.length === 0) return [];
     revokeFallbackBlobUrls();
     return rows
-      .filter(r => r && r.blob instanceof Blob)
+      .filter(r => r && r.blob instanceof Blob && r.blob.size <= TF_MAX_UPLOAD_BYTES)
       .map((r, idx) => {
         const blobUrl = URL.createObjectURL(r.blob);
         activeFallbackBlobUrls.push(blobUrl);
@@ -341,6 +580,31 @@ async function getLocalVideosFallback() {
   } catch (e) {
     return [];
   }
+}
+
+function buildActionButton(iconText, countText, onClick, countAttr = "") {
+  const wrap = document.createElement("div");
+  wrap.className = "tf-action-wrap";
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "reel-action-btn";
+  btn.style.cssText = "background:rgba(0,0,0,0.55);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;cursor:pointer;";
+  btn.textContent = iconText;
+
+  const count = document.createElement("span");
+  count.className = "tf-action-count";
+  if (countAttr) count.setAttribute("data-comment-count-for", countAttr);
+  count.textContent = String(countText ?? 0);
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick(btn, count);
+  });
+
+  wrap.appendChild(btn);
+  wrap.appendChild(count);
+  return { wrap, btn, count };
 }
 
 function renderVideosIntoHomeFeed(videos) {
@@ -361,6 +625,10 @@ function renderVideosIntoHomeFeed(videos) {
     return;
   }
 
+  const likedMap = tfReadJson(TF_LIKES_KEY, {});
+  const commentsMap = tfReadJson(TF_COMMENTS_KEY, {});
+  const followsMap = tfReadJson(TF_FOLLOWS_KEY, {});
+
   container.innerHTML = "";
   reelsOnly.forEach((v, idx) => {
     const reelId = String(v.id || v.reelId || v.videoId || ("vid_" + idx));
@@ -373,12 +641,16 @@ function renderVideosIntoHomeFeed(videos) {
     const ctrlId = `reelCtrl_${idx}`;
     const spkId = `reelSpk_${idx}`;
 
+    const baseLikes = Number(v.likes_count || v.likes || 0) || 0;
+    const isLiked = Boolean(likedMap[reelId]);
+    const localComments = Array.isArray(commentsMap[reelId]) ? commentsMap[reelId].length : 0;
+    const commentCount = Math.max(Number(v.comments_count || v.comments || 0) || 0, localComments);
+    const isFollowing = Boolean(followsMap[author]);
+
     const slide = document.createElement("div");
     slide.className = "reel-slide";
     slide.dataset.reelId = reelId;
     slide.dataset.author = author;
-    slide.dataset.audioTrack = v.audioTrack || v.audio_track || "none";
-    slide.dataset.audioMode = v.audioMode || v.audio_mode || "both";
 
     const video = document.createElement("video");
     video.id = vidId;
@@ -413,11 +685,11 @@ function renderVideosIntoHomeFeed(videos) {
     const followBtn = document.createElement("button");
     followBtn.type = "button";
     followBtn.className = "follow-chip";
-    followBtn.style.cssText = "background:#ff2a6d;color:#fff;border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;";
-    followBtn.textContent = "Follow";
+    followBtn.style.cssText = `background:${isFollowing ? "#22c55e" : "#ff2a6d"};color:#fff;border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;`;
+    followBtn.textContent = isFollowing ? "Following" : "Follow";
     followBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (typeof toggleFollow === "function") toggleFollow(followBtn, author);
+      toggleCreatorFollow(followBtn, author);
     });
 
     authorRow.appendChild(authorEl);
@@ -434,31 +706,65 @@ function renderVideosIntoHomeFeed(videos) {
     const actions = document.createElement("div");
     actions.className = "reel-actions";
 
+    const likePack = buildActionButton(
+      isLiked ? "♥" : "♡",
+      baseLikes + (isLiked ? 1 : 0),
+      (btn, countEl) => toggleReelLike(reelId, btn, countEl, baseLikes)
+    );
+    if (isLiked) likePack.btn.style.color = "#ff2a6d";
+
+    const commentPack = buildActionButton(
+      "💬",
+      commentCount,
+      () => openReelComments(reelId),
+      reelId
+    );
+
+    const spkWrap = document.createElement("div");
+    spkWrap.className = "tf-action-wrap";
     const spkBtn = document.createElement("button");
     spkBtn.type = "button";
     spkBtn.id = spkId;
     spkBtn.className = "reel-action-btn";
-    spkBtn.style.cssText = "background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;cursor:pointer;";
+    spkBtn.style.cssText = "background:rgba(0,0,0,0.55);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;cursor:pointer;";
     spkBtn.textContent = "🔊";
     spkBtn.addEventListener("click", () => togglePlayPauseOnly(vidId, ctrlId, spkId));
+    spkWrap.appendChild(spkBtn);
 
+    const shareWrap = document.createElement("div");
+    shareWrap.className = "tf-action-wrap";
     const shareBtn = document.createElement("button");
     shareBtn.type = "button";
     shareBtn.className = "reel-action-btn";
-    shareBtn.style.cssText = "background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;cursor:pointer;";
+    shareBtn.style.cssText = "background:rgba(0,0,0,0.55);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;cursor:pointer;";
     shareBtn.textContent = "↗";
     shareBtn.addEventListener("click", () => shareReel(reelId, vidId));
+    shareWrap.appendChild(shareBtn);
 
-    actions.appendChild(spkBtn);
-    actions.appendChild(shareBtn);
+    actions.appendChild(likePack.wrap);
+    actions.appendChild(commentPack.wrap);
+    actions.appendChild(spkWrap);
+    actions.appendChild(shareWrap);
 
     slide.appendChild(video);
     slide.appendChild(overlay);
     slide.appendChild(info);
     slide.appendChild(actions);
     container.appendChild(slide);
+
+    if (isFourDaysAdEligible() && (idx + 1) % 6 === 0 && idx + 1 < reelsOnly.length) {
+      const adCard = document.createElement("div");
+      adCard.className = "tf-interstitial-card";
+      adCard.innerHTML = `
+        <div style="font-size:12px;color:#38bdf8;font-weight:700;">SPONSORED</div>
+        <div style="font-size:16px;font-weight:700;">2friend Mediation Ad Slot</div>
+        <div style="font-size:12px;color:#9ca3af;">AppLovin MAX • Google • Unity • Meta • Liftoff • InMobi</div>
+      `;
+      container.appendChild(adCard);
+    }
   });
 
+  setupFeedViewportAutoplay();
   renderVideosIntoProfileGrid(allList);
 }
 
@@ -481,6 +787,7 @@ function renderVideosIntoProfileGrid(videos) {
     } else {
       myVideos.forEach(v => {
         const src = resolveFeedItemVideoUrl(v);
+        if (!src) return;
         const card = document.createElement("div");
         card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
         const vid = document.createElement("video");
@@ -502,6 +809,7 @@ function renderVideosIntoProfileGrid(videos) {
     dlListEl.innerHTML = "";
     videos.forEach(v => {
       const src = resolveFeedItemVideoUrl(v);
+      if (!src) return;
       const card = document.createElement("div");
       card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
       const vid = document.createElement("video");
