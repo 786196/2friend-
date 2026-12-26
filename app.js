@@ -1635,8 +1635,6 @@ function renderFounderRewardsPanel() {
   });
 }
 
-
-
 function getBlockedUsersSet() {
   try {
     const arr = JSON.parse(localStorage.getItem(BLOCKED_USERS_KEY) || "[]");
@@ -1929,7 +1927,6 @@ async function fetchServerFeedReels(forceRefresh = false) {
         return merged;
       }
     }
-    // A failed request is not proof that the server feed is empty.
     return cached && Array.isArray(cached.items) ? cached.items : [];
   })();
 
@@ -1939,6 +1936,7 @@ async function fetchServerFeedReels(forceRefresh = false) {
     serverFeedFetchPromise = null;
   }
 }
+
 function resolvePlayableVideoUrl(rawUrl) {
   const s = String(rawUrl || "").trim();
   if (!s) return "";
@@ -1965,8 +1963,6 @@ async function syncFeedFromD1AndR2() {
     const feedContainer = document.getElementById("reelsFeedContainer");
     if (!feedContainer) return;
 
-    // A successful server response is authoritative: remove remote videos absent from it.
-    // Keep local drafts and the built-in starter content.
     if (serverFeedLastFetchAuthoritative) {
       const serverIds = new Set();
       reels.forEach(item => {
@@ -2038,6 +2034,7 @@ async function syncFeedFromD1AndR2() {
     console.error("2friend feed sync failed:", err);
   }
 }
+
 async function fetchReelComments(reelId) {
   let serverComments = [];
   const res = await safeWorkerFetch(`/api/comments?reelId=${encodeURIComponent(reelId)}`);
@@ -3644,36 +3641,28 @@ async function checkAndSyncPushStatus(OneSignal) {
 async function triggerEnableNotificationsFromProfile() {
   if (isFounderAccount(loggedInUser)) {
     const msg = prompt("सभी 2friend यूज़र्स को भेजने के लिए नोटिफिकेशन मैसेज लिखें:");
-    if (msg === null) return;
-    const cleanMsg = msg.trim();
-    if (!cleanMsg) {
-      showAppToast("कृपया कोई मैसेज लिखें।");
-      return;
-    }
-    const res = await safeWorkerFetch("/api/notifications/broadcast", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "2friend", message: cleanMsg })
-    });
-    if (res.ok) {
-      showAppToast("📢 नोटिफिकेशन सभी यूज़र्स को भेज दिया गया है!");
-    } else {
-      const errDetail = (res.data && res.data.error) ? res.data.error : `Status: ${res.status}`;
-      showAppToast(`⚠️ नोटिफिकेशन फेल (${errDetail})`);
+    if (msg && msg.trim()) {
+      const cleanMsg = msg.trim();
+      const res = await safeWorkerFetch("/api/send-notification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "2friend",
+          message: cleanMsg,
+          sender: FOUNDER_DISPLAY_NAME
+        })
+      });
+      if (res && res.ok) {
+        showAppToast("🔔 सभी यूज़र्स को नोटिफिकेशन भेज दिया गया है।");
+      } else {
+        showAppToast("⚠️ नोटिफिकेशन भेजने में समस्या आई।");
+      }
     }
     return;
   }
 
-  pushPromptRequested = true;
-  if (!window.OneSignalDeferred) return;
-  window.OneSignalDeferred.push(async function(OneSignal) {
-    try {
-      if (OneSignal.Notifications.permission) { await checkAndSyncPushStatus(OneSignal); return; }
-      if (OneSignal.Slidedown?.promptPush) await OneSignal.Slidedown.promptPush();
-      else await OneSignal.Notifications.requestPermission();
-      await checkAndSyncPushStatus(OneSignal);
-    } catch (err) {}
-  });
+  const notifNavBtn = document.querySelectorAll(".nav-tab")[4];
+  navigateTab("notifications", notifNavBtn);
 }
 
 const translations = {
@@ -3863,6 +3852,7 @@ async function deleteVideoFromEverywhere(reelId, reason = "") {
   if (document.getElementById("view-search")?.classList.contains("active")) renderSearchScreen();
   syncFeedPlaybackOnScroll();
 }
+
 async function reelOptionDelete() {
   const { reelId } = activeReelMenuTarget;
   closeReelOptionsMenu();
@@ -3903,139 +3893,4 @@ async function openFounderModerationDelete(reasonLabel) {
   }
 }
 
-async function openFounderDeleteForVideo(reelId, author) {
-  if (!isFounderAccount(loggedInUser)) {
-    showAppToast("यह सुविधा केवल 2friend founder के लिए है।");
-    return;
-  }
-  const cleanId = String(reelId || "");
-  if (!cleanId) return;
-
-  const choice = prompt(
-    `यूज़र: ${author}\nइस वीडियो को डिलीट करने का कारण चुनें (1, 2, 3 या 4 लिखें):\n1 = हिंसा वाला वीडियो\n2 = धार्मिक विरुद्ध वीडियो\n3 = अश्लील कंटेंट\n4 = गलती से वीडियो डल गया है, उसे डिलीट करें`
-  );
-  if (choice === null) return;
-
-  let reasonLabel = "";
-  if (choice.trim() === "1") reasonLabel = "हिंसा वाला वीडियो";
-  else if (choice.trim() === "2") reasonLabel = "धार्मिक विरुद्ध वीडियो";
-  else if (choice.trim() === "3") reasonLabel = "अश्लील कंटेंट";
-  else if (choice.trim() === "4") reasonLabel = "गलती से वीडियो डल गया है, उसे डिलीट करें";
-  else {
-    showAppToast("कृपया केवल 1, 2, 3 या 4 चुनें।");
-    return;
-  }
-
-  const ok = confirm(`क्या आप ${author} के इस वीडियो को "${reasonLabel}" के तहत स्थायी रूप से डिलीट करना चाहते हैं?`);
-  if (!ok) return;
-
-  await deleteVideoFromEverywhere(cleanId, reasonLabel);
-  showAppToast(`🗑️ वीडियो (${reasonLabel}) स्थायी रूप से डिलीट हो गया है।`);
-}
-
-function openCreatorDashboardModal() {
-  renderCreatorDashboardStats();
-  document.getElementById("creatorDashboardModal")?.classList.add("open");
-}
-
-function closeCreatorDashboardModal() {
-  document.getElementById("creatorDashboardModal")?.classList.remove("open");
-}
-
-function setCreatorDashboardRange(range) {
-  activeCreatorDashRange = range || "30d";
-  document.getElementById("cdFilter30Btn")?.classList.toggle("active", activeCreatorDashRange === "30d");
-  document.getElementById("cdFilter7Btn")?.classList.toggle("active", activeCreatorDashRange === "7d");
-  document.getElementById("cdFilterTodayBtn")?.classList.toggle("active", activeCreatorDashRange === "today");
-  renderCreatorDashboardStats();
-}
-
-function renderCreatorDashboardStats() {
-  const profileOwner = resolvePublicDisplayName(viewingProfileUser || loggedInUser || "User");
-  const userSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")).filter(
-    s => resolvePublicDisplayName(s.dataset.author || "") === profileOwner
-  );
-
-  let totalLikes = 0;
-  let totalComments = 0;
-  userSlides.forEach(s => {
-    const counts = s.querySelectorAll(".side-count");
-    if (counts[0]) totalLikes += parseInt(counts[0].textContent, 10) || 0;
-    if (counts[1]) totalComments += parseInt(counts[1].textContent, 10) || 0;
-  });
-
-  const followers = getFollowerCountForAuthor(profileOwner);
-  const viewsEl = document.getElementById("cdViewsCount");
-  const likesEl = document.getElementById("cdLikesCount");
-  const followsEl = document.getElementById("cdFollowsCount");
-  const vidsEl = document.getElementById("cdVideosCount");
-  const latestBox = document.getElementById("cdLatestPostBox");
-
-  if (viewsEl) viewsEl.textContent = String(totalLikes + totalComments);
-  if (likesEl) likesEl.textContent = String(totalLikes);
-  if (followsEl) followsEl.textContent = String(followers);
-  if (vidsEl) vidsEl.textContent = String(userSlides.length);
-
-  if (latestBox) {
-    if (userSlides.length === 0) {
-      latestBox.innerHTML = "अभी कोई नया वीडियो उपलब्ध नहीं है।";
-    } else {
-      const latest = userSlides[0];
-      const desc = latest.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
-      const counts = latest.querySelectorAll(".side-count");
-      const lCount = counts[0] ? (parseInt(counts[0].textContent, 10) || 0) : 0;
-      const cCount = counts[1] ? (parseInt(counts[1].textContent, 10) || 0) : 0;
-      latestBox.innerHTML = `<div style="font-weight:700; color:#fff; margin-bottom:4px;">${desc}</div><div style="font-size:11.5px; color:#9ca3af;">❤️ ${lCount} Likes &nbsp;•&nbsp; 💬 ${cCount} Comments</div>`;
-    }
-  }
-}
-
-(async function initApp() {
-  applyRepoLogoFallback();
-  switchAuthMode("signup");
-  loadBookmarkedVideos();
-  loadSavedChatMessages();
-  loadFounderRewardsState();
-  applyFourDayAdVisibility();
-
-  document.querySelector('#reelsFeedContainer .reel-slide[data-reel-id="reel-1"]')?.remove();
-  await initStories();
-  renderNotificationsList();
-
-  let savedSession = null;
-  try { const raw = localStorage.getItem(AUTH_SESSION_KEY); if (raw) savedSession = JSON.parse(raw); } catch (e) {}
-
-  if (savedSession && savedSession.publicName) {
-    loggedInUser = resolvePublicDisplayName(savedSession.publicName);
-    viewingProfileUser = null;
-    document.getElementById("displayUser").innerText = loggedInUser;
-    document.getElementById("auth-screen").style.display = "none";
-    renderProfileScreenForUser(loggedInUser);
-    renderStoriesBar();
-    sendUserPresenceHeartbeat();
-  } else {
-    document.getElementById("auth-screen").style.display = "flex";
-  }
-
-  const savedVideos = await loadSavedVideosFromLocalDB();
-  if (savedVideos && savedVideos.length > 0) {
-    savedVideos.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-    savedVideos.forEach((v, idx) => {
-      if (v.blob) {
-        appendVideoSlideToFeed(URL.createObjectURL(v.blob), v.caption || "2friend Video", v.author || loggedInUser, true, {
-          reelId: "local-db-" + (v.id || idx), audioTrack: v.audioTrack || "none", audioMode: v.audioMode || "both"
-        });
-      }
-    });
-  }
-
-  await syncFeedFromD1AndR2();
-  applyBlockedAndReportedFilters();
-  renderProfileScreenForUser(viewingProfileUser || loggedInUser);
-  const feed = document.getElementById("reelsFeedContainer");
-  if (feed) feed.scrollTop = 0;
-  syncFeedPlaybackOnScroll();
-  try { window.history.replaceState({ twofriendTab: "home" }, ""); window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
-  if (isFounderAccount(loggedInUser)) syncTop6FromServer();
-  setInterval(() => { if (isFounderAccount(loggedInUser)) syncTop6FromServer(); }, 30000);
-})();
+async function openFounderDeleteForVideo(
