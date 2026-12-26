@@ -1,6 +1,5 @@
 // ==========================================
-// 2friend — app-admin.js
-// (Founder Live Users Count, Navigation, Profile, Rewards Sync & Auto-Login Boot)
+// 2friend — app-admin.js (Complete & Fixed)
 // ==========================================
 
 window.loggedInUser = window.loggedInUser || "User";
@@ -70,7 +69,7 @@ async function refreshFounderLiveUsersCount(isManual = false) {
   }
 }
 
-// Navigation, Profile & Auto-Login Boot
+// Navigation
 function navigateTab(tabName, btnEl) {
   document.querySelectorAll(".screen-view").forEach(v => v.classList.remove("active"));
   document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
@@ -79,18 +78,44 @@ function navigateTab(tabName, btnEl) {
   if (btnEl) btnEl.classList.add("active");
 }
 
+// Profile Screen (2friend founder से Log Out व Delete हटाकर Panels दिखाना)
 function renderProfileScreenForUser(userName) {
   const pubName = resolvePublicDisplayName(userName || window.loggedInUser || "User");
+  const isFounder = isFounderAccount(pubName);
+
   const nameEl = document.getElementById("profileUsername");
   if (nameEl) nameEl.innerText = pubName;
+
   const avatarEl = document.getElementById("profileAvatarPic");
   if (avatarEl && typeof renderProfileAvatarContent === "function") {
     renderProfileAvatarContent(avatarEl, pubName);
   }
+
   const badge = document.getElementById("founderBadgePill");
-  if (badge) badge.style.display = isFounderAccount(pubName) ? "inline-flex" : "none";
+  if (badge) badge.style.display = isFounder ? "inline-flex" : "none";
+
+  // 2friend founder से लॉगआउट और डिलीट बटन हटाएं
+  const safetyBox = document.getElementById("accountSafetyBox");
+  const logoutBtn = document.getElementById("profileLogoutBtn");
+  const deleteBtn = document.getElementById("profileDeleteAccountBtn");
+  if (safetyBox) safetyBox.style.display = isFounder ? "none" : "block";
+  if (logoutBtn) logoutBtn.style.display = isFounder ? "none" : "inline-block";
+  if (deleteBtn) deleteBtn.style.display = isFounder ? "none" : "inline-block";
+
+  // 2friend founder के पैनल दिखाएं
+  const livePanel = document.getElementById("founderLiveUsersPanel");
+  const rewardsPanel = document.getElementById("founderRewardsPanel");
+  const broadcastPanel = document.getElementById("founderBroadcastPanel");
+  if (livePanel) livePanel.style.display = isFounder ? "block" : "none";
+  if (rewardsPanel) rewardsPanel.style.display = isFounder ? "block" : "none";
+  if (broadcastPanel) broadcastPanel.style.display = isFounder ? "block" : "none";
+
+  if (isFounder && typeof refreshFounderLiveUsersCount === "function") {
+    refreshFounderLiveUsersCount(false);
+  }
 }
 
+// Auto-Login Boot
 function initApp() {
   if (typeof applyRepoLogoFallback === "function") applyRepoLogoFallback();
   if (typeof applyFourDayAdVisibility === "function") applyFourDayAdVisibility();
