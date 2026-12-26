@@ -1,3 +1,7 @@
+// Ensure shared globals exist before any auth/profile callbacks run
+if (typeof window.loggedInUser === "undefined") window.loggedInUser = "User";
+if (typeof window.viewingProfileUser === "undefined") window.viewingProfileUser = null;
+
 // ==========================================
 // 2friend — core.js (Extracted from app.js)
 // Config, Firebase Auth, Fetch Wrapper, Storage, Ads, Presence
@@ -329,18 +333,29 @@ async function completeLoginSession(publicName) {
   }
 }
 
-function handleLogout() {
-  if (isFounderAccount(loggedInUser)) return;
-  exitFeedFullscreen();
-  pauseAllVideosAndMute();
+async function handleLogout() {
+  if (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser)) return;
+  if (typeof exitFeedFullscreen === "function") exitFeedFullscreen();
+  if (typeof pauseAllVideosAndMute === "function") pauseAllVideosAndMute();
   try {
     localStorage.removeItem(AUTH_SESSION_KEY);
   } catch (e) {}
-  document.getElementById("loginPassword").value = "";
-  document.getElementById("confirmPasswordInput").value = "";
-  document.getElementById("authErrorMsg").textContent = "";
+  try {
+    if (window.firebaseAuth && typeof window.firebaseAuth.signOut === "function") {
+      await window.firebaseAuth.signOut();
+    }
+  } catch (e) {
+    console.warn("Firebase signOut error:", e);
+  }
+  const passEl = document.getElementById("loginPassword");
+  const confirmEl = document.getElementById("confirmPasswordInput");
+  const errEl = document.getElementById("authErrorMsg");
+  if (passEl) passEl.value = "";
+  if (confirmEl) confirmEl.value = "";
+  if (errEl) errEl.textContent = "";
   switchAuthMode("login");
-  document.getElementById("auth-screen").style.display = "flex";
+  const authScreen = document.getElementById("auth-screen");
+  if (authScreen) authScreen.style.display = "flex";
 }
 
 const PRESENCE_STORAGE_KEY = "2friend_device_presence_v1";
