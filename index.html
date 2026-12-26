@@ -14,7 +14,13 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script
+    src="https://accounts.google.com/gsi/client"
+    async
+    defer
+    onload="window.__gsiLoaded = true; if (typeof initGoogleSignInSmooth === 'function') initGoogleSignInSmooth();"
+    onerror="window.__gsiFailed = true; if (typeof showGoogleFallbackButton === 'function') showGoogleFallbackButton();"
+  ></script>
 
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
@@ -86,6 +92,10 @@
 
       <div class="google-login-wrap" id="googleSignInContainer">
         <div id="googleSignInBtnBox"></div>
+        <button type="button" id="googleFallbackBtn" onclick="handleGoogleFallbackClick()" style="display:none; width:100%; padding:10px 14px; border-radius:999px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-size:13.5px; font-weight:700; cursor:pointer; align-items:center; justify-content:center; gap:8px;">
+          <span>G</span>
+          <span>Google से साइन-इन करें</span>
+        </button>
       </div>
 
       <div class="auth-divider">या नाम / पासवर्ड से</div>
@@ -929,6 +939,93 @@
       });
     })();
   </script>
+
+  <!-- Google Sign-In Fallback & Retry Guard -->
+  <script>
+    (function () {
+      function hasRenderedGoogleBtn() {
+        const box = document.getElementById("googleSignInBtnBox");
+        if (!box) return false;
+        return Boolean(box.querySelector("iframe, div[role='button'], button"));
+      }
+
+      window.showGoogleFallbackButton = function () {
+        const fallbackBtn = document.getElementById("googleFallbackBtn");
+        if (!fallbackBtn) return;
+        if (!hasRenderedGoogleBtn()) {
+          fallbackBtn.style.display = "flex";
+        }
+      };
+
+      window.handleGoogleFallbackClick = async function () {
+        const errEl = document.getElementById("authErrorMsg");
+        if (errEl) errEl.textContent = "";
+
+        if (typeof initGoogleSignInSmooth === "function") {
+          initGoogleSignInSmooth();
+        }
+
+        const auth = window.firebaseAuth || (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length ? firebase.auth() : null);
+        if (auth && typeof firebase !== "undefined" && firebase.auth && firebase.auth.GoogleAuthProvider) {
+          try {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            const result = await auth.signInWithPopup(provider);
+            const user = result && result.user;
+            if (user) {
+              const idToken = await user.getIdToken(true);
+              const rawName = user.displayName || user.email || "User";
+              const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(rawName) : rawName;
+              const baseUrl = window.WORKER_BASE_URL || "https://still-star-01fc.sanchirawat786.workers.dev";
+              const syncRes = await fetch(`${baseUrl}/api/auth/google`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "Authorization": "Bearer " + idToken
+                },
+                body: JSON.stringify({
+                  email: user.email || "",
+                  publicName,
+                  firebaseUid: user.uid
+                })
+              });
+              if (syncRes.ok && typeof completeLoginSession === "function") {
+                await completeLoginSession(publicName);
+                return;
+              }
+            }
+          } catch (err) {
+            if (errEl) {
+              errEl.textContent = "Google साइन-इन पूरा नहीं हो सका: " + (err && err.message ? err.message : "कृपया ब्राउज़र में खोलें।");
+            }
+            return;
+          }
+        }
+
+        if (errEl) {
+          errEl.textContent = "Google Sign-In लोड नहीं हो पाया। कृपया नेटवर्क या Chrome में 2friend.app जांचें।";
+        }
+      };
+
+      let retries = 0;
+      const timer = setInterval(() => {
+        retries++;
+        if (hasRenderedGoogleBtn()) {
+          const fallbackBtn = document.getElementById("googleFallbackBtn");
+          if (fallbackBtn) fallbackBtn.style.display = "none";
+          clearInterval(timer);
+          return;
+        }
+        if (typeof initGoogleSignInSmooth === "function") {
+          initGoogleSignInSmooth();
+        }
+        if (retries >= 6) {
+          window.showGoogleFallbackButton();
+          clearInterval(timer);
+        }
+      }, 1000);
+    })();
+  </script>
+
   <script src="core.js" defer></script>
   <script src="app-social.js" defer></script>
   <script src="app.js" defer></script>
