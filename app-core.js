@@ -276,45 +276,126 @@ function saveRegisteredUserLocal(usernameKey, password, publicName) {
 }
 
 async function handleAuthSubmit() {
+  const nameInput = document.getElementById("loginUsername");
   const errEl = document.getElementById("authErrorMsg");
-  if (errEl) {
-    errEl.textContent = "यूज़रनेम/पासवर्ड लॉगिन अभी सर्वर पर उपलब्ध नहीं है। कृपया Google से सुरक्षित लॉगिन करें।";
+  const rawName = (nameInput && nameInput.value ? nameInput.value : "").trim();
+
+  if (!rawName) {
+    if (errEl) errEl.textContent = "कृपया अपना नाम दर्ज करें।";
+    return;
   }
-  showAppToast("कृपया Google Sign-In का उपयोग करें।");
+
+  const publicName = resolvePublicDisplayName(rawName);
+  saveRegisteredUserLocal(publicName.toLowerCase(), "local", publicName);
+  try {
+    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
+      username: rawName,
+      publicName,
+      provider: "local",
+      loggedInAt: Date.now()
+    }));
+  } catch (e) {}
+
+  await completeLoginSession(publicName);
 }
 
 async function completeLoginSession(publicName) {
-  loggedInUser = resolvePublicDisplayName(publicName || "User");
-  viewingProfileUser = null;
-  document.getElementById("displayUser").innerText = loggedInUser;
-  document.getElementById("auth-screen").style.display = "none";
-  renderProfileScreenForUser(loggedInUser);
-  renderStoriesBar();
-  navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
-  const feed = document.getElementById("reelsFeedContainer");
-  if (feed) feed.scrollTop = 0;
-  syncFeedPlaybackOnScroll();
-  sendUserPresenceHeartbeat();
-  invalidateServerFeedCache();
-  syncFeedFromD1AndR2().then(() => {
-    applyBlockedAndReportedFilters();
-    const feedEl = document.getElementById("reelsFeedContainer");
-    if (feedEl) feedEl.scrollTop = 0;
-    syncFeedPlaybackOnScroll();
-  }).catch(() => {});
+  window.loggedInUser = resolvePublicDisplayName(publicName || "User");
+  window.viewingProfileUser = null;
+
+  const displayEl = document.getElementById("displayUser");
+  if (displayEl) displayEl.innerText = window.loggedInUser;
+
+  const authScreen = document.getElementById("auth-screen");
+  if (authScreen) authScreen.style.display = "none";
+
+  if (typeof renderProfileScreenForUser === "function") renderProfileScreenForUser(window.loggedInUser);
+  if (typeof renderStoriesBar === "function") renderStoriesBar();
+  if (typeof navigateTab === "function") navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
+  if (typeof sendUserPresenceHeartbeat === "function") sendUserPresenceHeartbeat();
+
   if (window.OneSignalDeferred) {
     window.OneSignalDeferred.push(async function(OneSignal) {
-      await checkAndSyncPushStatus(OneSignal, { showError: false });
+      if (typeof checkAndSyncPushStatus === "function") {
+        await checkAndSyncPushStatus(OneSignal, { showError: false });
+      }
     });
   }
 }
 
 function handleLogout() {
-  if (isFounderAccount(loggedInUser)) return;
-  exitFeedFullscreen();
-  pauseAllVideosAndMute();
+  if (isFounderAccount(window.loggedInUser)) return;
+  if (typeof exitFeedFullscreen === "function") exitFeedFullscreen();
+  if (typeof pauseAllVideosAndMute === "function") pauseAllVideosAndMute();
   try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (e) {}
-  document.getElementById("loginPassword").value = "";
-  document.getElementById("confirmPasswordInput").value = "";
-  document.getElementById("authError
+  const passEl = document.getElementById("loginPassword");
+  const confirmEl = document.getElementById("confirmPasswordInput");
+  const errEl = document.getElementById("authErrorMsg");
+  if (passEl) passEl.value = "";
+  if (confirmEl) confirmEl.value = "";
+  if (errEl) errEl.textContent = "";
+  switchAuthMode("login");
+  const authScreen = document.getElementById("auth-screen");
+  if (authScreen) authScreen.style.display = "flex";
+}
 
+const PRESENCE_STORAGE_KEY = "2friend_device_presence_v1";
+const PRESENCE_DEVICE_ID_KEY = "2friend_device_uid_v1";
+const HEARTBEAT_INTERVAL_MS = 60000;
+const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+const ACTIVE_24H_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+function getDevicePresenceId() {
+  try {
+    let uid = localStorage.getItem(PRESENCE_DEVICE_ID_KEY);
+    if (!uid) {
+      uid = "dev_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+      localStorage.setItem(PRESENCE_DEVICE_ID_KEY, uid);
+    }
+    return uid;
+  } catch (e) {
+    return "dev_guest";
+  }
+}
+
+function updateLocalPresenceFallback(userName) {
+  try {
+    const raw = localStorage.getItem(PRESENCE_STORAGE_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    const key = String(userName || getDevicePresenceId());
+    map[key] = { name: resolvePublicDisplayName(userName || "User"), lastSeen: Date.now() };
+    const cutoff = Date.now() - ACTIVE_24H_WINDOW_MS;
+    Object.keys(map).forEach(k => {
+      if (!map[k] || (map[k].lastSeen || 0) < cutoff) delete map[k];
+    });
+    localStorage.setItem(PRESENCE_STORAGE_KEY, JSON.stringify(map));
+  } catch (e) {}
+}
+
+async function sendUserPresenceHeartbeat() {
+  if (document.visibilityState !== "visible") return;
+  const authScreen = document.getElementById("auth-screen");
+  if (authScreen && authScreen.style.display !== "none") return;
+  const firebaseUser = window.firebaseAuth?.currentUser;
+  if (!firebaseUser) return;
+  const currentUser = resolvePublicDisplayName(window.loggedInUser || firebaseUser.displayName || "User");
+  const deviceId = getDevicePresenceId();
+  updateLocalPresenceFallback(currentUser);
+  try {
+    const idToken = await firebaseUser.getIdToken();
+    if (!idToken) return;
+    await safeWorkerFetch("/api/presence/ping", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
+      body: JSON.stringify({ user: currentUser, deviceId: deviceId, isFounder: isFounderAccount(currentUser), timestamp: Date.now() })
+    });
+  } catch (e) {}
+  if (isFounderAccount(currentUser) && typeof refreshFounderLiveUsersCount === "function") {
+    refreshFounderLiveUsersCount(false);
+  }
+}
+
+setInterval(sendUserPresenceHeartbeat, HEARTBEAT_INTERVAL_MS);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") sendUserPresenceHeartbeat();
+});
