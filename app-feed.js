@@ -1,6 +1,5 @@
 // ==========================================
-// 2friend — app-feed.js (Complete Final with !important Layout Fix)
-// (Circular Stories Top Bar + Full-Width Video Feed + All Videos Sync)
+// 2friend — app-feed.js (Complete Final: Real Worker Endpoints + R2 /media/ + Stories + Full-Width Fix)
 // ==========================================
 
 // 1. CSS Override (!important से होम पेज फ़ुल-स्क्रीन फ़िक्स)
@@ -94,6 +93,18 @@
   document.head.appendChild(style);
 })();
 
+// वीडियो नियम और कॉन्फ़िगरेशन (पुरानी app.js से)
+const TF_API_BASE = (typeof API_BASE !== "undefined" && API_BASE) ? API_BASE : "https://still-star-01fc.sanchirawat786.workers.dev";
+const TF_MAX_PRELOAD = (typeof MAX_PRELOAD_VIDEOS !== "undefined") ? MAX_PRELOAD_VIDEOS : 2;
+const TF_MAX_DURATION_SEC = (typeof MAX_VIDEO_DURATION_SEC !== "undefined") ? MAX_VIDEO_DURATION_SEC : 60;
+const TF_MAX_UPLOAD_MB = (typeof MAX_UPLOAD_SIZE_MB !== "undefined") ? MAX_UPLOAD_SIZE_MB : 50;
+const TF_CACHE_KEY = (typeof SERVER_FEED_CACHE_KEY !== "undefined") ? SERVER_FEED_CACHE_KEY : "2friend_server_feed_cache_v1";
+const TF_CACHE_TTL_MS = 90 * 1000;
+
+let serverFeedFetchPromise = null;
+let isFeedFullscreenMode = false;
+let selectedUploadAudioMixMode = "both";
+
 function isFourDaysAdEligible() {
   try {
     let firstUsed = Number(localStorage.getItem(FIRST_USED_AT_KEY) || 0);
@@ -114,9 +125,37 @@ function applyFourDayAdVisibility() {
   });
 }
 
-let isFeedFullscreenMode = false;
-let selectedUploadAudioMixMode = "both";
+// असली URL बनाने वाला नियम (r2_key -> /media/)
+function resolvePlayableVideoUrl(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  if (!s) return "";
+  if (s.startsWith("http://") || s.startsWith("https://") || s.startsWith("blob:") || s.startsWith("data:")) return s;
+  if (s.startsWith("/")) return `${TF_API_BASE}${s}`;
+  return `${TF_API_BASE}/${s}`;
+}
 
+function resolveFeedItemVideoUrl(item) {
+  if (!item || typeof item !== "object") return "";
+  const directUrl = item.video_url || item.url || item.videoUrl || item.r2Url || item.fileUrl || item.src || item.media_url || item.mediaUrl;
+  if (directUrl) return resolvePlayableVideoUrl(directUrl);
+  const r2Key = String(item.r2_key || item.r2Key || item.key || "").trim().replace(/^\/+/, "");
+  if (!r2Key) return "";
+  const safeKey = r2Key.split("/").map(part => encodeURIComponent(part)).join("/");
+  return resolvePlayableVideoUrl(`/media/${safeKey}`);
+}
+
+function isStoryItem(item) {
+  if (!item || typeof item !== "object") return false;
+  return (
+    item.is_story === 1 || item.is_story === "1" || item.is_story === true || item.isStory === true ||
+    String(item.type || "").toLowerCase() === "story" ||
+    String(item.kind || "").toLowerCase() === "story" ||
+    String(item.r2_key || item.r2Key || "").toLowerCase().includes("stories/") ||
+    String(item.caption || "").includes("__STORY_ONLY__")
+  );
+}
+
+// रॉयल्टी-फ़्री ऑडियो कंट्रोल
 const ROYALTY_FREE_CATALOG = {
   none: { label: "Original Audio (Copyright-Free)", type: "none" },
   track_desh_beats: { label: "Desh Ki Dhadkan (Copyright-Free)", type: "melody", notes: [261.63, 329.63, 392.00, 523.25, 392.00, 329.63], tempoMs: 360, wave: "triangle" },
@@ -132,20 +171,10 @@ let activeSynthTimer = null;
 let activePlayingTrackId = "none";
 
 function stopRoyaltyFreeAudio() {
-  if (activeSynthTimer) {
-    clearInterval(activeSynthTimer);
-    activeSynthTimer = null;
-  }
-  if (activeSynthCtx) {
-    try { activeSynthCtx.close(); } catch (e) {}
-    activeSynthCtx = null;
-  }
-  if ("speechSynthesis" in window) {
-    try { window.speechSynthesis.cancel(); } catch (e) {}
-  }
+  if (activeSynthTimer) { clearInterval(activeSynthTimer); activeSynthTimer = null; }
+  if (activeSynthCtx) { try { activeSynthCtx.close(); } catch (e) {} activeSynthCtx = null; }
+  if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
   activePlayingTrackId = "none";
-  const prevBtn = document.getElementById("previewMusicBtn");
-  if (prevBtn) prevBtn.textContent = "▶ सुनें";
 }
 
 function startRoyaltyFreeAudio(trackId, volumeLevel = 0.22) {
@@ -153,37 +182,29 @@ function startRoyaltyFreeAudio(trackId, volumeLevel = 0.22) {
   const spec = ROYALTY_FREE_CATALOG[trackId];
   if (!spec || spec.type === "none") return;
   activePlayingTrackId = trackId;
-  if (spec.type === "dialogue") {
-    if ("speechSynthesis" in window) {
-      try {
-        const utter = new SpeechSynthesisUtterance(spec.speechText);
-        utter.lang = "hi-IN";
-        utter.rate = 0.96;
-        utter.volume = Math.min(1, Math.max(0.2, volumeLevel * 2.5));
-        window.speechSynthesis.speak(utter);
-      } catch (e) {}
-    }
+  if (spec.type === "dialogue" && "speechSynthesis" in window) {
+    try {
+      const utter = new SpeechSynthesisUtterance(spec.speechText);
+      utter.lang = "hi-IN"; utter.rate = 0.96; utter.volume = Math.min(1, Math.max(0.2, volumeLevel * 2.5));
+      window.speechSynthesis.speak(utter);
+    } catch (e) {}
     return;
   }
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    activeSynthCtx = ctx;
+    const ctx = new AudioCtx(); activeSynthCtx = ctx;
     let step = 0;
     const playNote = () => {
       if (!activeSynthCtx || activeSynthCtx.state === "closed") return;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
       osc.type = spec.wave || "sine";
       osc.frequency.setValueAtTime(spec.notes[step % spec.notes.length], ctx.currentTime);
       gain.gain.setValueAtTime(0.001, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(Math.max(0.02, volumeLevel), ctx.currentTime + 0.05);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (spec.tempoMs / 1000) * 0.9);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + (spec.tempoMs / 1000) * 0.95);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + (spec.tempoMs / 1000) * 0.95);
       step++;
     };
     playNote();
@@ -202,9 +223,7 @@ function exitFeedFullscreen() {
   const feed = document.getElementById("reelsFeedContainer");
   isFeedFullscreenMode = false;
   if (feed) feed.classList.remove("tf-feed-fullscreen");
-  if (document.fullscreenElement && document.exitFullscreen) {
-    document.exitFullscreen().catch(() => {});
-  }
+  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
 }
 
 function handleSingleTapFullscreen(event, videoId, ctrlId, spkId) {
@@ -230,8 +249,7 @@ function syncSlideOverlayAudio(slide, video) {
     video.muted = true;
     if (activePlayingTrackId !== trackId) startRoyaltyFreeAudio(trackId, 0.28);
   } else {
-    video.muted = false;
-    video.volume = 1.0;
+    video.muted = false; video.volume = 1.0;
     if (activePlayingTrackId !== trackId) startRoyaltyFreeAudio(trackId, 0.14);
   }
 }
@@ -251,20 +269,13 @@ function togglePlayPauseOnly(videoId, ctrlId, spkId) {
         if (otherCtrl) otherCtrl.style.display = "flex";
       }
     });
-    if (video.ended || video.currentTime >= MAX_VIDEO_DURATION_SEC) video.currentTime = 0;
-    if (!video.getAttribute("src") && video.dataset.videoSrc) {
-      video.src = video.dataset.videoSrc;
-      video.load();
-    }
+    if (video.ended || video.currentTime >= TF_MAX_DURATION_SEC) video.currentTime = 0;
+    if (!video.getAttribute("src") && video.dataset.videoSrc) { video.src = video.dataset.videoSrc; video.load(); }
     video.muted = typeof userPrefersMuted !== "undefined" ? userPrefersMuted : false;
     if (!video.muted) video.volume = 1.0;
     if (spk) spk.innerText = video.muted ? "🔇" : "🔊";
-    video.play().then(() => {
-      ctrl.style.display = "none";
-      syncSlideOverlayAudio(slide, video);
-    }).catch(() => {
-      video.muted = true;
-      if (spk) spk.innerText = "🔇";
+    video.play().then(() => { ctrl.style.display = "none"; syncSlideOverlayAudio(slide, video); }).catch(() => {
+      video.muted = true; if (spk) spk.innerText = "🔇";
       video.play().then(() => { ctrl.style.display = "none"; }).catch(() => { ctrl.style.display = "flex"; });
     });
   } else {
@@ -279,41 +290,30 @@ async function shareReel(reelId, videoId) {
   const desc = slide?.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
   const vid = document.getElementById(videoId);
   const rawCand = (vid && (vid.currentSrc || vid.dataset.videoSrc)) || "";
-  const baseDomainUrl = (window.location.hostname === "2friend.app") ? window.location.href : APP_DOMAIN;
-  const shareUrl = (rawCand && !rawCand.startsWith("blob:")) ? rawCand : baseDomainUrl;
-  if (navigator.share) {
-    try { await navigator.share({ title: "2friend Video", text: desc, url: shareUrl }); return; } catch (e) {}
-  }
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    try { await navigator.clipboard.writeText(shareUrl); showAppToast("वीडियो लिंक कॉपी हो गया है!"); return; } catch (e) {}
-  }
+  const shareUrl = (rawCand && !rawCand.startsWith("blob:")) ? rawCand : "https://2friend.app";
+  if (navigator.share) { try { await navigator.share({ title: "2friend Video", text: desc, url: shareUrl }); return; } catch (e) {} }
+  if (navigator.clipboard && navigator.clipboard.writeText) { try { await navigator.clipboard.writeText(shareUrl); showAppToast("वीडियो लिंक कॉपी हो गया है!"); return; } catch (e) {} }
   showAppToast("लिंक: " + shareUrl);
 }
 
-// स्टोरी है या वीडियो — साफ़ पहचान
-function isStoryItem(item) {
-  if (!item || typeof item !== "object") return false;
-  const t = String(item.type || item.kind || item.category || "").toLowerCase();
-  const cap = String(item.caption || item.title || item.desc || "").toLowerCase();
-  return t === "story" || cap.includes("story") || cap.includes("स्टोरी");
-}
-
-function getFullVideoUrl(item) {
-  const rawUrl = String(item.url || item.video_url || item.videoUrl || item.src || "");
-  if (!rawUrl) return "";
-  return rawUrl.startsWith("http") ? rawUrl : `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
-}
-
 // ==========================================
-// 2. होम पेज के ऊपर गोलाकार स्टोरी बार (सारी स्टोरी यहाँ)
+// 2. होम पेज के ऊपर गोलाकार स्टोरी बार (/api/stories से भी सिंक)
 // ==========================================
-function renderStoriesBar() {
+function renderStoriesBar(extraStories = []) {
   const bar = document.getElementById("storiesBarContainer");
   if (!bar) return;
 
   const currentUser = resolvePublicDisplayName(window.loggedInUser || "User");
   const allVideos = Array.isArray(window.__twofriendAllVideos) ? window.__twofriendAllVideos : [];
-  const stories = allVideos.filter(isStoryItem);
+  const stories = [...extraStories, ...allVideos.filter(isStoryItem)];
+
+  const seen = new Set();
+  const uniqueStories = stories.filter(s => {
+    const key = String(s.id || resolveFeedItemVideoUrl(s) || "");
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 
   let html = `
     <div class="story-item" onclick="if(typeof openStoryCreator==='function') openStoryCreator();" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
@@ -322,11 +322,11 @@ function renderStoriesBar() {
     </div>
   `;
 
-  stories.forEach((s) => {
-    const author = resolvePublicDisplayName(s.author || s.user || s.username || currentUser);
+  uniqueStories.forEach((s) => {
+    const author = resolvePublicDisplayName(s.display_name || s.author || s.user || s.username || currentUser);
     const initials = author.slice(0, 2).toUpperCase();
-    const src = getFullVideoUrl(s);
-    const cap = String(s.caption || "").replace(/'/g, "");
+    const src = resolveFeedItemVideoUrl(s);
+    const cap = String(s.caption || s.text || "").replace(/'/g, "");
     html += `
       <div class="story-item" onclick="if(typeof openStoryModalWithData==='function') openStoryModalWithData('${src}', '${author}', '${cap}');" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
         <div style="width:62px; height:62px; border-radius:50%; padding:2px; background:linear-gradient(45deg,#ff2a6d,#f59e0b); display:flex; align-items:center; justify-content:center;">
@@ -341,7 +341,7 @@ function renderStoriesBar() {
 }
 
 // ==========================================
-// 3. होम पेज वीडियो फ़ीड (फ़ुल-स्क्रीन फ़िटिंग, स्टोरी से अलग)
+// 3. होम पेज वीडियो फ़ीड रेंडर करना
 // ==========================================
 function renderVideosIntoHomeFeed(videos) {
   const container = document.getElementById("reelsFeedContainer");
@@ -363,10 +363,10 @@ function renderVideosIntoHomeFeed(videos) {
 
   container.innerHTML = "";
   reelsOnly.forEach((v, idx) => {
-    const reelId = String(v.id || v.video_id || ("vid_" + idx));
-    const author = resolvePublicDisplayName(v.author || v.user || v.username || "User");
-    const caption = String(v.caption || v.title || v.desc || "");
-    const videoSrc = getFullVideoUrl(v);
+    const reelId = String(v.id || v.reelId || v.videoId || ("vid_" + idx));
+    const author = resolvePublicDisplayName(v.display_name || v.author || v.username || v.user || v.uploader || "User");
+    const caption = String(v.caption || v.description || v.title || "2friend Reel #2friend");
+    const videoSrc = resolveFeedItemVideoUrl(v);
     if (!videoSrc) return;
 
     const vidId = `reelVid_${idx}`;
@@ -381,7 +381,7 @@ function renderVideosIntoHomeFeed(videos) {
     slide.dataset.audioMode = v.audioMode || v.audio_mode || "both";
 
     slide.innerHTML = `
-      <video id="${vidId}" class="reel-video" data-video-src="${videoSrc}" src="${idx < MAX_PRELOAD_VIDEOS ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < MAX_PRELOAD_VIDEOS ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
+      <video id="${vidId}" class="reel-video" data-video-src="${videoSrc}" src="${idx < TF_MAX_PRELOAD ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < TF_MAX_PRELOAD ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
       <div id="${ctrlId}" class="play-pause-overlay" style="font-size:48px; color:#fff; background:rgba(0,0,0,0.18); cursor:pointer;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</div>
       <div class="reel-info">
         <div class="reel-author-row" style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
@@ -401,11 +401,11 @@ function renderVideosIntoHomeFeed(videos) {
   renderVideosIntoProfileGrid(allList);
 }
 
-// प्रोफ़ाइल ग्रिड में वीडियो दिखाना
+// प्रोफ़ाइल ग्रिड अपडेट करना
 function renderVideosIntoProfileGrid(videos) {
   const activeUser = resolvePublicDisplayName(window.viewingProfileUser || window.loggedInUser || "User");
   const isFounder = isFounderAccount(activeUser);
-  const myVideos = videos.filter(v => resolvePublicDisplayName(v.author || v.user || v.username || "") === activeUser);
+  const myVideos = videos.filter(v => resolvePublicDisplayName(v.display_name || v.author || v.user || v.username || "") === activeUser);
 
   const postCountEl = document.getElementById("userPostCount");
   const ownCountEl = document.getElementById("profileOwnVideosCount");
@@ -420,7 +420,7 @@ function renderVideosIntoProfileGrid(videos) {
       ownListEl.innerHTML = `<div style="font-size:12px; color:#888; padding:8px 0;">अभी कोई वीडियो अपलोड नहीं किया गया है।</div>`;
     } else {
       myVideos.forEach(v => {
-        const src = getFullVideoUrl(v);
+        const src = resolveFeedItemVideoUrl(v);
         const card = document.createElement("div");
         card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
         card.innerHTML = `<video src="${src}" playsinline muted preload="metadata" style="width:100%; height:140px; object-fit:cover; display:block;"></video>`;
@@ -435,7 +435,7 @@ function renderVideosIntoProfileGrid(videos) {
     dlCountEl.innerText = String(videos.length);
     dlListEl.innerHTML = "";
     videos.forEach(v => {
-      const src = getFullVideoUrl(v);
+      const src = resolveFeedItemVideoUrl(v);
       const card = document.createElement("div");
       card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
       card.innerHTML = `<video src="${src}" playsinline muted preload="metadata" style="width:100%; height:120px; object-fit:cover; display:block;"></video>`;
@@ -444,41 +444,89 @@ function renderVideosIntoProfileGrid(videos) {
   }
 }
 
-// सभी Endpoints से सारे वीडियो और स्टोरी लोड करें
-async function syncFeedFromD1AndR2() {
-  const endpoints = ["/api/feed", "/api/videos", "/api/reels"];
-  const allCollected = [];
-  const seenIds = new Set();
+// ==========================================
+// 4. असली Worker से सारे वीडियो और स्टोरी लाना (?limit=100&offset=0 & has_more)
+// ==========================================
+function invalidateServerFeedCache() {
+  try { localStorage.removeItem(TF_CACHE_KEY); } catch (e) {}
+}
 
-  const addUnique = (list) => {
-    if (!Array.isArray(list)) return;
-    list.forEach((v) => {
-      if (!v || typeof v !== "object") return;
-      const key = String(v.id || v.video_id || getFullVideoUrl(v) || "");
-      if (!key || seenIds.has(key)) return;
-      seenIds.add(key);
-      allCollected.push(v);
-    });
-  };
+async function fetchServerFeedReels(forceRefresh = false) {
+  let cached = null;
+  try {
+    const c = JSON.parse(localStorage.getItem(TF_CACHE_KEY) || "null");
+    if (c && Array.isArray(c.items)) cached = c;
+  } catch (e) {}
 
-  for (const ep of endpoints) {
-    const res = await safeWorkerFetch(ep, {}, 15000);
-    if (res.ok && res.data) {
-      const list = Array.isArray(res.data)
-        ? res.data
-        : (res.data.videos || res.data.reels || res.data.feed || res.data.items || []);
-      addUnique(list);
+  if (!forceRefresh && cached && Number(cached.savedAt || 0) + TF_CACHE_TTL_MS > Date.now()) {
+    return cached.items;
+  }
+  if (serverFeedFetchPromise) return serverFeedFetchPromise;
+
+  serverFeedFetchPromise = (async () => {
+    const endpoints = ["/api/feed", "/api/videos", "/api/reels"];
+    const merged = [];
+    const seenKeys = new Set();
+
+    for (const ep of endpoints) {
+      let offset = 0;
+      let keepGoing = true;
+      while (keepGoing && merged.length < 200) {
+        const res = await safeWorkerFetch(`${ep}?limit=100&offset=${offset}`);
+        if (!res.ok || !res.data || typeof res.data !== "object") break;
+        const data = res.data;
+        const list = Array.isArray(data)
+          ? data
+          : (Array.isArray(data.reels) ? data.reels
+          : (Array.isArray(data.videos) ? data.videos
+          : (Array.isArray(data.feed) ? data.feed
+          : (Array.isArray(data.items) ? data.items
+          : (Array.isArray(data.results) ? data.results
+          : (Array.isArray(data.data) ? data.data : []))))));
+
+        list.forEach(item => {
+          if (!item || typeof item !== "object") return;
+          const url = resolveFeedItemVideoUrl(item);
+          const key = String(item.id || item.reelId || item.videoId || url);
+          if (!key || seenKeys.has(key)) return;
+          seenKeys.add(key);
+          merged.push(item);
+        });
+
+        if (data.has_more === true && list.length > 0) offset += list.length;
+        else keepGoing = false;
+      }
     }
+
+    if (merged.length > 0) {
+      merged.sort((a, b) => Number(b.created_at || b.createdAt || b.timestamp || 0) - Number(a.created_at || a.createdAt || a.timestamp || 0));
+      try { localStorage.setItem(TF_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items: merged.slice(0, 200) })); } catch (e) {}
+      return merged;
+    }
+    return cached && Array.isArray(cached.items) ? cached.items : [];
+  })();
+
+  try {
+    return await serverFeedFetchPromise;
+  } finally {
+    serverFeedFetchPromise = null;
+  }
+}
+
+async function syncFeedFromD1AndR2() {
+  const allVideos = await fetchServerFeedReels(true);
+  window.__twofriendAllVideos = allVideos;
+
+  // अलग से /api/stories से भी स्टोरी लाएं
+  let serverStories = [];
+  const stRes = await safeWorkerFetch("/api/stories");
+  if (stRes.ok && stRes.data && Array.isArray(stRes.data.stories)) {
+    serverStories = stRes.data.stories;
   }
 
-  allCollected.sort((a, b) => Number(b.createdAt || b.created_at || b.timestamp || 0) - Number(a.createdAt || a.created_at || a.timestamp || 0));
-
-  window.__twofriendAllVideos = allCollected;
-  try { localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ ts: Date.now(), videos: allCollected })); } catch (e) {}
-
-  renderStoriesBar();
-  renderVideosIntoHomeFeed(allCollected);
-  return allCollected;
+  renderStoriesBar(serverStories);
+  renderVideosIntoHomeFeed(allVideos);
+  return allVideos;
 }
 
 window.addEventListener("load", () => {
