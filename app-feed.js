@@ -1,5 +1,6 @@
 // ==========================================
-// 2friend — app-feed.js (Complete with Stories + Fixed Video Layout)
+// 2friend — app-feed.js (Home Page Complete & Fixed)
+// (Circular Stories Top Bar + Full-Width Video Feed + All Videos Sync)
 // ==========================================
 
 function isFourDaysAdEligible() {
@@ -22,8 +23,6 @@ function applyFourDayAdVisibility() {
   });
 }
 
-let safetyTarget = { reelId: "", author: "" };
-let viewingProfileUser = null;
 let isFeedFullscreenMode = false;
 let selectedUploadAudioMixMode = "both";
 
@@ -101,70 +100,25 @@ function startRoyaltyFreeAudio(trackId, volumeLevel = 0.22) {
   } catch (e) {}
 }
 
-function onRoyaltyFreeTrackChange() {
-  stopRoyaltyFreeAudio();
-  const sel = document.getElementById("royaltyFreeTrackSelect");
-  const mixBox = document.getElementById("audioMixOptionsBox");
-  if (!sel || !mixBox) return;
-  mixBox.style.display = sel.value === "none" ? "none" : "flex";
-}
-
-function setUploadAudioMixMode(mode) {
-  selectedUploadAudioMixMode = mode === "music_only" ? "music_only" : "both";
-  const bothBtn = document.getElementById("mixModeBothBtn");
-  const onlyBtn = document.getElementById("mixModeMusicOnlyBtn");
-  if (bothBtn) bothBtn.classList.toggle("active", selectedUploadAudioMixMode === "both");
-  if (onlyBtn) onlyBtn.classList.toggle("active", selectedUploadAudioMixMode === "music_only");
-}
-
-function togglePreviewRoyaltyFreeTrack() {
-  const sel = document.getElementById("royaltyFreeTrackSelect");
-  const btn = document.getElementById("previewMusicBtn");
-  if (!sel || !btn) return;
-  if (activePlayingTrackId !== "none") {
-    stopRoyaltyFreeAudio();
-    return;
-  }
-  if (sel.value === "none") {
-    showAppToast("पहले सूची में से कोई कॉपीराइट-फ़्री गाना या डायलॉग चुनें।");
-    return;
-  }
-  startRoyaltyFreeAudio(sel.value, 0.25);
-  btn.textContent = "⏹ रोकें";
-}
-
 function enterFeedFullscreen() {
   const feed = document.getElementById("reelsFeedContainer");
   if (!feed) return;
   isFeedFullscreenMode = true;
   feed.classList.add("tf-feed-fullscreen");
-  document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(s => s.classList.add("tf-slide-fullscreen"));
-  if (typeof syncFeedPlaybackOnScroll === "function") syncFeedPlaybackOnScroll();
 }
 
 function exitFeedFullscreen() {
   const feed = document.getElementById("reelsFeedContainer");
   isFeedFullscreenMode = false;
   if (feed) feed.classList.remove("tf-feed-fullscreen");
-  document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(s => s.classList.remove("tf-slide-fullscreen"));
   if (document.fullscreenElement && document.exitFullscreen) {
     document.exitFullscreen().catch(() => {});
   }
-  if (typeof syncFeedPlaybackOnScroll === "function") syncFeedPlaybackOnScroll();
 }
 
 function handleSingleTapFullscreen(event, videoId, ctrlId, spkId) {
   if (event) event.stopPropagation();
-  if (isFeedFullscreenMode) {
-    togglePlayPauseOnly(videoId, ctrlId, spkId);
-  } else {
-    enterFeedFullscreen();
-    try { window.history.pushState({ twofriendView: "fullscreen" }, ""); } catch (e) {}
-    const video = document.getElementById(videoId);
-    if (video && video.paused) {
-      togglePlayPauseOnly(videoId, ctrlId, spkId);
-    }
-  }
+  togglePlayPauseOnly(videoId, ctrlId, spkId);
 }
 
 function syncSlideOverlayAudio(slide, video) {
@@ -183,15 +137,11 @@ function syncSlideOverlayAudio(slide, video) {
   }
   if (audioMode === "music_only") {
     video.muted = true;
-    if (activePlayingTrackId !== trackId) {
-      startRoyaltyFreeAudio(trackId, 0.28);
-    }
+    if (activePlayingTrackId !== trackId) startRoyaltyFreeAudio(trackId, 0.28);
   } else {
     video.muted = false;
     video.volume = 1.0;
-    if (activePlayingTrackId !== trackId) {
-      startRoyaltyFreeAudio(trackId, 0.14);
-    }
+    if (activePlayingTrackId !== trackId) startRoyaltyFreeAudio(trackId, 0.14);
   }
 }
 
@@ -201,13 +151,18 @@ function togglePlayPauseOnly(videoId, ctrlId, spkId) {
   const spk = document.getElementById(spkId);
   const slide = video ? video.closest(".reel-slide") : null;
   if (!video || !ctrl) return;
+
   if (video.paused || video.ended) {
-    if (typeof pauseAndMuteOtherVideos === "function") pauseAndMuteOtherVideos(videoId);
+    document.querySelectorAll("#reelsFeedContainer video").forEach(v => {
+      if (v.id !== videoId) {
+        v.pause();
+        const otherCtrl = v.closest(".reel-slide")?.querySelector(".play-pause-overlay");
+        if (otherCtrl) otherCtrl.style.display = "flex";
+      }
+    });
     if (video.ended || video.currentTime >= MAX_VIDEO_DURATION_SEC) video.currentTime = 0;
     if (!video.getAttribute("src") && video.dataset.videoSrc) {
       video.src = video.dataset.videoSrc;
-      video.load();
-    } else if (video.readyState === 0) {
       video.load();
     }
     video.muted = typeof userPrefersMuted !== "undefined" ? userPrefersMuted : false;
@@ -219,16 +174,11 @@ function togglePlayPauseOnly(videoId, ctrlId, spkId) {
     }).catch(() => {
       video.muted = true;
       if (spk) spk.innerText = "🔇";
-      video.play().then(() => {
-        ctrl.style.display = "none";
-      }).catch(() => {
-        ctrl.style.display = "flex";
-      });
+      video.play().then(() => { ctrl.style.display = "none"; }).catch(() => { ctrl.style.display = "flex"; });
     });
   } else {
     video.pause();
     stopRoyaltyFreeAudio();
-    if (spk) spk.innerText = video.muted ? "🔇" : "🔊";
     ctrl.style.display = "flex";
   }
 }
@@ -241,48 +191,87 @@ async function shareReel(reelId, videoId) {
   const baseDomainUrl = (window.location.hostname === "2friend.app") ? window.location.href : APP_DOMAIN;
   const shareUrl = (rawCand && !rawCand.startsWith("blob:")) ? rawCand : baseDomainUrl;
   if (navigator.share) {
-    try {
-      await navigator.share({ title: "2friend Video", text: desc, url: shareUrl });
-      return;
-    } catch (e) {}
+    try { await navigator.share({ title: "2friend Video", text: desc, url: shareUrl }); return; } catch (e) {}
   }
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      showAppToast("वीडियो लिंक कॉपी हो गया है!");
-      return;
-    } catch (e) {}
+    try { await navigator.clipboard.writeText(shareUrl); showAppToast("वीडियो लिंक कॉपी हो गया है!"); return; } catch (e) {}
   }
   showAppToast("लिंक: " + shareUrl);
 }
 
-// ==========================================
-// 2friend — Cloudflare D1/R2 से वीडियो वापस लोड करना (फ़ुल-स्क्रीन फ़िक्स के साथ)
-// ==========================================
-
-function invalidateServerFeedCache() {
-  try { localStorage.removeItem(SERVER_FEED_CACHE_KEY); } catch (e) {}
+// स्टोरी है या वीडियो — साफ़ पहचान
+function isStoryItem(item) {
+  if (!item || typeof item !== "object") return false;
+  const t = String(item.type || item.kind || item.category || "").toLowerCase();
+  const cap = String(item.caption || item.title || item.desc || "").toLowerCase();
+  return t === "story" || cap.includes("story") || cap.includes("स्टोरी");
 }
 
+function getFullVideoUrl(item) {
+  const rawUrl = String(item.url || item.video_url || item.videoUrl || item.src || "");
+  if (!rawUrl) return "";
+  return rawUrl.startsWith("http") ? rawUrl : `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
+}
+
+// ==========================================
+// 1. होम पेज के ऊपर गोलाकार स्टोरी बार (सारी स्टोरी यहाँ)
+// ==========================================
+function renderStoriesBar() {
+  const bar = document.getElementById("storiesBarContainer");
+  if (!bar) return;
+
+  bar.style.cssText = "display:flex; flex-direction:row; align-items:center; gap:12px; padding:10px 12px; overflow-x:auto; background:#0b0c10; border-bottom:1px solid #1f2937; width:100%; box-sizing:border-box;";
+
+  const currentUser = resolvePublicDisplayName(window.loggedInUser || "User");
+  const allVideos = Array.isArray(window.__twofriendAllVideos) ? window.__twofriendAllVideos : [];
+  const stories = allVideos.filter(isStoryItem);
+
+  let html = `
+    <div class="story-item" onclick="if(typeof openStoryCreator==='function') openStoryCreator();" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
+      <div style="width:62px; height:62px; border-radius:50%; border:2px dashed #4ade80; display:flex; align-items:center; justify-content:center; font-size:24px; color:#4ade80; background:#14161f;">+</div>
+      <span style="font-size:11px; color:#e5e7eb; max-width:68px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Your Story</span>
+    </div>
+  `;
+
+  stories.forEach((s) => {
+    const author = resolvePublicDisplayName(s.author || s.user || s.username || currentUser);
+    const initials = author.slice(0, 2).toUpperCase();
+    const src = getFullVideoUrl(s);
+    const cap = String(s.caption || "").replace(/'/g, "");
+    html += `
+      <div class="story-item" onclick="if(typeof openStoryModalWithData==='function') openStoryModalWithData('${src}', '${author}', '${cap}');" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
+        <div style="width:62px; height:62px; border-radius:50%; padding:2px; background:linear-gradient(45deg,#ff2a6d,#f59e0b); display:flex; align-items:center; justify-content:center;">
+          <div style="width:100%; height:100%; border-radius:50%; background:#111; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px;">${initials}</div>
+        </div>
+        <span style="font-size:11px; color:#e5e7eb; max-width:68px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${author}</span>
+      </div>
+    `;
+  });
+
+  bar.innerHTML = html;
+}
+
+// ==========================================
+// 2. होम पेज वीडियो फ़ीड (फ़ुल-स्क्रीन फ़िटिंग, स्टोरी से अलग)
+// ==========================================
 function renderVideosIntoHomeFeed(videos) {
   const container = document.getElementById("reelsFeedContainer");
   if (!container) return;
 
-  // स्टोरी को होम रील फ़ीड से अलग रखें
-  const reelsOnly = (Array.isArray(videos) ? videos : []).filter(v => {
-    const t = String(v.type || v.kind || "").toLowerCase();
-    const cap = String(v.caption || v.title || "").toLowerCase();
-    return t !== "story" && !cap.includes("story");
-  });
+  // फ़ुल-स्क्रीन लॉक — अब वीडियो बाईं तरफ़ नहीं दबेगा
+  container.style.cssText = "display:block; width:100%; height:calc(100vh - 210px); min-height:460px; overflow-y:auto; scroll-snap-type:y mandatory; position:relative; background:#000; box-sizing:border-box;";
+
+  const allList = Array.isArray(videos) ? videos : [];
+  const reelsOnly = allList.filter(v => !isStoryItem(v));
 
   if (reelsOnly.length === 0) {
     container.innerHTML = `
-      <div id="reelsFeedEmptyState" style="height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; color:#9ca3af; gap:10px;">
+      <div id="reelsFeedEmptyState" style="width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; color:#9ca3af; gap:10px; box-sizing:border-box;">
         <div style="font-size:36px;">🎬</div>
-        <div style="font-size:15px; font-weight:700; color:#f3f4f6;">अभी कोई वीडियो नहीं मिला</div>
-        <div style="font-size:12.5px; max-width:260px;">नीचे <strong>+</strong> बटन से अपना वीडियो अपलोड करें।</div>
+        <div style="font-size:15px; font-weight:700; color:#f3f4f6;">अभी कोई वीडियो नहीं है</div>
+        <div style="font-size:12.5px; max-width:260px;">स्टोरी ऊपर गोलाकार बार में दिख रही हैं। नया वीडियो जोड़ने के लिए <strong>+</strong> दबाएं।</div>
       </div>`;
-    renderVideosIntoProfileGrid(videos);
+    renderVideosIntoProfileGrid(allList);
     return;
   }
 
@@ -291,8 +280,7 @@ function renderVideosIntoHomeFeed(videos) {
     const reelId = String(v.id || v.video_id || ("vid_" + idx));
     const author = resolvePublicDisplayName(v.author || v.user || v.username || "User");
     const caption = String(v.caption || v.title || v.desc || "");
-    const rawUrl = String(v.url || v.video_url || v.videoUrl || "");
-    const videoSrc = rawUrl.startsWith("http") ? rawUrl : (rawUrl ? `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}` : "");
+    const videoSrc = getFullVideoUrl(v);
     if (!videoSrc) return;
 
     const vidId = `reelVid_${idx}`;
@@ -301,33 +289,34 @@ function renderVideosIntoHomeFeed(videos) {
 
     const slide = document.createElement("div");
     slide.className = "reel-slide";
-    slide.style.cssText = "position:relative; width:100%; height:100%; overflow:hidden; background:#000;";
+    slide.style.cssText = "display:block; position:relative; width:100%; height:100%; min-height:100%; overflow:hidden; background:#000; scroll-snap-align:start; box-sizing:border-box;";
     slide.dataset.reelId = reelId;
     slide.dataset.author = author;
     slide.dataset.audioTrack = v.audioTrack || v.audio_track || "none";
     slide.dataset.audioMode = v.audioMode || v.audio_mode || "both";
 
     slide.innerHTML = `
-      <video id="${vidId}" class="reel-video" style="width:100%; height:100%; object-fit:cover; display:block;" data-video-src="${videoSrc}" src="${idx < MAX_PRELOAD_VIDEOS ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < MAX_PRELOAD_VIDEOS ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
-      <div id="${ctrlId}" class="play-pause-overlay" style="display:flex; position:absolute; inset:0; align-items:center; justify-content:center; font-size:48px; color:#fff; background:rgba(0,0,0,0.18); cursor:pointer;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</div>
-      <div class="reel-info" style="position:absolute; left:14px; bottom:24px; right:76px; z-index:5; color:#fff; text-shadow:0 1px 4px rgba(0,0,0,0.8);">
+      <video id="${vidId}" class="reel-video" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block;" data-video-src="${videoSrc}" src="${idx < MAX_PRELOAD_VIDEOS ? videoSrc : ""}" playsinline webkit-playsinline loop preload="${idx < MAX_PRELOAD_VIDEOS ? "metadata" : "none"}" onclick="handleSingleTapFullscreen(event, '${vidId}', '${ctrlId}', '${spkId}')"></video>
+      <div id="${ctrlId}" class="play-pause-overlay" style="display:flex; position:absolute; inset:0; align-items:center; justify-content:center; font-size:48px; color:#fff; background:rgba(0,0,0,0.18); cursor:pointer; z-index:3;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">▶</div>
+      <div class="reel-info" style="position:absolute; left:14px; bottom:24px; right:76px; z-index:5; color:#fff; text-shadow:0 1px 4px rgba(0,0,0,0.85);">
         <div class="reel-author-row" style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-          <strong class="reel-author">${author}</strong>
+          <strong class="reel-author" style="font-size:15px;">${author}</strong>
           <button type="button" class="follow-chip" style="background:#ff2a6d;color:#fff;border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;">Follow</button>
         </div>
         <div class="reel-desc" style="font-size:13px;">${caption}</div>
       </div>
       <div class="reel-actions" style="position:absolute; right:12px; bottom:28px; z-index:6; display:flex; flex-direction:column; gap:14px; align-items:center;">
-        <button type="button" id="${spkId}" class="reel-action-btn" style="background:rgba(0,0,0,0.45);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">🔊</button>
-        <button type="button" class="reel-action-btn" style="background:rgba(0,0,0,0.45);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="shareReel('${reelId}', '${vidId}')">↗</button>
+        <button type="button" id="${spkId}" class="reel-action-btn" style="background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="togglePlayPauseOnly('${vidId}', '${ctrlId}', '${spkId}')">🔊</button>
+        <button type="button" class="reel-action-btn" style="background:rgba(0,0,0,0.5);border:none;border-radius:50%;width:42px;height:42px;color:#fff;font-size:18px;" onclick="shareReel('${reelId}', '${vidId}')">↗</button>
       </div>
     `;
     container.appendChild(slide);
   });
 
-  renderVideosIntoProfileGrid(videos);
+  renderVideosIntoProfileGrid(allList);
 }
 
+// प्रोफ़ाइल ग्रिड में वीडियो दिखाना
 function renderVideosIntoProfileGrid(videos) {
   const activeUser = resolvePublicDisplayName(window.viewingProfileUser || window.loggedInUser || "User");
   const isFounder = isFounderAccount(activeUser);
@@ -346,8 +335,7 @@ function renderVideosIntoProfileGrid(videos) {
       ownListEl.innerHTML = `<div style="font-size:12px; color:#888; padding:8px 0;">अभी कोई वीडियो अपलोड नहीं किया गया है।</div>`;
     } else {
       myVideos.forEach(v => {
-        const rawUrl = String(v.url || v.video_url || v.videoUrl || "");
-        const src = rawUrl.startsWith("http") ? rawUrl : (rawUrl ? `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}` : "");
+        const src = getFullVideoUrl(v);
         const card = document.createElement("div");
         card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
         card.innerHTML = `<video src="${src}" playsinline muted preload="metadata" style="width:100%; height:140px; object-fit:cover; display:block;"></video>`;
@@ -362,8 +350,7 @@ function renderVideosIntoProfileGrid(videos) {
     dlCountEl.innerText = String(videos.length);
     dlListEl.innerHTML = "";
     videos.forEach(v => {
-      const rawUrl = String(v.url || v.video_url || v.videoUrl || "");
-      const src = rawUrl.startsWith("http") ? rawUrl : (rawUrl ? `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}` : "");
+      const src = getFullVideoUrl(v);
       const card = document.createElement("div");
       card.style.cssText = "background:#111; border:1px solid #262626; border-radius:10px; overflow:hidden;";
       card.innerHTML = `<video src="${src}" playsinline muted preload="metadata" style="width:100%; height:120px; object-fit:cover; display:block;"></video>`;
@@ -372,65 +359,41 @@ function renderVideosIntoProfileGrid(videos) {
   }
 }
 
-// ==========================================
-// 2friend — गोलाकार स्टोरी बार (24h, होम फ़ीड से अलग)
-// ==========================================
-
-function renderStoriesBar() {
-  const bar = document.getElementById("storiesBarContainer");
-  if (!bar) return;
-
-  const currentUser = resolvePublicDisplayName(window.loggedInUser || "User");
-  const allVideos = Array.isArray(window.__twofriendAllVideos) ? window.__twofriendAllVideos : [];
-  const stories = allVideos.filter(v => String(v.type || v.kind || "").toLowerCase() === "story" || String(v.caption || "").toLowerCase().includes("story"));
-
-  let html = `
-    <div class="story-item" onclick="if(typeof openStoryCreator==='function') openStoryCreator();" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
-      <div style="width:62px; height:62px; border-radius:50%; border:2px dashed #4ade80; display:flex; align-items:center; justify-content:center; font-size:24px; color:#4ade80; background:#14161f;">+</div>
-      <span style="font-size:11px; color:#e5e7eb; max-width:66px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Your Story</span>
-    </div>
-  `;
-
-  stories.forEach((s) => {
-    const author = resolvePublicDisplayName(s.author || s.user || s.username || currentUser);
-    const initials = author.slice(0, 2).toUpperCase();
-    const rawUrl = String(s.url || s.video_url || s.videoUrl || "");
-    const src = rawUrl.startsWith("http") ? rawUrl : (rawUrl ? `${API_BASE}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}` : "");
-    html += `
-      <div class="story-item" onclick="if(typeof openStoryModalWithData==='function') openStoryModalWithData('${src}', '${author}', '${String(s.caption || '').replace(/'/g, '')}');" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; flex-shrink:0;">
-        <div style="width:62px; height:62px; border-radius:50%; padding:2px; background:linear-gradient(45deg,#ff2a6d,#f59e0b); display:flex; align-items:center; justify-content:center;">
-          <div style="width:100%; height:100%; border-radius:50%; background:#111; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px;">${initials}</div>
-        </div>
-        <span style="font-size:11px; color:#e5e7eb; max-width:66px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${author}</span>
-      </div>
-    `;
-  });
-
-  bar.innerHTML = html;
-}
-
+// सभी Endpoints से सारे वीडियो और स्टोरी लोड करें
 async function syncFeedFromD1AndR2() {
   const endpoints = ["/api/feed", "/api/videos", "/api/reels"];
-  let videos = [];
+  const allCollected = [];
+  const seenIds = new Set();
+
+  const addUnique = (list) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((v) => {
+      if (!v || typeof v !== "object") return;
+      const key = String(v.id || v.video_id || getFullVideoUrl(v) || "");
+      if (!key || seenIds.has(key)) return;
+      seenIds.add(key);
+      allCollected.push(v);
+    });
+  };
 
   for (const ep of endpoints) {
     const res = await safeWorkerFetch(ep, {}, 15000);
     if (res.ok && res.data) {
-      const list = Array.isArray(res.data) ? res.data : (res.data.videos || res.data.reels || res.data.feed || []);
-      if (Array.isArray(list) && list.length > 0) {
-        videos = list;
-        break;
-      }
+      const list = Array.isArray(res.data)
+        ? res.data
+        : (res.data.videos || res.data.reels || res.data.feed || res.data.items || []);
+      addUnique(list);
     }
   }
 
-  if (videos.length > 0) {
-    window.__twofriendAllVideos = videos;
-    try { localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ ts: Date.now(), videos })); } catch (e) {}
-    renderVideosIntoHomeFeed(videos);
-  }
+  allCollected.sort((a, b) => Number(b.createdAt || b.created_at || b.timestamp || 0) - Number(a.createdAt || a.created_at || a.timestamp || 0));
+
+  window.__twofriendAllVideos = allCollected;
+  try { localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ ts: Date.now(), videos: allCollected })); } catch (e) {}
+
   renderStoriesBar();
-  return videos;
+  renderVideosIntoHomeFeed(allCollected);
+  return allCollected;
 }
 
 window.addEventListener("load", () => {
