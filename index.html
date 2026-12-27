@@ -949,23 +949,36 @@
         return Boolean(box.querySelector("iframe, div[role='button'], button"));
       }
 
+      function getFirebaseAuthInstance() {
+        if (window.firebaseAuth) return window.firebaseAuth;
+        if (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length) {
+          return firebase.auth();
+        }
+        return null;
+      }
+
       window.showGoogleFallbackButton = function () {
         const fallbackBtn = document.getElementById("googleFallbackBtn");
         if (!fallbackBtn) return;
-        if (!hasRenderedGoogleBtn()) {
-          fallbackBtn.style.display = "flex";
-        }
+        fallbackBtn.style.display = hasRenderedGoogleBtn() ? "none" : "flex";
       };
 
       window.handleGoogleFallbackClick = async function () {
         const errEl = document.getElementById("authErrorMsg");
-        if (errEl) errEl.textContent = "";
-
-        if (typeof initGoogleSignInSmooth === "function") {
-          initGoogleSignInSmooth();
+        if (errEl) {
+          errEl.style.color = "#f87171";
+          errEl.textContent = "";
         }
 
-        const auth = window.firebaseAuth || (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length ? firebase.auth() : null);
+        if (typeof initGoogleSignInSmooth === "function") {
+          try {
+            initGoogleSignInSmooth();
+          } catch (e) {
+            console.log("initGoogleSignInSmooth error:", e);
+          }
+        }
+
+        const auth = getFirebaseAuthInstance();
         if (auth && typeof firebase !== "undefined" && firebase.auth && firebase.auth.GoogleAuthProvider) {
           try {
             const provider = new firebase.auth.GoogleAuthProvider();
@@ -988,21 +1001,26 @@
                   firebaseUid: user.uid
                 })
               });
-              if (syncRes.ok && typeof completeLoginSession === "function") {
+              if (!syncRes.ok) {
+                throw new Error("worker-sync-failed:" + syncRes.status);
+              }
+              if (typeof completeLoginSession === "function") {
                 await completeLoginSession(publicName);
                 return;
               }
             }
           } catch (err) {
+            const code = (err && err.code) ? err.code : "unknown";
+            const msg = (err && err.message) ? err.message : "Google साइन-इन पूरा नहीं हो सका।";
             if (errEl) {
-              errEl.textContent = "Google साइन-इन पूरा नहीं हो सका: " + (err && err.message ? err.message : "कृपया ब्राउज़र में खोलें।");
+              errEl.textContent = `Google Sign-In त्रुटि (${code}): ${msg}`;
             }
             return;
           }
         }
 
         if (errEl) {
-          errEl.textContent = "Google Sign-In लोड नहीं हो पाया। कृपया नेटवर्क या Chrome में 2friend.app जांचें।";
+          errEl.textContent = "Firebase Auth उपलब्ध नहीं है। कृपया core.js / app.js और 2friend.app का नेटवर्क जांचें।";
         }
       };
 
@@ -1016,7 +1034,11 @@
           return;
         }
         if (typeof initGoogleSignInSmooth === "function") {
-          initGoogleSignInSmooth();
+          try {
+            initGoogleSignInSmooth();
+          } catch (e) {
+            console.log("initGoogleSignInSmooth retry error:", e);
+          }
         }
         if (retries >= 6) {
           window.showGoogleFallbackButton();
