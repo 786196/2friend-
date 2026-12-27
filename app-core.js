@@ -172,6 +172,9 @@ let authMode = "signup";
 let googleInitAttempts = 0;
 let googleInitTimer = null;
 let redirectCheckedOnce = false;
+let authSyncInFlight = false;
+let lastSyncedUid = "";
+let authStateListenerBound = false;
 
 function setAuthStatus(message, isError = false) {
   const errEl = document.getElementById("authErrorMsg");
@@ -179,6 +182,18 @@ function setAuthStatus(message, isError = false) {
   errEl.style.color = isError ? "#f87171" : "#60a5fa";
   errEl.textContent = message || "";
 }
+
+function hasRenderedGoogleBtn() {
+  const box = document.getElementById("googleSignInBtnBox");
+  if (!box) return false;
+  return Boolean(box.querySelector("iframe, div[role='button'], button"));
+}
+
+window.showGoogleFallbackButton = function () {
+  const fallbackBtn = document.getElementById("googleFallbackBtn");
+  if (!fallbackBtn) return;
+  fallbackBtn.style.display = hasRenderedGoogleBtn() ? "none" : "flex";
+};
 
 function initGoogleSignInSmooth() {
   ensureFirebaseAuthReady();
@@ -189,7 +204,7 @@ function initGoogleSignInSmooth() {
 
   try {
     const btnBox = document.getElementById("googleSignInBtnBox");
-    const hasRendered = btnBox && Boolean(btnBox.querySelector("iframe, div[role='button'], button"));
+    const hasRendered = hasRenderedGoogleBtn();
     if (btnBox && !hasRendered) {
       delete btnBox.dataset.rendered;
     }
@@ -219,7 +234,7 @@ function initGoogleSignInSmooth() {
       }
 
       googleInitTimer = setTimeout(() => {
-        if (!btnBox || !btnBox.querySelector("iframe, div[role='button'], button")) {
+        if (!hasRenderedGoogleBtn()) {
           if (btnBox) delete btnBox.dataset.rendered;
           window.showGoogleFallbackButton?.();
         } else {
@@ -241,41 +256,55 @@ function initGoogleSignInSmooth() {
   }
 }
 
-async function syncFirebaseUserWithWorker(firebaseUser) {
-  const idToken = await firebaseUser.getIdToken(true);
-  const rawGoogleName = firebaseUser.displayName || firebaseUser.email || "User";
-  const email = firebaseUser.email || "";
-  const publicName = typeof resolvePublicDisplayName === "function"
-    ? resolvePublicDisplayName(rawGoogleName)
-    : rawGoogleName;
+async function syncFirebaseUserWithWorker(firebaseUser, options = {}) {
+  const silent = Boolean(options && options.silent);
+  if (!firebaseUser) return;
+  if (authSyncInFlight) return;
+  authSyncInFlight = true;
 
-  const syncResponse = await fetch(`${API_BASE}/api/auth/google`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": "Bearer " + idToken
-    },
-    body: JSON.stringify({ email, publicName, firebaseUid: firebaseUser.uid })
-  });
-
-  const syncData = await syncResponse.json().catch(() => ({}));
-  if (!syncResponse.ok) {
-    throw new Error(syncData.error || ("सर्वर से लॉगिन सत्यापन नहीं हो सका (" + syncResponse.status + ")"));
-  }
-
-  saveRegisteredUserLocal(publicName.toLowerCase(), "google_oauth", publicName);
   try {
-    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
-      username: email || rawGoogleName,
-      publicName,
-      provider: "google_firebase",
-      firebaseUid: firebaseUser.uid,
-      loggedInAt: Date.now()
-    }));
-  } catch (e) {}
+    const idToken = await firebaseUser.getIdToken(false);
+    const rawGoogleName = firebaseUser.displayName || firebaseUser.email || "User";
+    const email = firebaseUser.email || "";
+    const publicName = typeof resolvePublicDisplayName === "function"
+      ? resolvePublicDisplayName(rawGoogleName)
+      : rawGoogleName;
 
-  setAuthStatus("", false);
-  await completeLoginSession(publicName);
+    const syncResponse = await fetch(`${API_BASE}/api/auth/google`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + idToken
+      },
+      body: JSON.stringify({ email, publicName, firebaseUid: firebaseUser.uid })
+    });
+
+    const syncData = await syncResponse.json().catch(() => ({}));
+    if (!syncResponse.ok) {
+      if (silent && lastSyncedUid === firebaseUser.uid) {
+        await completeLoginSession(publicName);
+        return;
+      }
+      throw new Error(syncData.error || ("सर्वर से लॉगिन सत्यापन नहीं हो सका (" + syncResponse.status + ")"));
+    }
+
+    lastSyncedUid = firebaseUser.uid;
+    saveRegisteredUserLocal(publicName.toLowerCase(), "google_oauth", publicName);
+    try {
+      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
+        username: email || rawGoogleName,
+        publicName,
+        provider: "google_firebase",
+        firebaseUid: firebaseUser.uid,
+        loggedInAt: Date.now()
+      }));
+    } catch (e) {}
+
+    setAuthStatus("", false);
+    await completeLoginSession(publicName);
+  } finally {
+    authSyncInFlight = false;
+  }
 }
 
 async function checkFirebaseRedirectResult() {
@@ -294,6 +323,39 @@ async function checkFirebaseRedirectResult() {
     const code = err && err.code ? " (" + err.code + ")" : "";
     setAuthStatus("Google लॉगिन पूरा नहीं हो सका" + code + ": " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।"), true);
   }
+}
+
+function bindFirebaseAuthStateListener() {
+  if (authStateListenerBound) return;
+  const auth = ensureFirebaseAuthReady();
+  if (!auth || typeof auth.onAuthStateChanged !== "function") return;
+  authStateListenerBound = true;
+
+  auth.onAuthStateChanged(async (firebaseUser) => {
+    const authScreen = document.getElementById("auth-screen");
+    if (firebaseUser) {
+      const rawName = firebaseUser.displayName || firebaseUser.email || "User";
+      const publicName = typeof resolvePublicDisplayName === "function"
+        ? resolvePublicDisplayName(rawName)
+        : rawName;
+      if (authScreen && authScreen.style.display === "none" && lastSyncedUid === firebaseUser.uid) {
+        return;
+      }
+      try {
+        await syncFirebaseUserWithWorker(firebaseUser, { silent: true });
+      } catch (err) {
+        console.warn("Auth state sync warning:", err);
+        await completeLoginSession(publicName);
+      }
+    } else {
+      lastSyncedUid = "";
+      try {
+        localStorage.removeItem(AUTH_SESSION_KEY);
+      } catch (e) {}
+      if (authScreen) authScreen.style.display = "flex";
+      initGoogleSignInSmooth();
+    }
+  });
 }
 
 async function handleGoogleCredentialResponse(response) {
@@ -358,6 +420,7 @@ window.handleGoogleFallbackClick = async function () {
 };
 
 window.addEventListener("DOMContentLoaded", () => {
+  bindFirebaseAuthStateListener();
   initGoogleSignInSmooth();
   checkFirebaseRedirectResult();
 });
@@ -428,8 +491,10 @@ async function completeLoginSession(publicName) {
     : (publicName || "User");
   viewingProfileUser = null;
 
-  document.getElementById("displayUser").innerText = loggedInUser;
-  document.getElementById("auth-screen").style.display = "none";
+  const displayUserEl = document.getElementById("displayUser");
+  if (displayUserEl) displayUserEl.innerText = loggedInUser;
+  const authScreen = document.getElementById("auth-screen");
+  if (authScreen) authScreen.style.display = "none";
 
   if (typeof renderProfileScreenForUser === "function") renderProfileScreenForUser(loggedInUser);
   if (typeof renderStoriesBar === "function") renderStoriesBar();
@@ -462,6 +527,7 @@ async function handleLogout() {
   if (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser)) return;
   if (typeof exitFeedFullscreen === "function") exitFeedFullscreen();
   if (typeof pauseAllVideosAndMute === "function") pauseAllVideosAndMute();
+  lastSyncedUid = "";
   try {
     localStorage.removeItem(AUTH_SESSION_KEY);
   } catch (e) {}
