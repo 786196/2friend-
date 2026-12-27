@@ -40,7 +40,6 @@
     });
   </script>
 
-  <!-- Instagram / Facebook जैसा साफ़ Pull-to-Refresh स्टाइल -->
   <style>
     #ptr-loader {
       position: fixed;
@@ -57,9 +56,7 @@
       pointer-events: none;
       transition: top 0.2s ease, opacity 0.2s ease;
     }
-    #ptr-loader.visible {
-      opacity: 1;
-    }
+    #ptr-loader.visible { opacity: 1; }
     .ptr-spinner {
       width: 26px;
       height: 26px;
@@ -68,27 +65,22 @@
       border-radius: 50%;
       box-sizing: border-box;
     }
-    .ptr-spinner.spinning {
-      animation: ptr-spin 0.65s linear infinite;
-    }
-    @keyframes ptr-spin {
-      to { transform: rotate(360deg); }
-    }
+    .ptr-spinner.spinning { animation: ptr-spin 0.65s linear infinite; }
+    @keyframes ptr-spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body oncontextmenu="return false;">
 
-  <!-- साफ़ गोल चकरी (Pull-to-Refresh Spinner) -->
   <div id="ptr-loader" aria-hidden="true">
     <div class="ptr-spinner" id="ptrSpinner"></div>
   </div>
 
-  <!-- लॉगिन व नया अकाउंट (Sign Up) स्क्रीन -->
+  <!-- लॉगिन व नया अकाउंट स्क्रीन -->
   <div id="auth-screen">
     <div class="auth-card">
       <img src="logo.png" alt="2friend Logo" class="auth-logo-img" onerror="this.style.display='none'">
       <div class="auth-logo">2friend</div>
-      <p style="color: #aaa; font-size: 12.5px; margin-bottom: 14px;" data-key="loginSub">एक बार नाम और पासवर्ड बनाएं, अगली बार अपने-आप खुलेगा</p>
+      <p style="color: #aaa; font-size: 12.5px; margin-bottom: 14px;" data-key="loginSub">एक बार लॉगिन करें, अगली बार अपने-आप खुलेगा</p>
 
       <div class="google-login-wrap" id="googleSignInContainer" style="display:flex; flex-direction:column; align-items:center; gap:8px; margin-bottom:14px; width:100%;">
         <div id="googleSignInBtnBox" style="width:100%; display:flex; justify-content:center;"></div>
@@ -174,7 +166,6 @@
 
   <!-- मुख्य बॉडी -->
   <div class="app-body">
-    <!-- 1. होम स्क्रीन -->
     <div id="view-home" class="screen-view active">
       <div class="stories-bar" id="storiesBarContainer"></div>
       <div class="reels-feed" id="reelsFeedContainer">
@@ -186,7 +177,6 @@
       </div>
     </div>
 
-    <!-- 2. सर्च स्क्रीन -->
     <div id="view-search" class="screen-view">
       <div class="search-wrapper">
         <div class="search-bar-box">
@@ -213,7 +203,6 @@
       </div>
     </div>
 
-    <!-- 3. क्रिएट / अपलोड स्क्रीन -->
     <div id="view-create" class="screen-view">
       <div class="create-wrapper">
         <h3 style="margin-bottom: 12px;" data-key="uploadTitle">नया वीडियो अपलोड करें</h3>
@@ -279,7 +268,6 @@
       </div>
     </div>
 
-    <!-- 4. चैट स्क्रीन -->
     <div id="view-chat" class="screen-view">
       <div class="chat-container">
         <div class="ig-inbox-view" id="igChatInboxView">
@@ -343,7 +331,6 @@
       </div>
     </div>
 
-    <!-- 5. नोटिफिकेशन स्क्रीन -->
     <div id="view-notifications" class="screen-view">
       <div class="notif-top-bar">
         <h2 style="font-size: 21px; font-weight: 800; letter-spacing: 0.2px;" data-key="notifTitle">Notifications</h2>
@@ -355,7 +342,6 @@
       </div>
     </div>
 
-    <!-- 6. प्रोफाइल स्क्रीन -->
     <div id="view-profile" class="screen-view">
       <div class="profile-wrapper">
         <div class="profile-top-bar" id="regularUserTopBar" style="display:none;">
@@ -454,7 +440,6 @@
           <div id="founderLiveSyncHint" style="font-size:10px; color:#9ca3af; margin-top:6px;">हर 60 सेकंड में ऑटो-अपडेट • सिर्फ़ 2friend founder को दिखता है</div>
         </div>
 
-        <!-- सिर्फ़ 2friend founder के लिए: सभी यूज़र्स को नोटिफिकेशन भेजने वाला पैनल -->
         <div class="founder-live-stats-box" id="founderBroadcastPanel" style="display:none; border-color:#1877f2;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <strong style="font-size:13px; color:#60a5fa;">📢 सभी यूज़र्स को नोटिफिकेशन भेजें</strong>
@@ -503,7 +488,7 @@
         </div>
 
         <div class="account-safety-box" id="founderModerationPanel" style="display:none; border-color:#7f1d1d;">
-          <div style="font-weight:800; font-size:12.5px; color:#fca5a5;">🛡️ मालकिन कंटेंट नियंत्रण (हिंसा / धार्मिक विरुद्ध / अश्लील वीडियो हटाएँ)</div>
+          <div style="font-weight:800; font-size:12.5px; color:#fca5a5;">🛡️ कंटेंट नियंत्रण (हिंसा / धार्मिक विरुद्ध / अश्लील वीडियो हटाएँ)</div>
           <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">
             <button type="button" onclick="openFounderModerationDelete('हिंसा कंटेंट')" style="background:#7f1d1d; color:#fff; border:1px solid #ef4444; padding:8px 10px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; text-align:left;">🚫 हिंसा वाला वीडियो हटाएँ (Delete)</button>
             <button type="button" onclick="openFounderModerationDelete('धार्मिक विरुद्ध कंटेंट')" style="background:#7f1d1d; color:#fff; border:1px solid #ef4444; padding:8px 10px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; text-align:left;">⚠️ धार्मिक विरुद्ध वीडियो हटाएँ (Delete)</button>
@@ -651,7 +636,6 @@
     </div>
   </div>
 
-  <!-- तीन डॉट (⋯) रील ऑप्शन्स मेनू -->
   <div class="generic-modal-overlay" id="reelOptionsSheet" onclick="closeReelOptionsMenu()" style="align-items:flex-end; padding:0;">
     <div class="generic-modal-card" onclick="event.stopPropagation()" style="width:100%; max-width:480px; border-radius:18px 18px 0 0; padding:14px 16px 24px; background:#14161f; border-top:1px solid #2d3242;">
       <div style="width:38px; height:4px; background:#4b5563; border-radius:99px; margin:0 auto 12px;"></div>
@@ -668,7 +652,6 @@
     </div>
   </div>
 
-  <!-- Creator Dashboard मॉडल (Facebook जैसा) -->
   <div class="generic-modal-overlay" id="creatorDashboardModal" onclick="closeCreatorDashboardModal()">
     <div class="generic-modal-card" onclick="event.stopPropagation()" style="max-width:440px; width:94%; max-height:85vh; overflow-y:auto; background:#11131a; border:1px solid #2d3242;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -714,24 +697,38 @@
     </div>
   </div>
 
-  <!-- Account Deletion, Founder Protection & Broadcast Notification -->
+  <!-- Account Deletion, Founder Protection, Auto-Login & Broadcast Notification -->
   <script>
     window.WORKER_BASE_URL = window.WORKER_BASE_URL || "https://still-star-01fc.sanchirawat786.workers.dev";
     const FOUNDER_UIDS = ["8AKRAcHGbtax2UQDT76XWJPaDFI3"];
+    const FOUNDER_EMAILS = ["sanchirawat786@gmail.com"];
 
     function isFounderFirebaseUser(currentUser) {
       if (!currentUser) return false;
-      const uid = currentUser.uid || "";
-      const name = (currentUser.displayName || "").trim().toLowerCase();
-      return FOUNDER_UIDS.includes(uid) || name === "2friend founder";
+      const uid = String(currentUser.uid || "").trim();
+      const email = String(currentUser.email || "").trim().toLowerCase();
+      const name = String(currentUser.displayName || "").trim().toLowerCase();
+      return FOUNDER_UIDS.includes(uid) || FOUNDER_EMAILS.includes(email) || name === "2friend founder";
     }
+
+    function resolvePublicDisplayName(rawName, currentUser = null) {
+      if (isFounderFirebaseUser(currentUser)) return "2friend founder";
+      const clean = String(rawName || "").trim();
+      if (!clean) return "User";
+      const lower = clean.toLowerCase();
+      if (lower === "2friend founder" || FOUNDER_EMAILS.includes(lower)) return "2friend founder";
+      if (clean.includes("@")) return clean.split("@")[0];
+      return clean;
+    }
+    window.resolvePublicDisplayName = resolvePublicDisplayName;
 
     function syncAccountActions(currentUser, isOwnProfile = true) {
       const safetyBox = document.getElementById("accountSafetyBox");
       const logoutBtn = document.getElementById("profileLogoutBtn");
       const deleteBtn = document.getElementById("profileDeleteAccountBtn");
       const broadcastPanel = document.getElementById("founderBroadcastPanel");
-
+      const topBar = document.getElementById("regularUserTopBar");
+      const badge = document.getElementById("founderBadgePill");
       const isFounder = isFounderFirebaseUser(currentUser);
 
       if (!isOwnProfile || isFounder) {
@@ -744,11 +741,10 @@
         if (deleteBtn) deleteBtn.style.display = "";
       }
 
-      if (broadcastPanel) {
-        broadcastPanel.style.display = (isOwnProfile && isFounder) ? "" : "none";
-      }
+      if (topBar) topBar.style.display = isFounder ? "none" : "";
+      if (badge) badge.style.display = isFounder ? "" : "none";
+      if (broadcastPanel) broadcastPanel.style.display = (isOwnProfile && isFounder) ? "" : "none";
     }
-
     window.syncAccountActions = syncAccountActions;
 
     window.sendBroadcastNotification = async function () {
@@ -766,78 +762,84 @@
 
       const title = (titleEl && titleEl.value.trim()) || "2friend";
       const message = msgEl ? msgEl.value.trim() : "";
-
       if (!message) {
-        if (statusEl) {
-          statusEl.style.color = "#f87171";
-          statusEl.textContent = "कृपया नोटिफिकेशन का संदेश लिखें।";
-        }
+        if (statusEl) { statusEl.style.color = "#f87171"; statusEl.textContent = "कृपया नोटिफिकेशन का संदेश लिखें।"; }
         return;
       }
 
       if (btn) btn.disabled = true;
-      if (statusEl) {
-        statusEl.style.color = "#60a5fa";
-        statusEl.textContent = "सभी यूज़र्स को नोटिफिकेशन भेजा जा रहा है...";
-      }
+      if (statusEl) { statusEl.style.color = "#60a5fa"; statusEl.textContent = "सभी यूज़र्स को नोटिफिकेशन भेजा जा रहा है..."; }
 
       try {
         const idToken = await user.getIdToken(true);
         const res = await fetch(`${window.WORKER_BASE_URL}/api/notifications/broadcast`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${idToken}`
-          },
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
           body: JSON.stringify({ title, message })
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.error || "नोटिफिकेशन नहीं भेजा जा सका।");
-        }
-        if (statusEl) {
-          statusEl.style.color = "#4ade80";
-          statusEl.textContent = "✅ सभी यूज़र्स को नोटिफिकेशन भेज दिया गया है।";
-        }
+        if (!res.ok) throw new Error(data.error || "नोटिफिकेशन नहीं भेजा जा सका।");
+        if (statusEl) { statusEl.style.color = "#4ade80"; statusEl.textContent = "✅ सभी यूज़र्स को नोटिफिकेशन भेज दिया गया है।"; }
         if (titleEl) titleEl.value = "";
         if (msgEl) msgEl.value = "";
       } catch (err) {
-        if (statusEl) {
-          statusEl.style.color = "#f87171";
-          statusEl.textContent = err && err.message ? err.message : "कुछ गड़बड़ हुई।";
-        }
+        if (statusEl) { statusEl.style.color = "#f87171"; statusEl.textContent = err && err.message ? err.message : "कुछ गड़बड़ हुई।"; }
       } finally {
         if (btn) btn.disabled = false;
       }
     };
 
-    document.addEventListener("DOMContentLoaded", function () {
-      const tryBindAuth = () => {
+    (function bindAutoLoginListener() {
+      let bound = false;
+      let lastSyncedUid = null;
+
+      const tryBind = () => {
+        if (bound) return true;
         const auth = window.firebaseAuth || (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length ? firebase.auth() : null);
-        if (auth && typeof auth.onAuthStateChanged === "function") {
-          auth.onAuthStateChanged((user) => syncAccountActions(user, true));
-          return true;
+        if (!auth || typeof auth.onAuthStateChanged !== "function") return false;
+        bound = true;
+
+        if (typeof auth.getRedirectResult === "function") {
+          auth.getRedirectResult().catch(() => {});
         }
-        return false;
+
+        auth.onAuthStateChanged(async (user) => {
+          if (user) {
+            const publicName = resolvePublicDisplayName(user.displayName || user.email || "User", user);
+            syncAccountActions(user, true);
+            const authScreen = document.getElementById("auth-screen");
+            if (authScreen) authScreen.style.display = "none";
+
+            if (typeof completeLoginSession === "function" && lastSyncedUid !== user.uid) {
+              lastSyncedUid = user.uid;
+              await completeLoginSession(publicName);
+            } else {
+              const nameEl = document.getElementById("profileUsername");
+              if (nameEl) nameEl.textContent = publicName;
+              const dispEl = document.getElementById("displayUser");
+              if (dispEl) dispEl.textContent = publicName;
+            }
+          } else {
+            lastSyncedUid = null;
+            syncAccountActions(null, true);
+            const authScreen = document.getElementById("auth-screen");
+            if (authScreen) authScreen.style.display = "flex";
+          }
+        });
+        return true;
       };
-      if (!tryBindAuth()) {
-        setTimeout(tryBindAuth, 1200);
+
+      if (!tryBind()) {
+        const iv = setInterval(() => { if (tryBind()) clearInterval(iv); }, 300);
+        setTimeout(() => clearInterval(iv), 8000);
       }
-    });
+    })();
 
     window.confirmDeleteAccount = async function () {
       const auth = window.firebaseAuth || (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length ? firebase.auth() : null);
       const user = auth && auth.currentUser;
-
-      if (!user) {
-        alert("कृपया पहले लॉगिन करें।");
-        return;
-      }
-
-      if (isFounderFirebaseUser(user)) {
-        alert("Founder/Admin account cannot be deleted.");
-        return;
-      }
+      if (!user) { alert("कृपया पहले लॉगिन करें।"); return; }
+      if (isFounderFirebaseUser(user)) { alert("Founder/Admin account cannot be deleted."); return; }
 
       const confirmBtn = document.getElementById("confirmDeleteAccountBtn");
       if (confirmBtn) confirmBtn.disabled = true;
@@ -846,23 +848,12 @@
         const idToken = await user.getIdToken(true);
         const res = await fetch(`${window.WORKER_BASE_URL}/api/auth/delete-account`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${idToken}`
-          }
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` }
         });
-
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.error || "अकाउंट डिलीट नहीं हो सका।");
-        }
-
-        if (typeof closeDeleteAccountModal === "function") {
-          closeDeleteAccountModal();
-        }
-        if (auth && auth.signOut) {
-          await auth.signOut();
-        }
+        if (!res.ok) throw new Error(data.error || "अकाउंट डिलीट नहीं हो सका।");
+        if (typeof closeDeleteAccountModal === "function") closeDeleteAccountModal();
+        if (auth && auth.signOut) await auth.signOut();
         alert("आपका अकाउंट स्थायी रूप से डिलीट हो गया है।");
         window.location.reload();
       } catch (err) {
@@ -881,25 +872,17 @@
       const spinner = document.getElementById("ptrSpinner");
       if (!feed || !homeView || !loader || !spinner) return;
 
-      let startY = 0;
-      let pullDist = 0;
-      let isPulling = false;
-      let isRefreshing = false;
+      let startY = 0, pullDist = 0, isPulling = false, isRefreshing = false;
 
       homeView.addEventListener("touchstart", function (e) {
         if (isRefreshing || !homeView.classList.contains("active")) return;
-        if (feed.scrollTop <= 0) {
-          startY = e.touches[0].clientY;
-          isPulling = true;
-          pullDist = 0;
-        }
+        if (feed.scrollTop <= 0) { startY = e.touches[0].clientY; isPulling = true; pullDist = 0; }
       }, { passive: true });
 
       homeView.addEventListener("touchmove", function (e) {
         if (!isPulling || isRefreshing) return;
         const currentY = e.touches[0].clientY;
         pullDist = currentY - startY;
-
         if (pullDist > 0 && feed.scrollTop <= 0) {
           const clamped = Math.min(pullDist * 0.55, 80);
           loader.style.transition = "none";
@@ -920,16 +903,12 @@
           isRefreshing = true;
           loader.style.top = "62px";
           spinner.classList.add("spinning");
-
           try {
             if (typeof syncFeedFromD1AndR2 === "function") await syncFeedFromD1AndR2();
             else if (typeof loadReelsFeed === "function") await loadReelsFeed();
             else if (typeof loadFeed === "function") await loadFeed();
             if (typeof loadStories === "function") await loadStories();
-          } catch (err) {
-            console.log("Refresh error:", err);
-          }
-
+          } catch (err) { console.log("Refresh error:", err); }
           setTimeout(() => {
             spinner.classList.remove("spinning");
             loader.style.top = "-48px";
@@ -956,9 +935,7 @@
 
       function getFirebaseAuthInstance() {
         if (window.firebaseAuth) return window.firebaseAuth;
-        if (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length) {
-          return firebase.auth();
-        }
+        if (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length) return firebase.auth();
         return null;
       }
 
@@ -970,17 +947,10 @@
 
       window.handleGoogleFallbackClick = async function () {
         const errEl = document.getElementById("authErrorMsg");
-        if (errEl) {
-          errEl.style.color = "#f87171";
-          errEl.textContent = "";
-        }
+        if (errEl) { errEl.style.color = "#f87171"; errEl.textContent = ""; }
 
         if (typeof initGoogleSignInSmooth === "function") {
-          try {
-            initGoogleSignInSmooth();
-          } catch (e) {
-            console.log("initGoogleSignInSmooth error:", e);
-          }
+          try { initGoogleSignInSmooth(); } catch (e) {}
         }
 
         const auth = getFirebaseAuthInstance();
@@ -1000,24 +970,14 @@
             const user = result && result.user;
             if (user) {
               const idToken = await user.getIdToken(true);
-              const rawName = user.displayName || user.email || "User";
-              const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(rawName) : rawName;
+              const publicName = resolvePublicDisplayName(user.displayName || user.email || "User", user);
               const baseUrl = window.WORKER_BASE_URL || "https://still-star-01fc.sanchirawat786.workers.dev";
               const syncRes = await fetch(`${baseUrl}/api/auth/google`, {
                 method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  "Authorization": "Bearer " + idToken
-                },
-                body: JSON.stringify({
-                  email: user.email || "",
-                  publicName,
-                  firebaseUid: user.uid
-                })
+                headers: { "Content-Type": "application/json", "Authorization": "Bearer " + idToken },
+                body: JSON.stringify({ email: user.email || "", publicName, firebaseUid: user.uid })
               });
-              if (!syncRes.ok) {
-                throw new Error("worker-sync-failed:" + syncRes.status);
-              }
+              if (!syncRes.ok) throw new Error("worker-sync-failed:" + syncRes.status);
               if (typeof completeLoginSession === "function") {
                 await completeLoginSession(publicName);
                 return;
@@ -1026,19 +986,14 @@
           } catch (err) {
             const code = (err && err.code) ? err.code : "unknown";
             const msg = (err && err.message) ? err.message : "Google साइन-इन पूरा नहीं हो सका।";
-            if (errEl) {
-              errEl.textContent = `Google Sign-In त्रुटि (${code}): ${msg}`;
-            }
+            if (errEl) errEl.textContent = `Google Sign-In त्रुटि (${code}): ${msg}`;
             return;
           }
         }
 
-        if (errEl) {
-          errEl.textContent = "Firebase Auth उपलब्ध नहीं है। कृपया core.js / app.js और 2friend.app का नेटवर्क जांचें।";
-        }
+        if (errEl) errEl.textContent = "Firebase Auth उपलब्ध नहीं है। कृपया core.js / app.js और 2friend.app का नेटवर्क जांचें।";
       };
 
-      // Check immediately and retry for GIS button
       window.showGoogleFallbackButton();
       let retries = 0;
       const timer = setInterval(() => {
@@ -1050,16 +1005,10 @@
           return;
         }
         if (typeof initGoogleSignInSmooth === "function") {
-          try {
-            initGoogleSignInSmooth();
-          } catch (e) {
-            console.log("initGoogleSignInSmooth retry error:", e);
-          }
+          try { initGoogleSignInSmooth(); } catch (e) {}
         }
         window.showGoogleFallbackButton();
-        if (retries >= 6) {
-          clearInterval(timer);
-        }
+        if (retries >= 6) clearInterval(timer);
       }, 1000);
     })();
   </script>
