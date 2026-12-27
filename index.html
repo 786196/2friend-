@@ -90,11 +90,16 @@
       <div class="auth-logo">2friend</div>
       <p style="color: #aaa; font-size: 12.5px; margin-bottom: 14px;" data-key="loginSub">एक बार नाम और पासवर्ड बनाएं, अगली बार अपने-आप खुलेगा</p>
 
-      <div class="google-login-wrap" id="googleSignInContainer">
-        <div id="googleSignInBtnBox"></div>
-        <button type="button" id="googleFallbackBtn" onclick="handleGoogleFallbackClick()" style="display:none; width:100%; padding:10px 14px; border-radius:999px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-size:13.5px; font-weight:700; cursor:pointer; align-items:center; justify-content:center; gap:8px;">
-          <span>G</span>
-          <span>Google से साइन-इन करें</span>
+      <div class="google-login-wrap" id="googleSignInContainer" style="display:flex; flex-direction:column; align-items:center; gap:8px; margin-bottom:14px; width:100%;">
+        <div id="googleSignInBtnBox" style="width:100%; display:flex; justify-content:center;"></div>
+        <button
+          type="button"
+          id="googleFallbackBtn"
+          onclick="handleGoogleFallbackClick()"
+          style="display:flex; width:100%; padding:11px 16px; border-radius:999px; border:1px solid #d1d5db; background:#ffffff; color:#111827; font-size:14px; font-weight:700; cursor:pointer; align-items:center; justify-content:center; gap:10px;"
+        >
+          <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" style="width:18px; height:18px;">
+          <span>Continue with Google</span>
         </button>
       </div>
 
@@ -937,6 +942,125 @@
         }
         pullDist = 0;
       });
+    })();
+  </script>
+
+  <!-- Google Sign-In Fallback & Retry Guard -->
+  <script>
+    (function () {
+      function hasRenderedGoogleBtn() {
+        const box = document.getElementById("googleSignInBtnBox");
+        if (!box) return false;
+        return Boolean(box.querySelector("iframe, div[role='button'], button"));
+      }
+
+      function getFirebaseAuthInstance() {
+        if (window.firebaseAuth) return window.firebaseAuth;
+        if (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length) {
+          return firebase.auth();
+        }
+        return null;
+      }
+
+      window.showGoogleFallbackButton = function () {
+        const fallbackBtn = document.getElementById("googleFallbackBtn");
+        if (!fallbackBtn) return;
+        fallbackBtn.style.display = hasRenderedGoogleBtn() ? "none" : "flex";
+      };
+
+      window.handleGoogleFallbackClick = async function () {
+        const errEl = document.getElementById("authErrorMsg");
+        if (errEl) {
+          errEl.style.color = "#f87171";
+          errEl.textContent = "";
+        }
+
+        if (typeof initGoogleSignInSmooth === "function") {
+          try {
+            initGoogleSignInSmooth();
+          } catch (e) {
+            console.log("initGoogleSignInSmooth error:", e);
+          }
+        }
+
+        const auth = getFirebaseAuthInstance();
+        if (auth && typeof firebase !== "undefined" && firebase.auth && firebase.auth.GoogleAuthProvider) {
+          try {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            let result;
+            try {
+              result = await auth.signInWithPopup(provider);
+            } catch (popupErr) {
+              if (popupErr && (popupErr.code === "auth/popup-blocked" || popupErr.code === "auth/operation-not-supported-in-this-environment")) {
+                await auth.signInWithRedirect(provider);
+                return;
+              }
+              throw popupErr;
+            }
+            const user = result && result.user;
+            if (user) {
+              const idToken = await user.getIdToken(true);
+              const rawName = user.displayName || user.email || "User";
+              const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(rawName) : rawName;
+              const baseUrl = window.WORKER_BASE_URL || "https://still-star-01fc.sanchirawat786.workers.dev";
+              const syncRes = await fetch(`${baseUrl}/api/auth/google`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "Authorization": "Bearer " + idToken
+                },
+                body: JSON.stringify({
+                  email: user.email || "",
+                  publicName,
+                  firebaseUid: user.uid
+                })
+              });
+              if (!syncRes.ok) {
+                throw new Error("worker-sync-failed:" + syncRes.status);
+              }
+              if (typeof completeLoginSession === "function") {
+                await completeLoginSession(publicName);
+                return;
+              }
+            }
+          } catch (err) {
+            const code = (err && err.code) ? err.code : "unknown";
+            const msg = (err && err.message) ? err.message : "Google साइन-इन पूरा नहीं हो सका।";
+            if (errEl) {
+              errEl.textContent = `Google Sign-In त्रुटि (${code}): ${msg}`;
+            }
+            return;
+          }
+        }
+
+        if (errEl) {
+          errEl.textContent = "Firebase Auth उपलब्ध नहीं है। कृपया core.js / app.js और 2friend.app का नेटवर्क जांचें।";
+        }
+      };
+
+      // Check immediately and retry for GIS button
+      window.showGoogleFallbackButton();
+      let retries = 0;
+      const timer = setInterval(() => {
+        retries++;
+        if (hasRenderedGoogleBtn()) {
+          const fallbackBtn = document.getElementById("googleFallbackBtn");
+          if (fallbackBtn) fallbackBtn.style.display = "none";
+          clearInterval(timer);
+          return;
+        }
+        if (typeof initGoogleSignInSmooth === "function") {
+          try {
+            initGoogleSignInSmooth();
+          } catch (e) {
+            console.log("initGoogleSignInSmooth retry error:", e);
+          }
+        }
+        window.showGoogleFallbackButton();
+        if (retries >= 6) {
+          clearInterval(timer);
+        }
+      }, 1000);
     })();
   </script>
 
