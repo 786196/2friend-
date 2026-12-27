@@ -918,12 +918,14 @@ async function syncFeedFromD1AndR2() {
     const blocked = getBlockedUsersSet();
     const reported = getReportedReelsSet();
     const starterSlide = feedContainer.querySelector('.reel-slide[data-reel-id="reel-1"]');
-    const chronologicalReels = [...reels].sort((a, b) =>
-      Number(a.created_at || a.createdAt || a.timestamp || 0) - Number(b.created_at || b.createdAt || b.timestamp || 0)
+
+    // Newest-first (descending) order so newly uploaded videos stay at the top
+    const newestFirstReels = [...reels].sort((a, b) =>
+      Number(b.created_at || b.createdAt || b.timestamp || 0) - Number(a.created_at || a.createdAt || a.timestamp || 0)
     );
 
-    let addedAny = false;
-    chronologicalReels.forEach(item => {
+    const eligibleReels = [];
+    newestFirstReels.forEach(item => {
       if (!item || typeof item !== "object") return;
       if (
         item.is_story === 1 || item.is_story === "1" || item.is_story === true || item.isStory === true ||
@@ -937,13 +939,22 @@ async function syncFeedFromD1AndR2() {
       const reelId = String(item.id || item.reelId || item.videoId || videoUrl);
       const author = resolvePublicDisplayName(item.display_name || item.author || item.username || item.user || item.uploader || "User");
       if (reported.has(reelId) || (author && !isFounderAccount(author) && blocked.has(author))) return;
-      if (loadedRemoteReelIds.has(reelId)) return;
+      eligibleReels.push({ item, videoUrl, reelId, author });
+    });
 
+    // Remove existing server slides so they re-render strictly newest-first
+    feedContainer.querySelectorAll(".reel-slide").forEach(slide => {
+      const id = String(slide.dataset.reelId || "");
+      if (id && !id.startsWith("local-") && id !== "reel-1") slide.remove();
+    });
+
+    let addedAny = false;
+    eligibleReels.forEach(({ item, videoUrl, reelId, author }) => {
       loadedRemoteReelIds.add(reelId);
       const caption = item.caption || item.description || item.title || "2friend Reel #2friend";
       const likes = Number(item.likes_count ?? item.likes ?? item.likeCount ?? item.like_count ?? 0);
       const comments = Number(item.comments_count ?? item.commentsCount ?? item.commentCount ?? item.comment_count ?? 0);
-      appendVideoSlideToFeed(videoUrl, caption, author, true, {
+      appendVideoSlideToFeed(videoUrl, caption, author, false, {
         reelId, likes, comments,
         audioTrack: item.audioTrack || item.audio_track || "none",
         audioMode: item.audioMode || item.audio_mode || "both"
@@ -2900,8 +2911,9 @@ function bindAppFirebaseSessionSync() {
   try {
     const savedVideos = await loadSavedVideosFromLocalDB();
     if (savedVideos && savedVideos.length > 0) {
-      savedVideos.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-      savedVideos.forEach((v, idx) => {
+      // Newest-first order for local videos
+      savedVideos.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      [...savedVideos].reverse().forEach((v, idx) => {
         if (v.blob) {
           appendVideoSlideToFeed(
             URL.createObjectURL(v.blob),
