@@ -1,8 +1,8 @@
 // ==========================================
 // 2friend — app.js (core.js removed)
 // Load core.js BEFORE app.js in index.html
+// Complete patched version with safe guards
 // ==========================================
-
 
 let safetyTarget = { reelId: "", author: "" };
 let viewingProfileUser = null;
@@ -254,25 +254,29 @@ async function shareReel(reelId, videoId) {
 }
 
 function enforceFounderDisplayLock() {
-  const fbUser = window.firebaseAuth && window.firebaseAuth.currentUser;
-  const isFounder =
-    (typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(fbUser)) ||
-    (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser));
+  try {
+    const fbUser = window.firebaseAuth && window.firebaseAuth.currentUser;
+    const isFounder =
+      (typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(fbUser)) ||
+      (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser));
 
-  if (!isFounder) return false;
+    if (!isFounder) return false;
 
-  loggedInUser = "2friend founder";
-  if (viewingProfileUser && viewingProfileUser.toLowerCase() === "2friend founder") {
-    viewingProfileUser = null;
+    loggedInUser = "2friend founder";
+    if (viewingProfileUser && String(viewingProfileUser).toLowerCase() === "2friend founder") {
+      viewingProfileUser = null;
+    }
+
+    const profileEl = document.getElementById("profileUsername");
+    const headerEl = document.getElementById("displayUser");
+    const badgeEl = document.getElementById("founderBadgePill");
+    if (profileEl) profileEl.textContent = "2friend founder";
+    if (headerEl) headerEl.textContent = "2friend founder";
+    if (badgeEl) badgeEl.style.display = "inline-flex";
+    return true;
+  } catch (e) {
+    return false;
   }
-
-  const profileEl = document.getElementById("profileUsername");
-  const headerEl = document.getElementById("displayUser");
-  const badgeEl = document.getElementById("founderBadgePill");
-  if (profileEl) profileEl.textContent = "2friend founder";
-  if (headerEl) headerEl.textContent = "2friend founder";
-  if (badgeEl) badgeEl.style.display = "inline-flex";
-  return true;
 }
 
 function renderProfileScreenForUser(targetUserName) {
@@ -422,7 +426,7 @@ function renderProfileScreenForUser(targetUserName) {
 function openPublicUserProfile(targetName) {
   exitFeedFullscreen();
   const cleanTarget = resolvePublicDisplayName(targetName);
-  viewingProfileUser = cleanTarget === loggedInUser ? null : cleanTarget;
+  viewingProfileUser = String(cleanTarget).toLowerCase() === String(loggedInUser).toLowerCase() ? null : cleanTarget;
   const profileNavBtn = document.querySelectorAll(".nav-tab")[5];
   navigateTab("profile", profileNavBtn);
   renderProfileScreenForUser(cleanTarget);
@@ -624,11 +628,11 @@ function openSafetyMenu(reelId, author) {
   safetyTarget = { reelId: String(reelId || ""), author: String(author || "") };
   const infoEl = document.getElementById("safetyTargetInfo");
   if (infoEl) infoEl.textContent = `यूज़र: ${safetyTarget.author || "User"} — उचित विकल्प चुनें:`;
-  document.getElementById("safetyModal").classList.add("open");
+  document.getElementById("safetyModal")?.classList.add("open");
 }
 
 function closeSafetyMenu() {
-  document.getElementById("safetyModal").classList.remove("open");
+  document.getElementById("safetyModal")?.classList.remove("open");
 }
 
 async function submitSafetyAction(reason) {
@@ -666,16 +670,17 @@ async function submitSafetyAction(reason) {
 
 function openDeleteAccountModal() {
   if (isFounderAccount(loggedInUser)) return;
-  document.getElementById("deleteAccountModal").classList.add("open");
+  document.getElementById("deleteAccountModal")?.classList.add("open");
 }
 
 function closeDeleteAccountModal() {
-  document.getElementById("deleteAccountModal").classList.remove("open");
+  document.getElementById("deleteAccountModal")?.classList.remove("open");
 }
 
 function openPolicyModal(type) {
   const titleEl = document.getElementById("policyModalTitle");
   const bodyEl = document.getElementById("policyModalBody");
+  if (!titleEl || !bodyEl) return;
   if (type === "terms") {
     titleEl.textContent = "Terms of Service — 2friend";
     bodyEl.innerHTML = `
@@ -691,11 +696,11 @@ function openPolicyModal(type) {
       <p><strong>3. डेटा हटाने का अधिकार:</strong> सामान्य यूज़र अपनी प्रोफाइल से <strong>Delete Account</strong> द्वारा अपना डेटा हटा सकते हैं।</p>
     `;
   }
-  document.getElementById("policyModal").classList.add("open");
+  document.getElementById("policyModal")?.classList.add("open");
 }
 
 function closePolicyModal() {
-  document.getElementById("policyModal").classList.remove("open");
+  document.getElementById("policyModal")?.classList.remove("open");
 }
 
 async function sendChatMessage(sender, receiver, text, peerUid = "") {
@@ -1637,10 +1642,10 @@ function openStoryCreator() {
   if (nameEl) nameEl.textContent = "स्टोरी के लिए फोटो या वीडियो चुनें";
   if (capEl) capEl.value = "";
   if (stEl) stEl.textContent = "";
-  document.getElementById("storyCreatorModal").classList.add("open");
+  document.getElementById("storyCreatorModal")?.classList.add("open");
 }
 
-function closeStoryCreator() { document.getElementById("storyCreatorModal").classList.remove("open"); }
+function closeStoryCreator() { document.getElementById("storyCreatorModal")?.classList.remove("open"); }
 
 function handleStoryMediaSelect(input) {
   const file = input.files && input.files[0];
@@ -1649,14 +1654,17 @@ function handleStoryMediaSelect(input) {
     pendingStoryMediaFile = null;
     pendingStoryMediaType = "";
     input.value = "";
-    document.getElementById("storyCreatorStatus").textContent = `❌ फ़ाइल ${MAX_UPLOAD_SIZE_MB} MB से बड़ी है। कृपया छोटी फ़ाइल चुनें।`;
+    const st = document.getElementById("storyCreatorStatus");
+    if (st) st.textContent = `❌ फ़ाइल ${MAX_UPLOAD_SIZE_MB} MB से बड़ी है। कृपया छोटी फ़ाइल चुनें।`;
     return;
   }
   const isImage = file.type.startsWith("image/") || /\.(jpe?g|png|webp|gif)$/i.test(file.name);
   pendingStoryMediaFile = file;
   pendingStoryMediaType = isImage ? "image" : "video";
-  document.getElementById("storyVideoFileName").textContent = file.name;
-  document.getElementById("storyCreatorStatus").textContent = isImage ? "✅ फोटो तैयार (24 घंटे के लिए)" : "✅ वीडियो तैयार (अधिकतम 60s • 50 MB तक • 24 घंटे के लिए)";
+  const nameEl = document.getElementById("storyVideoFileName");
+  const st = document.getElementById("storyCreatorStatus");
+  if (nameEl) nameEl.textContent = file.name;
+  if (st) st.textContent = isImage ? "✅ फोटो तैयार (24 घंटे के लिए)" : "✅ वीडियो तैयार (अधिकतम 60s • 50 MB तक • 24 घंटे के लिए)";
 }
 
 async function publishNewStory() {
@@ -1891,7 +1899,7 @@ function closeStory() {
   const bottomBar = document.getElementById("storyBottomBar");
   if (replyOverlay) replyOverlay.style.display = "none";
   if (bottomBar) bottomBar.style.display = "flex";
-  document.getElementById("storyModal").classList.remove("open");
+  document.getElementById("storyModal")?.classList.remove("open");
   syncFeedPlaybackOnScroll();
 }
 
@@ -1988,6 +1996,7 @@ async function publishVideoToFeed() {
 
 function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, options = {}) {
   const feed = document.getElementById("reelsFeedContainer");
+  if (!feed) return;
   document.getElementById("reelsFeedEmptyState")?.remove();
   videoCounter++;
   const vidId = "vid-" + videoCounter;
@@ -2153,10 +2162,13 @@ function syncFeedPlaybackOnScroll() {
   });
 }
 
-document.getElementById("reelsFeedContainer").addEventListener("scroll", () => {
-  if (feedScrollDebounce) clearTimeout(feedScrollDebounce);
-  feedScrollDebounce = setTimeout(syncFeedPlaybackOnScroll, 80);
-}, { passive: true });
+const reelsFeedElSafe = document.getElementById("reelsFeedContainer");
+if (reelsFeedElSafe) {
+  reelsFeedElSafe.addEventListener("scroll", () => {
+    if (feedScrollDebounce) clearTimeout(feedScrollDebounce);
+    feedScrollDebounce = setTimeout(syncFeedPlaybackOnScroll, 80);
+  }, { passive: true });
+}
 
 function toggleLike(btn, cntEl, reelId) {
   const liked = !btn.classList.contains("liked");
@@ -2630,6 +2642,18 @@ function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = fals
   }
 }
 
+document.addEventListener("click", (e) => {
+  const tabBtn = e.target.closest(".nav-tab");
+  if (!tabBtn) return;
+  const tabs = Array.from(document.querySelectorAll(".nav-tab"));
+  const idx = tabs.indexOf(tabBtn);
+  const map = ["home", "search", "create", "chat", "notifications", "profile"];
+  if (idx >= 0 && map[idx]) {
+    e.preventDefault();
+    navigateTab(map[idx], tabBtn);
+  }
+});
+
 let activeReelMenuTarget = { reelId: "", author: "", videoId: "" };
 let activeCreatorDashRange = "30d";
 
@@ -2840,56 +2864,66 @@ function bindAppFirebaseSessionSync() {
 }
 
 (async function initApp() {
-  applyRepoLogoFallback();
-  switchAuthMode("signup");
-  loadBookmarkedVideos();
-  loadSavedChatMessages();
-  window.twofriendAdmin?.loadFounderRewardsState?.();
-  applyFourDayAdVisibility();
+  try { applyRepoLogoFallback(); } catch (e) {}
+  try { switchAuthMode("signup"); } catch (e) {}
+  try { loadBookmarkedVideos(); } catch (e) {}
+  try { loadSavedChatMessages(); } catch (e) {}
+  try { window.twofriendAdmin?.loadFounderRewardsState?.(); } catch (e) {}
+  try { applyFourDayAdVisibility(); } catch (e) {}
 
-  document.querySelector('#reelsFeedContainer .reel-slide[data-reel-id="reel-1"]')?.remove();
-  await initStories();
-  renderNotificationsList();
-
-  bindAppFirebaseSessionSync();
+  try { document.querySelector('#reelsFeedContainer .reel-slide[data-reel-id="reel-1"]')?.remove(); } catch (e) {}
+  try { await initStories(); } catch (e) {}
+  try { renderNotificationsList(); } catch (e) {}
+  try { bindAppFirebaseSessionSync(); } catch (e) {}
 
   const authScreen = document.getElementById("auth-screen");
   const currentUser = window.firebaseAuth?.currentUser;
   if (currentUser) {
-    const rawName = currentUser.displayName || currentUser.email || "User";
-    const publicName = typeof resolvePublicDisplayName === "function"
-      ? resolvePublicDisplayName(rawName, currentUser)
-      : rawName;
-    await completeLoginSession(publicName);
+    try {
+      const rawName = currentUser.displayName || currentUser.email || "User";
+      const publicName = typeof resolvePublicDisplayName === "function"
+        ? resolvePublicDisplayName(rawName, currentUser)
+        : rawName;
+      await completeLoginSession(publicName);
+    } catch (e) {}
   } else if (authScreen) {
     authScreen.style.display = "flex";
   }
-  const displayUserEl = document.getElementById("displayUser");
-  if (displayUserEl) displayUserEl.innerText = loggedInUser;
-  renderProfileScreenForUser(loggedInUser);
-  renderStoriesBar();
 
-  const savedVideos = await loadSavedVideosFromLocalDB();
-  if (savedVideos && savedVideos.length > 0) {
-    savedVideos.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-    savedVideos.forEach((v, idx) => {
-      if (v.blob) {
-        appendVideoSlideToFeed(
-          URL.createObjectURL(v.blob),
-          v.caption || "2friend Video",
-          resolvePublicDisplayName(v.author || loggedInUser),
-          true,
-          { reelId: "local-db-" + (v.id || idx), audioTrack: v.audioTrack || "none", audioMode: v.audioMode || "both" }
-        );
-      }
-    });
-  }
+  try {
+    const displayUserEl = document.getElementById("displayUser");
+    if (displayUserEl) displayUserEl.innerText = loggedInUser;
+    renderProfileScreenForUser(loggedInUser);
+    renderStoriesBar();
+  } catch (e) {}
 
-  await syncFeedFromD1AndR2();
-  applyBlockedAndReportedFilters();
-  enforceFounderDisplayLock();
-  renderProfileScreenForUser(viewingProfileUser || loggedInUser);
+  try {
+    const savedVideos = await loadSavedVideosFromLocalDB();
+    if (savedVideos && savedVideos.length > 0) {
+      savedVideos.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      savedVideos.forEach((v, idx) => {
+        if (v.blob) {
+          appendVideoSlideToFeed(
+            URL.createObjectURL(v.blob),
+            v.caption || "2friend Video",
+            resolvePublicDisplayName(v.author || loggedInUser),
+            true,
+            { reelId: "local-db-" + (v.id || idx), audioTrack: v.audioTrack || "none", audioMode: v.audioMode || "both" }
+          );
+        }
+      });
+    }
+  } catch (e) {}
+
+  try { await syncFeedFromD1AndR2(); } catch (e) {}
+  try { applyBlockedAndReportedFilters(); } catch (e) {}
+  try { enforceFounderDisplayLock(); } catch (e) {}
+  try { renderProfileScreenForUser(viewingProfileUser || loggedInUser); } catch (e) {}
+
   const feed = document.getElementById("reelsFeedContainer");
   if (feed) feed.scrollTop = 0;
-  syncFeedPlaybackOnScroll();
-  try
+  try { syncFeedPlaybackOnScroll(); } catch (e) {}
+  try { window.history.replaceState({ twofriendTab: "home" }, ""); window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
+  if (isFounderAccount(loggedInUser)) window.twofriendAdmin?.syncTop6FromServer?.();
+  setInterval(() => { if (isFounderAccount(loggedInUser)) window.twofriendAdmin?.syncTop6FromServer?.(); }, 30000);
+})();
