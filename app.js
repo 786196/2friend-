@@ -253,21 +253,46 @@ async function shareReel(reelId, videoId) {
   showAppToast("🔗 लिंक: " + shareUrl);
 }
 
+function enforceFounderDisplayLock() {
+  const fbUser = window.firebaseAuth && window.firebaseAuth.currentUser;
+  const isFounder =
+    (typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(fbUser)) ||
+    (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser));
+
+  if (!isFounder) return false;
+
+  loggedInUser = "2friend founder";
+  if (viewingProfileUser && viewingProfileUser.toLowerCase() === "2friend founder") {
+    viewingProfileUser = null;
+  }
+
+  const profileEl = document.getElementById("profileUsername");
+  const headerEl = document.getElementById("displayUser");
+  const badgeEl = document.getElementById("founderBadgePill");
+  if (profileEl) profileEl.textContent = "2friend founder";
+  if (headerEl) headerEl.textContent = "2friend founder";
+  if (badgeEl) badgeEl.style.display = "inline-flex";
+  return true;
+}
+
 function renderProfileScreenForUser(targetUserName) {
   const profileOwner = resolvePublicDisplayName(targetUserName || loggedInUser);
   const me = resolvePublicDisplayName(loggedInUser || "User");
   const isOwnProfile = profileOwner === me;
-  const isFounder = isFounderAccount(profileOwner);
+  const isFounder =
+    isFounderAccount(profileOwner) ||
+    (isOwnProfile && typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(window.firebaseAuth?.currentUser));
+  const finalOwner = isFounder ? "2friend founder" : profileOwner;
 
-  const initials = isFounder ? "2F" : (profileOwner.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
+  const initials = isFounder ? "2F" : (finalOwner.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
 
   const profileNameEl = document.getElementById("profileUsername");
-  if (profileNameEl) profileNameEl.innerText = profileOwner;
+  if (profileNameEl) profileNameEl.innerText = finalOwner;
   const avatarPic = document.getElementById("profileAvatarPic");
   if (avatarPic) {
-    const savedPhoto = getUserAvatarDataUrl(profileOwner);
+    const savedPhoto = getUserAvatarDataUrl(finalOwner);
     avatarPic.innerHTML = savedPhoto
-      ? `<div class="profile-pic-inner"><img src="${savedPhoto}" alt="${profileOwner}"></div>`
+      ? `<div class="profile-pic-inner"><img src="${savedPhoto}" alt="${finalOwner}"></div>`
       : `<div class="profile-pic-inner">${initials}</div>`;
     if (isOwnProfile) {
       avatarPic.style.cursor = "pointer";
@@ -281,8 +306,8 @@ function renderProfileScreenForUser(targetUserName) {
           if (!f) return;
           const dataUrl = await readImageFileAsCompressedDataUrl(f);
           if (dataUrl) {
-            try { localStorage.setItem("2friend_avatar_" + profileOwner, dataUrl); } catch (e) {}
-            renderProfileScreenForUser(profileOwner);
+            try { localStorage.setItem("2friend_avatar_" + finalOwner, dataUrl); } catch (e) {}
+            renderProfileScreenForUser(finalOwner);
           }
         };
         inp.click();
@@ -302,14 +327,14 @@ function renderProfileScreenForUser(targetUserName) {
 
   const profileFollowBtn = document.getElementById("profileFollowBtn");
   if (profileFollowBtn) {
-    if (!isOwnProfile && profileOwner !== me) {
+    if (!isOwnProfile && finalOwner !== me) {
       profileFollowBtn.style.display = "inline-flex";
       profileFollowBtn.style.alignItems = "center";
       profileFollowBtn.style.justifyContent = "center";
-      applyFollowButtonUI(profileFollowBtn, isFollowingUser(profileOwner));
+      applyFollowButtonUI(profileFollowBtn, isFollowingUser(finalOwner));
       profileFollowBtn.onclick = (e) => {
         e.stopPropagation();
-        toggleFollow(profileFollowBtn, profileOwner);
+        toggleFollow(profileFollowBtn, finalOwner);
       };
     } else {
       profileFollowBtn.style.display = "none";
@@ -333,12 +358,12 @@ function renderProfileScreenForUser(targetUserName) {
   if (bookmarksSec) bookmarksSec.style.display = isOwnProfile ? "block" : "none";
 
   const userSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")).filter(
-    s => resolvePublicDisplayName(s.dataset.author || "") === profileOwner
+    s => resolvePublicDisplayName(s.dataset.author || "") === finalOwner
   );
   const postCountEl = document.getElementById("userPostCount");
   if (postCountEl) postCountEl.innerText = String(userSlides.length);
   const followersEl = document.getElementById("userFollowersCount");
-  if (followersEl) followersEl.innerText = String(getFollowerCountForAuthor(profileOwner));
+  if (followersEl) followersEl.innerText = String(getFollowerCountForAuthor(finalOwner));
 
   const dashVids = document.getElementById("dashVideosCount");
   const dashViews = document.getElementById("dashViewsCount");
@@ -2862,11 +2887,9 @@ function bindAppFirebaseSessionSync() {
 
   await syncFeedFromD1AndR2();
   applyBlockedAndReportedFilters();
+  enforceFounderDisplayLock();
   renderProfileScreenForUser(viewingProfileUser || loggedInUser);
   const feed = document.getElementById("reelsFeedContainer");
   if (feed) feed.scrollTop = 0;
   syncFeedPlaybackOnScroll();
-  try { window.history.replaceState({ twofriendTab: "home" }, ""); window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
-  if (isFounderAccount(loggedInUser)) window.twofriendAdmin?.syncTop6FromServer?.();
-  setInterval(() => { if (isFounderAccount(loggedInUser)) window.twofriendAdmin?.syncTop6FromServer?.(); }, 30000);
-})();
+  try
