@@ -41,7 +41,7 @@ let serverFeedFetchPromise = null;
 let serverFeedLastFetchAuthoritative = false;
 const AUTH_SESSION_KEY = "2friend_auth_session_v1";
 
-// Firebase Authentication: Google GIS credential -> Firebase ID token.
+// Firebase Authentication: Google GIS credential / Popup -> Firebase ID token.
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDohGgdE3Aw9EAXqgOPY0ToZyj6MBakJ7s",
   authDomain: "friend-4d3de.firebaseapp.com",
@@ -52,14 +52,26 @@ const FIREBASE_CONFIG = {
   appId: "1:288690662418:web:3d64e547dd74329552fccb",
   measurementId: "G-MF3Q5V0QSX"
 };
-try {
-  if (window.firebase && !window.firebase.apps.length) window.firebase.initializeApp(FIREBASE_CONFIG);
-  window.firebaseAuth = window.firebase ? window.firebase.auth() : null;
-  if (window.firebaseAuth) window.firebaseAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
-} catch (firebaseInitError) {
-  console.error("2friend Firebase initialization failed:", firebaseInitError);
-  window.firebaseAuth = null;
+
+function ensureFirebaseAuthReady() {
+  try {
+    if (!window.firebase) return null;
+    if (!window.firebase.apps || !window.firebase.apps.length) {
+      window.firebase.initializeApp(FIREBASE_CONFIG);
+    }
+    if (!window.firebaseAuth) {
+      window.firebaseAuth = window.firebase.auth();
+      window.firebaseAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+    }
+    return window.firebaseAuth;
+  } catch (firebaseInitError) {
+    console.error("2friend Firebase initialization failed:", firebaseInitError);
+    window.firebaseAuth = null;
+    return null;
+  }
 }
+
+ensureFirebaseAuthReady();
 
 // Attach a fresh Firebase ID token to every request sent to the 2friend Worker.
 if (!window.__twofriendFetchAuthInstalled) {
@@ -68,9 +80,10 @@ if (!window.__twofriendFetchAuthInstalled) {
   window.fetch = async function(input, init) {
     const requestUrl = typeof input === "string" ? input : (input && input.url) || "";
     const isPublicRead = requestUrl.includes("/api/config") || requestUrl.includes("/api/feed") || requestUrl.includes("/api/videos") || requestUrl.includes("/api/reels");
-    if (!isPublicRead && requestUrl.startsWith(API_BASE) && window.firebaseAuth && window.firebaseAuth.currentUser) {
+    const auth = ensureFirebaseAuthReady();
+    if (!isPublicRead && requestUrl.startsWith(API_BASE) && auth && auth.currentUser) {
       try {
-        const token = await window.firebaseAuth.currentUser.getIdToken();
+        const token = await auth.currentUser.getIdToken();
         const requestInit = init ? { ...init } : {};
         const headers = new Headers(requestInit.headers || (input instanceof Request ? input.headers : undefined));
         headers.set("Authorization", "Bearer " + token);
@@ -152,6 +165,7 @@ let authMode = "signup";
 let googleInitAttempts = 0;
 
 function initGoogleSignInSmooth() {
+  ensureFirebaseAuthReady();
   try {
     const btnBox = document.getElementById("googleSignInBtnBox");
     const hasRendered = btnBox && Boolean(btnBox.querySelector("iframe, div[role='button'], button"));
@@ -187,6 +201,9 @@ function initGoogleSignInSmooth() {
         if (!btnBox || !btnBox.querySelector("iframe, div[role='button'], button")) {
           if (btnBox) delete btnBox.dataset.rendered;
           window.showGoogleFallbackButton?.();
+        } else {
+          const fallbackBtn = document.getElementById("googleFallbackBtn");
+          if (fallbackBtn) fallbackBtn.style.display = "none";
         }
       }, 1500);
       return;
@@ -207,56 +224,66 @@ window.addEventListener("DOMContentLoaded", initGoogleSignInSmooth);
 window.addEventListener("load", initGoogleSignInSmooth);
 setTimeout(initGoogleSignInSmooth, 800);
 
+async function syncFirebaseUserWithWorker(firebaseUser) {
+  const idToken = await firebaseUser.getIdToken(true);
+  const rawGoogleName = firebaseUser.displayName || firebaseUser.email || "User";
+  const email = firebaseUser.email || "";
+  const publicName = typeof resolvePublicDisplayName === "function"
+    ? resolvePublicDisplayName(rawGoogleName)
+    : rawGoogleName;
+
+  const syncResponse = await fetch(`${API_BASE}/api/auth/google`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + idToken
+    },
+    body: JSON.stringify({ email, publicName, firebaseUid: firebaseUser.uid })
+  });
+
+  const syncData = await syncResponse.json().catch(() => ({}));
+  if (!syncResponse.ok) {
+    throw new Error(syncData.error || ("सर्वर से लॉगिन सत्यापन नहीं हो सका (" + syncResponse.status + ")"));
+  }
+
+  saveRegisteredUserLocal(publicName.toLowerCase(), "google_oauth", publicName);
+  try {
+    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
+      username: email || rawGoogleName,
+      publicName,
+      provider: "google_firebase",
+      firebaseUid: firebaseUser.uid,
+      loggedInAt: Date.now()
+    }));
+  } catch (e) {}
+
+  await completeLoginSession(publicName);
+}
+
 async function handleGoogleCredentialResponse(response) {
   const errEl = document.getElementById("authErrorMsg");
-  if (errEl) errEl.textContent = "";
+  if (errEl) {
+    errEl.style.color = "#f87171";
+    errEl.textContent = "";
+  }
 
   try {
     if (!response || !response.credential) {
       throw new Error("Google credential प्राप्त नहीं हुआ");
     }
-    if (!window.firebaseAuth || !window.firebase) {
+    const auth = ensureFirebaseAuthReady();
+    if (!auth || !window.firebase) {
       throw new Error("Firebase शुरू नहीं हो पाया। पेज रीफ्रेश करके फिर प्रयास करें।");
     }
 
     const googleCredential = window.firebase.auth.GoogleAuthProvider.credential(response.credential);
-    const result = await window.firebaseAuth.signInWithCredential(googleCredential);
+    const result = await auth.signInWithCredential(googleCredential);
     const firebaseUser = result && result.user;
     if (!firebaseUser) {
       throw new Error("Firebase यूज़र सत्यापित नहीं हुआ");
     }
 
-    const idToken = await firebaseUser.getIdToken(true);
-    const rawGoogleName = firebaseUser.displayName || firebaseUser.email || "User";
-    const email = firebaseUser.email || "";
-    const publicName = resolvePublicDisplayName(rawGoogleName);
-
-    const syncResponse = await fetch(`${API_BASE}/api/auth/google`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + idToken
-      },
-      body: JSON.stringify({ email, publicName, firebaseUid: firebaseUser.uid })
-    });
-
-    const syncData = await syncResponse.json().catch(() => ({}));
-    if (!syncResponse.ok) {
-      throw new Error(syncData.error || ("सर्वर से लॉगिन सत्यापन नहीं हो सका (" + syncResponse.status + ")"));
-    }
-
-    saveRegisteredUserLocal(publicName.toLowerCase(), "google_oauth", publicName);
-    try {
-      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
-        username: email || rawGoogleName,
-        publicName,
-        provider: "google_firebase",
-        firebaseUid: firebaseUser.uid,
-        loggedInAt: Date.now()
-      }));
-    } catch (e) {}
-
-    await completeLoginSession(publicName);
+    await syncFirebaseUserWithWorker(firebaseUser);
   } catch (err) {
     console.error("2friend Firebase Google login error:", err);
     if (errEl) {
@@ -265,6 +292,48 @@ async function handleGoogleCredentialResponse(response) {
     }
   }
 }
+
+window.handleGoogleFallbackClick = async function () {
+  const errEl = document.getElementById("authErrorMsg");
+  if (errEl) {
+    errEl.style.color = "#f87171";
+    errEl.textContent = "";
+  }
+
+  const auth = ensureFirebaseAuthReady();
+  if (!auth || !window.firebase || !window.firebase.auth || !window.firebase.auth.GoogleAuthProvider) {
+    if (errEl) {
+      errEl.textContent = "Firebase Auth लोड नहीं हो पाया। कृपया नेटवर्क या 2friend.app जांचें।";
+    }
+    return;
+  }
+
+  try {
+    const provider = new window.firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const result = await auth.signInWithPopup(provider);
+    const firebaseUser = result && result.user;
+    if (!firebaseUser) {
+      throw new Error("Firebase यूज़र सत्यापित नहीं हुआ");
+    }
+    await syncFirebaseUserWithWorker(firebaseUser);
+  } catch (err) {
+    if (err && (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment")) {
+      try {
+        const provider = new window.firebase.auth.GoogleAuthProvider();
+        await auth.signInWithRedirect(provider);
+        return;
+      } catch (redirectErr) {
+        err = redirectErr;
+      }
+    }
+    console.error("2friend Google fallback error:", err);
+    if (errEl) {
+      const code = err && err.code ? " (" + err.code + ")" : "";
+      errEl.textContent = "Google लॉगिन पूरा नहीं हो सका" + code + ": " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।");
+    }
+  }
+};
 
 function switchAuthMode(mode) {
   authMode = mode === "signup" ? "signup" : "login";
@@ -331,31 +400,35 @@ async function handleAuthSubmit() {
 }
 
 async function completeLoginSession(publicName) {
-  loggedInUser = resolvePublicDisplayName(publicName || "User");
+  loggedInUser = typeof resolvePublicDisplayName === "function"
+    ? resolvePublicDisplayName(publicName || "User")
+    : (publicName || "User");
   viewingProfileUser = null;
 
   document.getElementById("displayUser").innerText = loggedInUser;
   document.getElementById("auth-screen").style.display = "none";
 
-  renderProfileScreenForUser(loggedInUser);
-  renderStoriesBar();
+  if (typeof renderProfileScreenForUser === "function") renderProfileScreenForUser(loggedInUser);
+  if (typeof renderStoriesBar === "function") renderStoriesBar();
 
-  navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
+  if (typeof navigateTab === "function") navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
   const feed = document.getElementById("reelsFeedContainer");
   if (feed) feed.scrollTop = 0;
 
-  syncFeedPlaybackOnScroll();
+  if (typeof syncFeedPlaybackOnScroll === "function") syncFeedPlaybackOnScroll();
   sendUserPresenceHeartbeat();
 
-  invalidateServerFeedCache();
-  syncFeedFromD1AndR2().then(() => {
-    applyBlockedAndReportedFilters();
-    const feedEl = document.getElementById("reelsFeedContainer");
-    if (feedEl) feedEl.scrollTop = 0;
-    syncFeedPlaybackOnScroll();
-  }).catch(() => {});
+  if (typeof invalidateServerFeedCache === "function") invalidateServerFeedCache();
+  if (typeof syncFeedFromD1AndR2 === "function") {
+    syncFeedFromD1AndR2().then(() => {
+      if (typeof applyBlockedAndReportedFilters === "function") applyBlockedAndReportedFilters();
+      const feedEl = document.getElementById("reelsFeedContainer");
+      if (feedEl) feedEl.scrollTop = 0;
+      if (typeof syncFeedPlaybackOnScroll === "function") syncFeedPlaybackOnScroll();
+    }).catch(() => {});
+  }
 
-  if (window.OneSignalDeferred) {
+  if (window.OneSignalDeferred && typeof checkAndSyncPushStatus === "function") {
     window.OneSignalDeferred.push(async function(OneSignal) {
       await checkAndSyncPushStatus(OneSignal);
     });
@@ -370,8 +443,9 @@ async function handleLogout() {
     localStorage.removeItem(AUTH_SESSION_KEY);
   } catch (e) {}
   try {
-    if (window.firebaseAuth && typeof window.firebaseAuth.signOut === "function") {
-      await window.firebaseAuth.signOut();
+    const auth = ensureFirebaseAuthReady();
+    if (auth && typeof auth.signOut === "function") {
+      await auth.signOut();
     }
   } catch (e) {
     console.warn("Firebase signOut error:", e);
@@ -411,7 +485,10 @@ function updateLocalPresenceFallback(userName) {
     const raw = localStorage.getItem(PRESENCE_STORAGE_KEY);
     const map = raw ? JSON.parse(raw) : {};
     const key = String(userName || getDevicePresenceId());
-    map[key] = { name: resolvePublicDisplayName(userName || "User"), lastSeen: Date.now() };
+    map[key] = {
+      name: typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(userName || "User") : (userName || "User"),
+      lastSeen: Date.now()
+    };
     const cutoff = Date.now() - ACTIVE_24H_WINDOW_MS;
     Object.keys(map).forEach(k => {
       if (!map[k] || (map[k].lastSeen || 0) < cutoff) delete map[k];
@@ -425,10 +502,13 @@ async function sendUserPresenceHeartbeat() {
   const authScreen = document.getElementById("auth-screen");
   if (authScreen && authScreen.style.display !== "none") return;
 
-  const firebaseUser = window.firebaseAuth?.currentUser;
+  const auth = ensureFirebaseAuthReady();
+  const firebaseUser = auth && auth.currentUser;
   if (!firebaseUser) return;
 
-  const currentUser = resolvePublicDisplayName(loggedInUser || firebaseUser.displayName || "User");
+  const currentUser = typeof resolvePublicDisplayName === "function"
+    ? resolvePublicDisplayName(loggedInUser || firebaseUser.displayName || "User")
+    : (loggedInUser || firebaseUser.displayName || "User");
   const deviceId = getDevicePresenceId();
   updateLocalPresenceFallback(currentUser);
 
@@ -444,13 +524,13 @@ async function sendUserPresenceHeartbeat() {
       body: JSON.stringify({
         user: currentUser,
         deviceId: deviceId,
-        isFounder: isFounderAccount(currentUser),
+        isFounder: typeof isFounderAccount === "function" ? isFounderAccount(currentUser) : false,
         timestamp: Date.now()
       })
     });
   } catch (e) {}
 
-  if (isFounderAccount(currentUser)) {
+  if (typeof isFounderAccount === "function" && isFounderAccount(currentUser)) {
     window.twofriendAdmin?.refreshFounderLiveUsersCount?.(false);
   }
 }
