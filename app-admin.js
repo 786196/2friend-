@@ -4,6 +4,34 @@ const ALLOWED_REWARD_AMOUNTS = [];
 const DEFAULT_TOP6_REWARD_USERS = [];
 let founderRewardCandidates = [];
 
+function lockFounderIdentity() {
+  try {
+    const fbUser = window.firebaseAuth && window.firebaseAuth.currentUser;
+    const isFounder =
+      (typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(fbUser)) ||
+      (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser));
+
+    if (!isFounder) return false;
+
+    if (typeof loggedInUser !== "undefined") {
+      loggedInUser = "2friend founder";
+    }
+    if (typeof viewingProfileUser !== "undefined" && viewingProfileUser && String(viewingProfileUser).toLowerCase() === "2friend founder") {
+      viewingProfileUser = null;
+    }
+
+    const profileEl = document.getElementById("profileUsername");
+    const headerEl = document.getElementById("displayUser");
+    const badgeEl = document.getElementById("founderBadgePill");
+    if (profileEl) profileEl.textContent = "2friend founder";
+    if (headerEl) headerEl.textContent = "2friend founder";
+    if (badgeEl) badgeEl.style.display = "inline-flex";
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function getDeletedRewardUsersSet() {
   try {
     const arr = JSON.parse(localStorage.getItem(DELETED_REWARD_USERS_KEY) || "[]");
@@ -498,6 +526,7 @@ function attachFounderVideoDeleteButtons() {
 }
 
 function syncFounderProfilePanels(isOwnProfile, isFounder) {
+  if (isFounder) lockFounderIdentity();
   const livePanel = document.getElementById("founderLiveUsersPanel");
   if (livePanel) {
     livePanel.style.display = (isOwnProfile && isFounder) ? "block" : "none";
@@ -513,6 +542,7 @@ function syncFounderProfilePanels(isOwnProfile, isFounder) {
 }
 
 window.twofriendAdmin = {
+  lockFounderIdentity,
   refreshFounderLiveUsersCount,
   syncOnlineUsersToRewardsList,
   loadFounderRewardsState,
@@ -527,10 +557,14 @@ window.twofriendAdmin = {
 window.addEventListener("DOMContentLoaded", () => {
   loadFounderRewardsState();
   if (isFounderAccount(loggedInUser)) {
+    lockFounderIdentity();
     syncTop6FromServer();
     attachFounderVideoDeleteButtons();
   }
   setInterval(() => {
-    if (isFounderAccount(loggedInUser)) syncTop6FromServer();
+    if (isFounderAccount(loggedInUser)) {
+      lockFounderIdentity();
+      syncTop6FromServer();
+    }
   }, 30000);
 });
