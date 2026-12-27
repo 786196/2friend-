@@ -3,12 +3,38 @@ if (typeof window.loggedInUser === "undefined") window.loggedInUser = "User";
 if (typeof window.viewingProfileUser === "undefined") window.viewingProfileUser = null;
 
 // ==========================================
-// 2friend — core.js (Auth UI delegated to index.html)
+// 2friend — core.js
 // Config, Firebase Helper, Fetch Wrapper, Storage, Ads, Presence
 // ==========================================
 
 const APP_DOMAIN = "https://2friend.app";
 const API_BASE = "https://still-star-01fc.sanchirawat786.workers.dev";
+const FOUNDER_UIDS_CORE = ["8AKRAcHGbtax2UQDT76XWJPaDFI3"];
+const FOUNDER_EMAILS_CORE = ["sanchirawat786@gmail.com"];
+
+function isFounderAccount(nameOrUser) {
+  if (!nameOrUser) return false;
+  if (typeof nameOrUser === "object") {
+    const uid = String(nameOrUser.uid || "").trim();
+    const email = String(nameOrUser.email || "").trim().toLowerCase();
+    const name = String(nameOrUser.displayName || "").trim().toLowerCase();
+    return FOUNDER_UIDS_CORE.includes(uid) || FOUNDER_EMAILS_CORE.includes(email) || name === "2friend founder";
+  }
+  const clean = String(nameOrUser).trim().toLowerCase();
+  return clean === "2friend founder" || FOUNDER_EMAILS_CORE.includes(clean);
+}
+
+if (typeof window.resolvePublicDisplayName !== "function") {
+  window.resolvePublicDisplayName = function resolvePublicDisplayName(rawName, currentUser = null) {
+    if (isFounderAccount(currentUser) || isFounderAccount(rawName)) {
+      return "2friend founder";
+    }
+    const clean = String(rawName || "").trim();
+    if (!clean) return "User";
+    if (clean.includes("@")) return clean.split("@")[0];
+    return clean;
+  };
+}
 
 function showAppToast(message) {
   const msg = String(message || "").trim();
@@ -228,16 +254,26 @@ async function handleAuthSubmit() {
 }
 
 async function completeLoginSession(publicName) {
-  loggedInUser = typeof resolvePublicDisplayName === "function"
-    ? resolvePublicDisplayName(publicName || "User")
-    : (publicName || "User");
+  const auth = ensureFirebaseAuthReady();
+  const currentUser = auth && auth.currentUser ? auth.currentUser : null;
+
+  loggedInUser = window.resolvePublicDisplayName(publicName || (currentUser && (currentUser.displayName || currentUser.email)) || "User", currentUser);
   viewingProfileUser = null;
+
+  try {
+    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
+      user: loggedInUser,
+      uid: currentUser ? currentUser.uid : null,
+      updatedAt: Date.now()
+    }));
+  } catch (e) {}
 
   const displayUserEl = document.getElementById("displayUser");
   if (displayUserEl) displayUserEl.innerText = loggedInUser;
   const authScreen = document.getElementById("auth-screen");
   if (authScreen) authScreen.style.display = "none";
 
+  if (typeof syncAccountActions === "function") syncAccountActions(currentUser, true);
   if (typeof renderProfileScreenForUser === "function") renderProfileScreenForUser(loggedInUser);
   if (typeof renderStoriesBar === "function") renderStoriesBar();
 
@@ -266,14 +302,15 @@ async function completeLoginSession(publicName) {
 }
 
 async function handleLogout() {
-  if (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser)) return;
+  const auth = ensureFirebaseAuthReady();
+  const currentUser = auth && auth.currentUser ? auth.currentUser : null;
+  if (isFounderAccount(currentUser) || isFounderAccount(loggedInUser)) return;
   if (typeof exitFeedFullscreen === "function") exitFeedFullscreen();
   if (typeof pauseAllVideosAndMute === "function") pauseAllVideosAndMute();
   try {
     localStorage.removeItem(AUTH_SESSION_KEY);
   } catch (e) {}
   try {
-    const auth = ensureFirebaseAuthReady();
     if (auth && typeof auth.signOut === "function") {
       await auth.signOut();
     }
@@ -315,7 +352,7 @@ function updateLocalPresenceFallback(userName) {
     const map = raw ? JSON.parse(raw) : {};
     const key = String(userName || getDevicePresenceId());
     map[key] = {
-      name: typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(userName || "User") : (userName || "User"),
+      name: window.resolvePublicDisplayName(userName || "User"),
       lastSeen: Date.now()
     };
     const cutoff = Date.now() - ACTIVE_24H_WINDOW_MS;
@@ -335,9 +372,10 @@ async function sendUserPresenceHeartbeat() {
   const firebaseUser = auth && auth.currentUser;
   if (!firebaseUser) return;
 
-  const currentUser = typeof resolvePublicDisplayName === "function"
-    ? resolvePublicDisplayName(loggedInUser || firebaseUser.displayName || "User")
-    : (loggedInUser || firebaseUser.displayName || "User");
+  const currentUser = window.resolvePublicDisplayName(
+    loggedInUser || firebaseUser.displayName || firebaseUser.email || "User",
+    firebaseUser
+  );
   const deviceId = getDevicePresenceId();
   updateLocalPresenceFallback(currentUser);
 
@@ -353,13 +391,13 @@ async function sendUserPresenceHeartbeat() {
       body: JSON.stringify({
         user: currentUser,
         deviceId: deviceId,
-        isFounder: typeof isFounderAccount === "function" ? isFounderAccount(currentUser) : false,
+        isFounder: isFounderAccount(firebaseUser) || isFounderAccount(currentUser),
         timestamp: Date.now()
       })
     });
   } catch (e) {}
 
-  if (typeof isFounderAccount === "function" && isFounderAccount(currentUser)) {
+  if (isFounderAccount(firebaseUser) || isFounderAccount(currentUser)) {
     window.twofriendAdmin?.refreshFounderLiveUsersCount?.(false);
   }
 }
