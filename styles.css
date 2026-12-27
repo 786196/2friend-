@@ -356,6 +356,7 @@ nav {
   justify-content: center;
   align-items: center;
   background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5);
+  overflow: visible;
 }
 .circle-story-item.your-story-item .circle-story-ring {
   background: #2b2b2b;
@@ -1069,6 +1070,7 @@ nav {
   border-radius: 50%;
   background: #22c55e;
   border: 2.5px solid #000;
+  z-index: 4;
 }
 .ig-online-label {
   margin-top: 5px;
@@ -2198,4 +2200,3 @@ nav {
   z-index: 980; display: none; flex-direction: column; border-top: 1px solid #333;
 }
 .comment-sheet.open { display: flex; }
-
