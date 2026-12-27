@@ -2224,14 +2224,15 @@ async function postComment() {
   const inp = document.getElementById("commentInput");
   const text = inp.value.trim();
   if (!text) return;
+  const authorName = resolvePublicDisplayName(loggedInUser);
   const list = document.getElementById("commentsList");
   const div = document.createElement("div");
-  const strong = document.createElement("strong"); strong.textContent = `${loggedInUser}: `;
+  const strong = document.createElement("strong"); strong.textContent = `${authorName}: `;
   div.appendChild(strong); div.appendChild(document.createTextNode(text));
   list.appendChild(div); list.scrollTop = list.scrollHeight; inp.value = "";
   if (currentCommentCountEl) currentCommentCountEl.innerText = String((parseInt(currentCommentCountEl.innerText, 10) || 0) + 1);
-  saveLocalReelComment(currentActiveReelId, loggedInUser, text);
-  try { await saveReelComment(currentActiveReelId, loggedInUser, text); } catch (err) {}
+  saveLocalReelComment(currentActiveReelId, authorName, text);
+  try { await saveReelComment(currentActiveReelId, authorName, text); } catch (err) {}
 }
 
 let activeChatPartner = FOUNDER_DISPLAY_NAME;
@@ -2802,7 +2803,7 @@ function bindAppFirebaseSessionSync() {
     if (firebaseUser) {
       const rawName = firebaseUser.displayName || firebaseUser.email || "User";
       const publicName = typeof resolvePublicDisplayName === "function"
-        ? resolvePublicDisplayName(rawName)
+        ? resolvePublicDisplayName(rawName, firebaseUser)
         : rawName;
       if (authScreen && authScreen.style.display !== "none") {
         await completeLoginSession(publicName);
@@ -2827,12 +2828,13 @@ function bindAppFirebaseSessionSync() {
 
   bindAppFirebaseSessionSync();
 
-  // Auth screen visibility is controlled by Firebase/core.js auth state, not localStorage bypass
   const authScreen = document.getElementById("auth-screen");
   const currentUser = window.firebaseAuth?.currentUser;
   if (currentUser) {
     const rawName = currentUser.displayName || currentUser.email || "User";
-    const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(rawName) : rawName;
+    const publicName = typeof resolvePublicDisplayName === "function"
+      ? resolvePublicDisplayName(rawName, currentUser)
+      : rawName;
     await completeLoginSession(publicName);
   } else if (authScreen) {
     authScreen.style.display = "flex";
@@ -2847,9 +2849,13 @@ function bindAppFirebaseSessionSync() {
     savedVideos.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     savedVideos.forEach((v, idx) => {
       if (v.blob) {
-        appendVideoSlideToFeed(URL.createObjectURL(v.blob), v.caption || "2friend Video", v.author || loggedInUser, true, {
-          reelId: "local-db-" + (v.id || idx), audioTrack: v.audioTrack || "none", audioMode: v.audioMode || "both"
-        });
+        appendVideoSlideToFeed(
+          URL.createObjectURL(v.blob),
+          v.caption || "2friend Video",
+          resolvePublicDisplayName(v.author || loggedInUser),
+          true,
+          { reelId: "local-db-" + (v.id || idx), audioTrack: v.audioTrack || "none", audioMode: v.audioMode || "both" }
+        );
       }
     });
   }
