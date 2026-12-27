@@ -2829,20 +2829,12 @@ function renderCreatorDashboardStats() {
   await initStories();
   renderNotificationsList();
 
-  let savedSession = null;
-  try { const raw = localStorage.getItem(AUTH_SESSION_KEY); if (raw) savedSession = JSON.parse(raw); } catch (e) {}
-
-  if (savedSession && savedSession.publicName) {
-    loggedInUser = resolvePublicDisplayName(savedSession.publicName);
-    viewingProfileUser = null;
-    document.getElementById("displayUser").innerText = loggedInUser;
-    document.getElementById("auth-screen").style.display = "none";
-    renderProfileScreenForUser(loggedInUser);
-    renderStoriesBar();
-    sendUserPresenceHeartbeat();
-  } else {
-    document.getElementById("auth-screen").style.display = "flex";
-  }
+  // Auth screen visibility is controlled by Firebase/core.js auth state, not localStorage bypass
+  const authScreen = document.getElementById("auth-screen");
+  if (authScreen) authScreen.style.display = "flex";
+  document.getElementById("displayUser").innerText = loggedInUser;
+  renderProfileScreenForUser(loggedInUser);
+  renderStoriesBar();
 
   const savedVideos = await loadSavedVideosFromLocalDB();
   if (savedVideos && savedVideos.length > 0) {
