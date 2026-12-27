@@ -8,6 +8,7 @@ let safetyTarget = { reelId: "", author: "" };
 let viewingProfileUser = null;
 let isFeedFullscreenMode = false;
 let selectedUploadAudioMixMode = "both";
+let appAuthListenerBound = false;
 
 const ROYALTY_FREE_CATALOG = {
   none: { label: "Original Audio (Copyright-Free)", type: "none" },
@@ -260,7 +261,8 @@ function renderProfileScreenForUser(targetUserName) {
 
   const initials = isFounder ? "2F" : (profileOwner.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
 
-  document.getElementById("profileUsername").innerText = profileOwner;
+  const profileNameEl = document.getElementById("profileUsername");
+  if (profileNameEl) profileNameEl.innerText = profileOwner;
   const avatarPic = document.getElementById("profileAvatarPic");
   if (avatarPic) {
     const savedPhoto = getUserAvatarDataUrl(profileOwner);
@@ -333,7 +335,8 @@ function renderProfileScreenForUser(targetUserName) {
   const userSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")).filter(
     s => resolvePublicDisplayName(s.dataset.author || "") === profileOwner
   );
-  document.getElementById("userPostCount").innerText = String(userSlides.length);
+  const postCountEl = document.getElementById("userPostCount");
+  if (postCountEl) postCountEl.innerText = String(userSlides.length);
   const followersEl = document.getElementById("userFollowersCount");
   if (followersEl) followersEl.innerText = String(getFollowerCountForAuthor(profileOwner));
 
@@ -643,35 +646,6 @@ function openDeleteAccountModal() {
 
 function closeDeleteAccountModal() {
   document.getElementById("deleteAccountModal").classList.remove("open");
-}
-
-async function confirmDeleteAccount() {
-  if (isFounderAccount(loggedInUser)) return;
-  closeDeleteAccountModal();
-  exitFeedFullscreen();
-  pauseAllVideosAndMute();
-
-  await safeWorkerFetch("/api/auth/delete-account", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user: loggedInUser })
-  });
-
-  try {
-    localStorage.removeItem(AUTH_SESSION_KEY);
-    localStorage.removeItem(BOOKMARKS_STORAGE_KEY);
-    localStorage.removeItem(STORIES_META_KEY);
-    localStorage.removeItem(SEEN_STORIES_KEY);
-    localStorage.removeItem(BLOCKED_USERS_KEY);
-    localStorage.removeItem(REPORTED_REELS_KEY);
-    localStorage.removeItem(CHAT_PERSIST_KEY);
-    localStorage.removeItem(FOLLOWING_STORAGE_KEY);
-  } catch (e) {}
-
-  try { indexedDB.deleteDatabase(DB_NAME); } catch (e) {}
-
-  showAppToast("🗑️ आपका अकाउंट और लोकल डेटा स्थायी रूप से डिलीट कर दिया गया है।");
-  location.reload();
 }
 
 function openPolicyModal(type) {
@@ -2817,6 +2791,28 @@ function renderCreatorDashboardStats() {
   }
 }
 
+function bindAppFirebaseSessionSync() {
+  if (appAuthListenerBound) return;
+  const auth = typeof ensureFirebaseAuthReady === "function" ? ensureFirebaseAuthReady() : window.firebaseAuth;
+  if (!auth || typeof auth.onAuthStateChanged !== "function") return;
+  appAuthListenerBound = true;
+
+  auth.onAuthStateChanged(async (firebaseUser) => {
+    const authScreen = document.getElementById("auth-screen");
+    if (firebaseUser) {
+      const rawName = firebaseUser.displayName || firebaseUser.email || "User";
+      const publicName = typeof resolvePublicDisplayName === "function"
+        ? resolvePublicDisplayName(rawName)
+        : rawName;
+      if (authScreen && authScreen.style.display !== "none") {
+        await completeLoginSession(publicName);
+      }
+    } else if (authScreen) {
+      authScreen.style.display = "flex";
+    }
+  });
+}
+
 (async function initApp() {
   applyRepoLogoFallback();
   switchAuthMode("signup");
@@ -2829,10 +2825,20 @@ function renderCreatorDashboardStats() {
   await initStories();
   renderNotificationsList();
 
+  bindAppFirebaseSessionSync();
+
   // Auth screen visibility is controlled by Firebase/core.js auth state, not localStorage bypass
   const authScreen = document.getElementById("auth-screen");
-  if (authScreen) authScreen.style.display = "flex";
-  document.getElementById("displayUser").innerText = loggedInUser;
+  const currentUser = window.firebaseAuth?.currentUser;
+  if (currentUser) {
+    const rawName = currentUser.displayName || currentUser.email || "User";
+    const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(rawName) : rawName;
+    await completeLoginSession(publicName);
+  } else if (authScreen) {
+    authScreen.style.display = "flex";
+  }
+  const displayUserEl = document.getElementById("displayUser");
+  if (displayUserEl) displayUserEl.innerText = loggedInUser;
   renderProfileScreenForUser(loggedInUser);
   renderStoriesBar();
 
