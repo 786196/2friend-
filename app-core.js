@@ -9,6 +9,7 @@ if (typeof window.viewingProfileUser === "undefined") window.viewingProfileUser 
 
 const APP_DOMAIN = "https://2friend.app";
 const API_BASE = "https://still-star-01fc.sanchirawat786.workers.dev";
+const GOOGLE_CLIENT_ID = "857463414976-qe5jfut213pj6mmjvml1hasmicc255q2.apps.googleusercontent.com";
 
 function showAppToast(message) {
   const msg = String(message || "").trim();
@@ -41,7 +42,7 @@ let serverFeedFetchPromise = null;
 let serverFeedLastFetchAuthoritative = false;
 const AUTH_SESSION_KEY = "2friend_auth_session_v1";
 
-// Firebase Authentication: Google GIS credential / Popup -> Firebase ID token.
+// Firebase Authentication: Google GIS credential / Popup / Redirect -> Firebase ID token.
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDohGgdE3Aw9EAXqgOPY0ToZyj6MBakJ7s",
   authDomain: "friend-4d3de.firebaseapp.com",
@@ -69,6 +70,12 @@ function ensureFirebaseAuthReady() {
     window.firebaseAuth = null;
     return null;
   }
+}
+
+function createGoogleProvider() {
+  const provider = new window.firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
 }
 
 ensureFirebaseAuthReady();
@@ -163,9 +170,23 @@ function applyFourDayAdVisibility() {
 
 let authMode = "signup";
 let googleInitAttempts = 0;
+let googleInitTimer = null;
+let redirectCheckedOnce = false;
+
+function setAuthStatus(message, isError = false) {
+  const errEl = document.getElementById("authErrorMsg");
+  if (!errEl) return;
+  errEl.style.color = isError ? "#f87171" : "#60a5fa";
+  errEl.textContent = message || "";
+}
 
 function initGoogleSignInSmooth() {
   ensureFirebaseAuthReady();
+  if (googleInitTimer) {
+    clearTimeout(googleInitTimer);
+    googleInitTimer = null;
+  }
+
   try {
     const btnBox = document.getElementById("googleSignInBtnBox");
     const hasRendered = btnBox && Boolean(btnBox.querySelector("iframe, div[role='button'], button"));
@@ -176,7 +197,7 @@ function initGoogleSignInSmooth() {
     if (window.google && window.google.accounts && window.google.accounts.id) {
       if (!window.__twofriendGsiInitialized) {
         window.google.accounts.id.initialize({
-          client_id: "857463414976-qe5jfut213pj6mmjvml1hasmicc255q2.apps.googleusercontent.com",
+          client_id: GOOGLE_CLIENT_ID,
           callback: handleGoogleCredentialResponse,
           auto_select: false,
           ux_mode: "popup",
@@ -197,7 +218,7 @@ function initGoogleSignInSmooth() {
         });
       }
 
-      setTimeout(() => {
+      googleInitTimer = setTimeout(() => {
         if (!btnBox || !btnBox.querySelector("iframe, div[role='button'], button")) {
           if (btnBox) delete btnBox.dataset.rendered;
           window.showGoogleFallbackButton?.();
@@ -214,15 +235,11 @@ function initGoogleSignInSmooth() {
 
   googleInitAttempts++;
   if (googleInitAttempts <= 6) {
-    setTimeout(initGoogleSignInSmooth, 1000);
+    googleInitTimer = setTimeout(initGoogleSignInSmooth, 1000);
   } else {
     window.showGoogleFallbackButton?.();
   }
 }
-
-window.addEventListener("DOMContentLoaded", initGoogleSignInSmooth);
-window.addEventListener("load", initGoogleSignInSmooth);
-setTimeout(initGoogleSignInSmooth, 800);
 
 async function syncFirebaseUserWithWorker(firebaseUser) {
   const idToken = await firebaseUser.getIdToken(true);
@@ -257,22 +274,37 @@ async function syncFirebaseUserWithWorker(firebaseUser) {
     }));
   } catch (e) {}
 
+  setAuthStatus("", false);
   await completeLoginSession(publicName);
 }
 
-async function handleGoogleCredentialResponse(response) {
-  const errEl = document.getElementById("authErrorMsg");
-  if (errEl) {
-    errEl.style.color = "#f87171";
-    errEl.textContent = "";
+async function checkFirebaseRedirectResult() {
+  if (redirectCheckedOnce) return;
+  redirectCheckedOnce = true;
+  const auth = ensureFirebaseAuthReady();
+  if (!auth || typeof auth.getRedirectResult !== "function") return;
+  try {
+    const result = await auth.getRedirectResult();
+    if (result && result.user) {
+      setAuthStatus("Google लॉगिन पूरा किया जा रहा है...", false);
+      await syncFirebaseUserWithWorker(result.user);
+    }
+  } catch (err) {
+    console.error("2friend Firebase redirect error:", err);
+    const code = err && err.code ? " (" + err.code + ")" : "";
+    setAuthStatus("Google लॉगिन पूरा नहीं हो सका" + code + ": " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।"), true);
   }
+}
+
+async function handleGoogleCredentialResponse(response) {
+  setAuthStatus("लॉगिन हो रहा है, कृपया प्रतीक्षा करें...", false);
 
   try {
     if (!response || !response.credential) {
       throw new Error("Google credential प्राप्त नहीं हुआ");
     }
     const auth = ensureFirebaseAuthReady();
-    if (!auth || !window.firebase) {
+    if (!auth || !window.firebase || !window.firebase.auth || !window.firebase.auth.GoogleAuthProvider) {
       throw new Error("Firebase शुरू नहीं हो पाया। पेज रीफ्रेश करके फिर प्रयास करें।");
     }
 
@@ -286,31 +318,23 @@ async function handleGoogleCredentialResponse(response) {
     await syncFirebaseUserWithWorker(firebaseUser);
   } catch (err) {
     console.error("2friend Firebase Google login error:", err);
-    if (errEl) {
-      const code = err && err.code ? " (" + err.code + ")" : "";
-      errEl.textContent = "Google लॉगिन पूरा नहीं हो सका" + code + ": " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।");
-    }
+    const code = err && err.code ? " (" + err.code + ")" : "";
+    setAuthStatus("Google लॉगिन पूरा नहीं हो सका" + code + ": " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।"), true);
   }
 }
 
 window.handleGoogleFallbackClick = async function () {
-  const errEl = document.getElementById("authErrorMsg");
-  if (errEl) {
-    errEl.style.color = "#f87171";
-    errEl.textContent = "";
-  }
+  setAuthStatus("Google से जुड़ रहा है...", false);
 
   const auth = ensureFirebaseAuthReady();
   if (!auth || !window.firebase || !window.firebase.auth || !window.firebase.auth.GoogleAuthProvider) {
-    if (errEl) {
-      errEl.textContent = "Firebase Auth लोड नहीं हो पाया। कृपया नेटवर्क या 2friend.app जांचें।";
-    }
+    setAuthStatus("Firebase Auth लोड नहीं हो पाया। कृपया नेटवर्क या 2friend.app जांचें।", true);
     return;
   }
 
+  const provider = createGoogleProvider();
+
   try {
-    const provider = new window.firebase.auth.GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
     const result = await auth.signInWithPopup(provider);
     const firebaseUser = result && result.user;
     if (!firebaseUser) {
@@ -318,9 +342,9 @@ window.handleGoogleFallbackClick = async function () {
     }
     await syncFirebaseUserWithWorker(firebaseUser);
   } catch (err) {
-    if (err && (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment")) {
+    const code = err && err.code ? err.code : "";
+    if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
       try {
-        const provider = new window.firebase.auth.GoogleAuthProvider();
         await auth.signInWithRedirect(provider);
         return;
       } catch (redirectErr) {
@@ -328,22 +352,24 @@ window.handleGoogleFallbackClick = async function () {
       }
     }
     console.error("2friend Google fallback error:", err);
-    if (errEl) {
-      const code = err && err.code ? " (" + err.code + ")" : "";
-      errEl.textContent = "Google लॉगिन पूरा नहीं हो सका" + code + ": " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।");
-    }
+    const errCode = err && err.code ? " (" + err.code + ")" : "";
+    setAuthStatus("Google लॉगिन पूरा नहीं हो सका" + (errCode ? " " + errCode : "") + ": " + (err && err.message ? err.message : "कृपया पुनः प्रयास करें।"), true);
   }
 };
+
+window.addEventListener("DOMContentLoaded", () => {
+  initGoogleSignInSmooth();
+  checkFirebaseRedirectResult();
+});
 
 function switchAuthMode(mode) {
   authMode = mode === "signup" ? "signup" : "login";
   const confirmInput = document.getElementById("confirmPasswordInput");
-  const errEl = document.getElementById("authErrorMsg");
   const btnIn = document.getElementById("tabSignInBtn");
   const btnUp = document.getElementById("tabSignUpBtn");
   const submitBtn = document.getElementById("authSubmitBtn");
 
-  if (errEl) errEl.textContent = "";
+  setAuthStatus("", false);
   if (authMode === "signup") {
     if (confirmInput) confirmInput.style.display = "block";
     if (btnIn) btnIn.classList.remove("active");
@@ -392,10 +418,7 @@ function saveRegisteredUserLocal(usernameKey, password, publicName) {
 }
 
 async function handleAuthSubmit() {
-  const errEl = document.getElementById("authErrorMsg");
-  if (errEl) {
-    errEl.textContent = "यूज़रनेम/पासवर्ड लॉगिन अभी सर्वर पर उपलब्ध नहीं है। कृपया Google से सुरक्षित लॉगिन करें।";
-  }
+  setAuthStatus("यूज़रनेम/पासवर्ड लॉगिन अभी सर्वर पर उपलब्ध नहीं है। कृपया Google से सुरक्षित लॉगिन करें।", true);
   showAppToast("कृपया Google Sign-In का उपयोग करें।");
 }
 
@@ -452,10 +475,9 @@ async function handleLogout() {
   }
   const passEl = document.getElementById("loginPassword");
   const confirmEl = document.getElementById("confirmPasswordInput");
-  const errEl = document.getElementById("authErrorMsg");
   if (passEl) passEl.value = "";
   if (confirmEl) confirmEl.value = "";
-  if (errEl) errEl.textContent = "";
+  setAuthStatus("", false);
   switchAuthMode("login");
   const authScreen = document.getElementById("auth-screen");
   if (authScreen) authScreen.style.display = "flex";
