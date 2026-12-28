@@ -25,27 +25,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Stamp auto version on index.html and sw.js
+      - name: Stamp auto version
         env:
           BUILD_VER: v4.${{ github.run_number }}
         run: |
-          echo "Building version: $BUILD_VER"
-          python3 -c '
-          import os, re
-          ver = os.environ["BUILD_VER"]
-          assets = ["styles.css","core.js","app-social.js","story.js","app.js","app-admin.js","manifest.json"]
-          if os.path.exists("index.html"):
-              s = open("index.html", encoding="utf-8").read()
-              for a in assets:
-                  s = re.sub(rf"({re.escape(a)})(?:\?v=[^\"'\'']*)?", rf"\1?v={ver}", s)
-              if "navigator.serviceWorker" not in s:
-                  tag = f"<script>if(\"serviceWorker\" in navigator){{window.addEventListener(\"load\",()=>{{navigator.serviceWorker.register(\"./sw.js?v={ver}\").catch(()=>{{}});}});}}</script></body>"
-                  s = s.replace("</body>", tag, 1)
-              open("index.html", "w", encoding="utf-8").write(s)
-          if os.path.exists("sw.js"):
-              sw = open("sw.js", encoding="utf-8").read().replace("__BUILD_VER__", ver)
-              open("sw.js", "w", encoding="utf-8").write(sw)
-          '
+          if [ -f sw.js ]; then
+            sed -i "s/__BUILD_VER__/$BUILD_VER/g" sw.js
+          fi
+          if [ -f index.html ]; then
+            sed -i "s/sw\.js?v=[^\"']*/sw.js?v=$BUILD_VER/g; s/sw\.js\"/sw.js?v=$BUILD_VER\"/g" index.html
+          fi
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
