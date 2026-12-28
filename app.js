@@ -997,6 +997,10 @@ window.addEventListener("popstate", () => {
     if (document.getElementById("commentSheet")?.classList.contains("open")) { closeComments(true); return; }
     if (document.getElementById("storyModal")?.classList.contains("open")) { closeStory(); return; }
     if (document.getElementById("storyCreatorModal")?.classList.contains("open")) { closeStoryCreator(); return; }
+    if (window.storyReplyReturnActive && typeof window.reopenStoryAfterReply === "function") {
+      window.reopenStoryAfterReply();
+      return;
+    }
     if (document.getElementById("view-chat")?.classList.contains("active") && document.getElementById("igChatDetailView")?.style.display === "flex") { closeIgChatThread(); try { window.history.pushState({ twofriendTab: "chat" }, ""); } catch (e) {} return; }
     if (isFeedFullscreenMode) { exitFeedFullscreen(); try { window.history.pushState({ twofriendTab: openedVideoFromSearch ? "search_video" : "home" }, ""); } catch (e) {} return; }
     if (openedVideoFromSearch) { openedVideoFromSearch = false; navigateTab("search", document.querySelectorAll(".nav-tab")[1], false, true); try { window.history.pushState({ twofriendTab: "search" }, ""); } catch (e) {} return; }
@@ -1093,7 +1097,15 @@ function openIgChatThread(partnerName) {
   document.getElementById("igActivePartnerName").textContent = activeChatPartner; renderProfileAvatarContent(document.getElementById("igActivePartnerAvatar"), activeChatPartner);
   renderChatHistoryForPartner(activeChatPartner); loadChatFromServer();
 }
-function closeIgChatThread() { document.getElementById("igChatDetailView").style.display = "none"; document.getElementById("igChatInboxView").style.display = "flex"; renderIgChatInbox(); }
+function closeIgChatThread() {
+  document.getElementById("igChatDetailView").style.display = "none";
+  document.getElementById("igChatInboxView").style.display = "flex";
+  if (window.storyReplyReturnActive && typeof window.reopenStoryAfterReply === "function") {
+    window.reopenStoryAfterReply();
+    return;
+  }
+  renderIgChatInbox();
+}
 function renderChatHistoryForPartner(partnerName) {
   const box = document.getElementById("chatHistory"); if (!box) return; box.innerHTML = "";
   (chatMessagesByPartner.get(resolvePublicDisplayName(partnerName)) || []).forEach(m => { const div = document.createElement("div"); div.className = `msg-bubble ${m.isSent ? "msg-sent" : "msg-received"}`; div.textContent = m.text; box.appendChild(div); });
@@ -1172,6 +1184,7 @@ function applyLanguage() {
 
 let lastVisitedTab = "home";
 function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = false) {
+  if (tabName !== "chat") window.storyReplyReturnActive = false;
   const currentActive = document.querySelector(".screen-view.active");
   if (!fromPopState && currentActive && currentActive.id) { const curName = currentActive.id.replace("view-", ""); if (curName && curName !== tabName) lastVisitedTab = curName; }
   if (!fromPopState && tabName !== "home") { try { window.history.pushState({ twofriendTab: tabName, fromTab: lastVisitedTab }, ""); } catch (e) {} }
