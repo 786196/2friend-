@@ -1,6 +1,6 @@
 // ==========================================
-// 2friend — app.js (core.js removed)
-// Load core.js BEFORE app.js in index.html
+// 2friend — app.js (story.js extracted)
+// Load core.js and story.js BEFORE app.js in index.html
 // Complete patched version with safe guards
 // ==========================================
 
@@ -25,17 +25,9 @@ let activeSynthTimer = null;
 let activePlayingTrackId = "none";
 
 function stopRoyaltyFreeAudio() {
-  if (activeSynthTimer) {
-    clearInterval(activeSynthTimer);
-    activeSynthTimer = null;
-  }
-  if (activeSynthCtx) {
-    try { activeSynthCtx.close(); } catch (e) {}
-    activeSynthCtx = null;
-  }
-  if ("speechSynthesis" in window) {
-    try { window.speechSynthesis.cancel(); } catch (e) {}
-  }
+  if (activeSynthTimer) { clearInterval(activeSynthTimer); activeSynthTimer = null; }
+  if (activeSynthCtx) { try { activeSynthCtx.close(); } catch (e) {} activeSynthCtx = null; }
+  if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
   activePlayingTrackId = "none";
   const prevBtn = document.getElementById("previewMusicBtn");
   if (prevBtn) prevBtn.textContent = "▶ सुनें";
@@ -76,10 +68,8 @@ function startRoyaltyFreeAudio(trackId, volumeLevel = 0.22) {
       gain.gain.setValueAtTime(0.001, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(Math.max(0.02, volumeLevel), ctx.currentTime + 0.05);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (spec.tempoMs / 1000) * 0.9);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + (spec.tempoMs / 1000) * 0.95);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + (spec.tempoMs / 1000) * 0.95);
       step++;
     };
 
@@ -98,24 +88,16 @@ function onRoyaltyFreeTrackChange() {
 
 function setUploadAudioMixMode(mode) {
   selectedUploadAudioMixMode = mode === "music_only" ? "music_only" : "both";
-  const bothBtn = document.getElementById("mixModeBothBtn");
-  const onlyBtn = document.getElementById("mixModeMusicOnlyBtn");
-  if (bothBtn) bothBtn.classList.toggle("active", selectedUploadAudioMixMode === "both");
-  if (onlyBtn) onlyBtn.classList.toggle("active", selectedUploadAudioMixMode === "music_only");
+  document.getElementById("mixModeBothBtn")?.classList.toggle("active", selectedUploadAudioMixMode === "both");
+  document.getElementById("mixModeMusicOnlyBtn")?.classList.toggle("active", selectedUploadAudioMixMode === "music_only");
 }
 
 function togglePreviewRoyaltyFreeTrack() {
   const sel = document.getElementById("royaltyFreeTrackSelect");
   const btn = document.getElementById("previewMusicBtn");
   if (!sel || !btn) return;
-  if (activePlayingTrackId !== "none") {
-    stopRoyaltyFreeAudio();
-    return;
-  }
-  if (sel.value === "none") {
-    showAppToast("पहले सूची में से कोई कॉपीराइट-फ़्री गाना या डायलॉग चुनें।");
-    return;
-  }
+  if (activePlayingTrackId !== "none") { stopRoyaltyFreeAudio(); return; }
+  if (sel.value === "none") { showAppToast("पहले सूची में से कोई कॉपीराइट-फ़्री गाना या डायलॉग चुनें।"); return; }
   startRoyaltyFreeAudio(sel.value, 0.25);
   btn.textContent = "⏹ रोकें";
 }
@@ -134,10 +116,7 @@ function exitFeedFullscreen() {
   isFeedFullscreenMode = false;
   if (feed) feed.classList.remove("tf-feed-fullscreen");
   document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(s => s.classList.remove("tf-slide-fullscreen"));
-
-  if (document.fullscreenElement && document.exitFullscreen) {
-    document.exitFullscreen().catch(() => {});
-  }
+  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   syncFeedPlaybackOnScroll();
 }
 
@@ -147,13 +126,9 @@ function handleSingleTapFullscreen(event, videoId, ctrlId, spkId) {
     togglePlayPauseOnly(videoId, ctrlId, spkId);
   } else {
     enterFeedFullscreen();
-    try {
-      window.history.pushState({ twofriendView: "fullscreen" }, "");
-    } catch (e) {}
+    try { window.history.pushState({ twofriendView: "fullscreen" }, ""); } catch (e) {}
     const video = document.getElementById(videoId);
-    if (video && video.paused) {
-      togglePlayPauseOnly(videoId, ctrlId, spkId);
-    }
+    if (video && video.paused) togglePlayPauseOnly(videoId, ctrlId, spkId);
   }
 }
 
@@ -161,27 +136,14 @@ function syncSlideOverlayAudio(slide, video) {
   if (!slide || !video) return;
   const trackId = slide.dataset.audioTrack || "none";
   const audioMode = slide.dataset.audioMode || "both";
-  if (!trackId || trackId === "none") {
-    stopRoyaltyFreeAudio();
-    video.muted = userPrefersMuted;
-    return;
-  }
-  if (userPrefersMuted || video.paused) {
-    stopRoyaltyFreeAudio();
-    video.muted = true;
-    return;
-  }
+  if (!trackId || trackId === "none") { stopRoyaltyFreeAudio(); video.muted = userPrefersMuted; return; }
+  if (userPrefersMuted || video.paused) { stopRoyaltyFreeAudio(); video.muted = true; return; }
   if (audioMode === "music_only") {
     video.muted = true;
-    if (activePlayingTrackId !== trackId) {
-      startRoyaltyFreeAudio(trackId, 0.28);
-    }
+    if (activePlayingTrackId !== trackId) startRoyaltyFreeAudio(trackId, 0.28);
   } else {
-    video.muted = false;
-    video.volume = 1.0;
-    if (activePlayingTrackId !== trackId) {
-      startRoyaltyFreeAudio(trackId, 0.14);
-    }
+    video.muted = false; video.volume = 1.0;
+    if (activePlayingTrackId !== trackId) startRoyaltyFreeAudio(trackId, 0.14);
   }
 }
 
@@ -195,26 +157,15 @@ function togglePlayPauseOnly(videoId, ctrlId, spkId) {
   if (video.paused || video.ended) {
     pauseAndMuteOtherVideos(videoId);
     if (video.ended || video.currentTime >= MAX_VIDEO_DURATION_SEC) video.currentTime = 0;
-    if (!video.getAttribute("src") && video.dataset.videoSrc) {
-      video.src = video.dataset.videoSrc;
-      video.load();
-    } else if (video.readyState === 0) {
-      video.load();
-    }
+    if (!video.getAttribute("src") && video.dataset.videoSrc) { video.src = video.dataset.videoSrc; video.load(); }
+    else if (video.readyState === 0) video.load();
     video.muted = userPrefersMuted;
     if (!video.muted) video.volume = 1.0;
     if (spk) spk.innerText = video.muted ? "🔇" : "🔊";
-    video.play().then(() => {
-      ctrl.style.display = "none";
-      syncSlideOverlayAudio(slide, video);
-    }).catch(() => {
+    video.play().then(() => { ctrl.style.display = "none"; syncSlideOverlayAudio(slide, video); }).catch(() => {
       video.muted = true;
       if (spk) spk.innerText = "🔇";
-      video.play().then(() => {
-        ctrl.style.display = "none";
-      }).catch(() => {
-        ctrl.style.display = "flex";
-      });
+      video.play().then(() => { ctrl.style.display = "none"; }).catch(() => { ctrl.style.display = "flex"; });
     });
   } else {
     video.pause();
@@ -229,44 +180,21 @@ async function shareReel(reelId, videoId) {
   const desc = slide?.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
   const vid = document.getElementById(videoId);
   const rawCand = (vid && (vid.currentSrc || vid.dataset.videoSrc)) || "";
-  const baseDomainUrl = (window.location.hostname === "2friend.app")
-    ? window.location.href
-    : APP_DOMAIN;
-  const shareUrl = (rawCand && !rawCand.startsWith("blob:"))
-    ? rawCand
-    : baseDomainUrl;
+  const baseDomainUrl = (window.location.hostname === "2friend.app") ? window.location.href : APP_DOMAIN;
+  const shareUrl = (rawCand && !rawCand.startsWith("blob:")) ? rawCand : baseDomainUrl;
 
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: "2friend Video", text: desc, url: shareUrl });
-      return;
-    } catch (e) {}
-  }
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      showAppToast("🔗 वीडियो लिंक कॉपी हो गया है!");
-      return;
-    } catch (e) {}
-  }
+  if (navigator.share) { try { await navigator.share({ title: "2friend Video", text: desc, url: shareUrl }); return; } catch (e) {} }
+  if (navigator.clipboard && navigator.clipboard.writeText) { try { await navigator.clipboard.writeText(shareUrl); showAppToast("🔗 वीडियो लिंक कॉपी हो गया है!"); return; } catch (e) {} }
   showAppToast("🔗 लिंक: " + shareUrl);
 }
 
 function enforceFounderDisplayLock() {
   try {
     const fbUser = window.firebaseAuth && window.firebaseAuth.currentUser;
-    const isFounder =
-      (typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(fbUser)) ||
-      (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser));
-
+    const isFounder = (typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(fbUser)) || (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser));
     if (!isFounder) return false;
-
     loggedInUser = "2friend founder";
-    if (viewingProfileUser && String(viewingProfileUser).toLowerCase() === "2friend founder") {
-      viewingProfileUser = null;
-    }
-
+    if (viewingProfileUser && String(viewingProfileUser).toLowerCase() === "2friend founder") viewingProfileUser = null;
     const profileEl = document.getElementById("profileUsername");
     const headerEl = document.getElementById("displayUser");
     const badgeEl = document.getElementById("founderBadgePill");
@@ -274,20 +202,15 @@ function enforceFounderDisplayLock() {
     if (headerEl) headerEl.textContent = "2friend founder";
     if (badgeEl) badgeEl.style.display = "inline-flex";
     return true;
-  } catch (e) {
-    return false;
-  }
+  } catch (e) { return false; }
 }
 
 function renderProfileScreenForUser(targetUserName) {
   const profileOwner = resolvePublicDisplayName(targetUserName || loggedInUser);
   const me = resolvePublicDisplayName(loggedInUser || "User");
   const isOwnProfile = profileOwner === me;
-  const isFounder =
-    isFounderAccount(profileOwner) ||
-    (isOwnProfile && typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(window.firebaseAuth?.currentUser));
+  const isFounder = isFounderAccount(profileOwner) || (isOwnProfile && typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(window.firebaseAuth?.currentUser));
   const finalOwner = isFounder ? "2friend founder" : profileOwner;
-
   const initials = isFounder ? "2F" : (finalOwner.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
 
   const profileNameEl = document.getElementById("profileUsername");
@@ -295,55 +218,33 @@ function renderProfileScreenForUser(targetUserName) {
   const avatarPic = document.getElementById("profileAvatarPic");
   if (avatarPic) {
     const savedPhoto = getUserAvatarDataUrl(finalOwner);
-    avatarPic.innerHTML = savedPhoto
-      ? `<div class="profile-pic-inner"><img src="${savedPhoto}" alt="${finalOwner}"></div>`
-      : `<div class="profile-pic-inner">${initials}</div>`;
+    avatarPic.innerHTML = savedPhoto ? `<div class="profile-pic-inner"><img src="${savedPhoto}" alt="${finalOwner}"></div>` : `<div class="profile-pic-inner">${initials}</div>`;
     if (isOwnProfile) {
-      avatarPic.style.cursor = "pointer";
-      avatarPic.title = "प्रोफ़ाइल फ़ोटो बदलें";
+      avatarPic.style.cursor = "pointer"; avatarPic.title = "प्रोफ़ाइल फ़ोटो बदलें";
       avatarPic.onclick = () => {
-        const inp = document.createElement("input");
-        inp.type = "file";
-        inp.accept = "image/*";
+        const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
         inp.onchange = async () => {
-          const f = inp.files && inp.files[0];
-          if (!f) return;
+          const f = inp.files && inp.files[0]; if (!f) return;
           const dataUrl = await readImageFileAsCompressedDataUrl(f);
-          if (dataUrl) {
-            try { localStorage.setItem("2friend_avatar_" + finalOwner, dataUrl); } catch (e) {}
-            renderProfileScreenForUser(finalOwner);
-          }
+          if (dataUrl) { try { localStorage.setItem("2friend_avatar_" + finalOwner, dataUrl); } catch (e) {} renderProfileScreenForUser(finalOwner); }
         };
         inp.click();
       };
-    } else {
-      avatarPic.style.cursor = "default";
-      avatarPic.title = "";
-      avatarPic.onclick = null;
-    }
+    } else { avatarPic.style.cursor = "default"; avatarPic.title = ""; avatarPic.onclick = null; }
   }
 
   const bannerEl = document.getElementById("viewingOtherProfileBanner");
   if (bannerEl) bannerEl.style.display = isOwnProfile ? "none" : "flex";
-
   const badge = document.getElementById("founderBadgePill");
   if (badge) badge.style.display = isFounder ? "inline-flex" : "none";
 
   const profileFollowBtn = document.getElementById("profileFollowBtn");
   if (profileFollowBtn) {
     if (!isOwnProfile && finalOwner !== me) {
-      profileFollowBtn.style.display = "inline-flex";
-      profileFollowBtn.style.alignItems = "center";
-      profileFollowBtn.style.justifyContent = "center";
+      profileFollowBtn.style.display = "inline-flex"; profileFollowBtn.style.alignItems = "center"; profileFollowBtn.style.justifyContent = "center";
       applyFollowButtonUI(profileFollowBtn, isFollowingUser(finalOwner));
-      profileFollowBtn.onclick = (e) => {
-        e.stopPropagation();
-        toggleFollow(profileFollowBtn, finalOwner);
-      };
-    } else {
-      profileFollowBtn.style.display = "none";
-      profileFollowBtn.onclick = null;
-    }
+      profileFollowBtn.onclick = (e) => { e.stopPropagation(); toggleFollow(profileFollowBtn, finalOwner); };
+    } else { profileFollowBtn.style.display = "none"; profileFollowBtn.onclick = null; }
   }
 
   const regTopBar = document.getElementById("regularUserTopBar");
@@ -352,18 +253,14 @@ function renderProfileScreenForUser(targetUserName) {
   if (regTopBar) regTopBar.style.display = (isOwnProfile && !isFounder) ? "flex" : "none";
   if (regDashboard) regDashboard.style.display = (isOwnProfile && !isFounder) ? "flex" : "none";
   if (settingsDrawer && (!isOwnProfile || isFounder)) settingsDrawer.style.display = "none";
-
   window.twofriendAdmin?.syncFounderProfilePanels?.(isOwnProfile, isFounder);
 
   const safetyBox = document.getElementById("accountSafetyBox");
   if (safetyBox) safetyBox.style.display = (isOwnProfile && !isFounder) ? "flex" : "none";
-
   const bookmarksSec = document.getElementById("profileBookmarksSection");
   if (bookmarksSec) bookmarksSec.style.display = isOwnProfile ? "block" : "none";
 
-  const userSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")).filter(
-    s => resolvePublicDisplayName(s.dataset.author || "") === finalOwner
-  );
+  const userSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")).filter(s => resolvePublicDisplayName(s.dataset.author || "") === finalOwner);
   const postCountEl = document.getElementById("userPostCount");
   if (postCountEl) postCountEl.innerText = String(userSlides.length);
   const followersEl = document.getElementById("userFollowersCount");
@@ -380,93 +277,54 @@ function renderProfileScreenForUser(targetUserName) {
     const rId = slide.dataset.reelId || "";
     const vidEl = slide.querySelector("video");
     const vSrc = vidEl ? (vidEl.dataset.videoSrc || vidEl.currentSrc || vidEl.getAttribute("src") || "") : "";
-    const tile = document.createElement("div");
-    tile.className = "profile-visual-video-tile";
-    tile.onclick = () => playBookmarkedReelInHome(rId);
+    const tile = document.createElement("div"); tile.className = "profile-visual-video-tile"; tile.onclick = () => playBookmarkedReelInHome(rId);
     if (vSrc) {
-      const thumbVid = document.createElement("video");
-      thumbVid.src = vSrc;
-      thumbVid.muted = true;
-      thumbVid.playsInline = true;
-      thumbVid.preload = "metadata";
-      thumbVid.setAttribute("controlsList", "nodownload");
+      const thumbVid = document.createElement("video"); thumbVid.src = vSrc; thumbVid.muted = true; thumbVid.playsInline = true; thumbVid.preload = "metadata"; thumbVid.setAttribute("controlsList", "nodownload");
       thumbVid.addEventListener("loadeddata", () => { try { thumbVid.currentTime = 0.1; } catch (e) {} }, { once: true });
       tile.appendChild(thumbVid);
     }
     const playCircle = document.createElement("div");
     playCircle.style.cssText = "position:absolute; width:30px; height:30px; border-radius:50%; background:rgba(0,0,0,0.48); border:1px solid rgba(255,255,255,0.4); display:flex; align-items:center; justify-content:center; font-size:12px; color:#fff;";
-    playCircle.textContent = "▶";
-    tile.appendChild(playCircle);
+    playCircle.textContent = "▶"; tile.appendChild(playCircle);
     return tile;
   };
 
   const ownVideosList = document.getElementById("profileOwnVideosList");
   const ownVideosCount = document.getElementById("profileOwnVideosCount");
   if (ownVideosCount) ownVideosCount.textContent = String(userSlides.length);
-
   if (ownVideosList) {
-    if (userSlides.length === 0) {
-      ownVideosList.innerHTML = `<div style="grid-column: 1 / -1; font-size: 11.5px; color: #888; padding: 8px 0;">अभी तक कोई वीडियो अपलोड नहीं किया गया है।</div>`;
-    } else {
-      ownVideosList.innerHTML = "";
-      userSlides.forEach(slide => ownVideosList.appendChild(buildVisualVideoTile(slide)));
-    }
+    if (userSlides.length === 0) ownVideosList.innerHTML = `<div style="grid-column: 1 / -1; font-size: 11.5px; color: #888; padding: 8px 0;">अभी तक कोई वीडियो अपलोड नहीं किया गया है।</div>`;
+    else { ownVideosList.innerHTML = ""; userSlides.forEach(slide => ownVideosList.appendChild(buildVisualVideoTile(slide))); }
   }
 
   const dlBox = document.getElementById("profileDownloadedVideosBox");
   const dlList = document.getElementById("profileDownloadedVideosList");
   const dlCount = document.getElementById("profileDownloadedVideosCount");
-  if (dlBox && dlList && dlCount) {
-    dlBox.style.display = "none";
-    dlList.innerHTML = "";
-    dlCount.textContent = "0";
-  }
+  if (dlBox && dlList && dlCount) { dlBox.style.display = "none"; dlList.innerHTML = ""; dlCount.textContent = "0"; }
 }
 
 function openPublicUserProfile(targetName) {
   exitFeedFullscreen();
   const cleanTarget = resolvePublicDisplayName(targetName);
   viewingProfileUser = String(cleanTarget).toLowerCase() === String(loggedInUser).toLowerCase() ? null : cleanTarget;
-  const profileNavBtn = document.querySelectorAll(".nav-tab")[5];
-  navigateTab("profile", profileNavBtn);
+  navigateTab("profile", document.querySelectorAll(".nav-tab")[5]);
   renderProfileScreenForUser(cleanTarget);
 }
 
-function returnToOwnProfile() {
-  viewingProfileUser = null;
-  renderProfileScreenForUser(loggedInUser);
-}
+function returnToOwnProfile() { viewingProfileUser = null; renderProfileScreenForUser(loggedInUser); }
 
 function getAllKnownProfiles() {
   const map = new Map();
   const addProfile = (rawName, roleHint = "") => {
     const pub = resolvePublicDisplayName(rawName);
     if (!pub) return;
-    if (!map.has(pub)) {
-      map.set(pub, {
-        name: pub,
-        isFounder: isFounderAccount(pub),
-        subtitle: isFounderAccount(pub) ? "Official Founder • 2friend" : (roleHint || "2friend Creator")
-      });
-    }
+    if (!map.has(pub)) map.set(pub, { name: pub, isFounder: isFounderAccount(pub), subtitle: isFounderAccount(pub) ? "Official Founder • 2friend" : (roleHint || "2friend Creator") });
   };
-
   addProfile(FOUNDER_DISPLAY_NAME, "Official Founder • 2friend");
   if (loggedInUser) addProfile(loggedInUser, "Your Profile");
-
-  const regMap = getRegisteredUsersMap();
-  Object.values(regMap).forEach(u => {
-    if (u && u.publicName) addProfile(u.publicName, "2friend Member");
-  });
-
-  document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => {
-    if (slide.dataset.author) addProfile(slide.dataset.author, "Creator");
-  });
-
-  storiesList.forEach(st => {
-    if (st && st.user) addProfile(st.user, "Creator");
-  });
-
+  Object.values(getRegisteredUsersMap()).forEach(u => { if (u && u.publicName) addProfile(u.publicName, "2friend Member"); });
+  document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => { if (slide.dataset.author) addProfile(slide.dataset.author, "Creator"); });
+  (window.storiesList || []).forEach(st => { if (st && st.user) addProfile(st.user, "Creator"); });
   return Array.from(map.values());
 }
 
@@ -485,48 +343,27 @@ function renderSearchScreen() {
   const videosHeadingEl = document.getElementById("searchVideosHeading");
   const videosCountEl = document.getElementById("searchVideosCount");
   const videosGridEl = document.getElementById("searchVideosGrid");
-
   const query = (inputEl ? inputEl.value : "").trim().toLowerCase();
   if (clearBtn) clearBtn.style.display = query ? "flex" : "none";
-
   const allSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide"));
 
   if (query) {
     const matchedUsers = getAllKnownProfiles().filter(p => p.name.toLowerCase().includes(query));
     if (usersSection) usersSection.style.display = "block";
     if (usersCountEl) usersCountEl.textContent = String(matchedUsers.length);
-
     if (usersListEl) {
-      if (matchedUsers.length === 0) {
-        usersListEl.innerHTML = `<div style="font-size:12px; color:#888; padding:6px 2px;">"${inputEl.value.trim()}" नाम से कोई प्रोफ़ाइल नहीं मिली।</div>`;
-      } else {
+      if (matchedUsers.length === 0) usersListEl.innerHTML = `<div style="font-size:12px; color:#888; padding:6px 2px;">"${inputEl.value.trim()}" नाम से कोई प्रोफ़ाइल नहीं मिली।</div>`;
+      else {
         usersListEl.innerHTML = "";
         matchedUsers.forEach(u => {
-          const row = document.createElement("div");
-          row.className = "search-user-row";
-          row.onclick = () => openPublicUserProfile(u.name);
+          const row = document.createElement("div"); row.className = "search-user-row"; row.onclick = () => openPublicUserProfile(u.name);
           const init = u.isFounder ? "2F" : (u.name.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
-          row.innerHTML = `
-            <div class="search-user-left">
-              <div class="search-user-avatar">${init}</div>
-              <div style="min-width:0;">
-                <div style="font-size:14px; font-weight:800; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${u.name}</div>
-                <div style="font-size:11px; color:${u.isFounder ? '#ffb74d' : '#9ca3af'};">${u.subtitle}</div>
-              </div>
-            </div>
-            <span style="background:#1f2937; color:#fff; border:1px solid #374151; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:700;">प्रोफ़ाइल देखें</span>
-          `;
+          row.innerHTML = `<div class="search-user-left"><div class="search-user-avatar">${init}</div><div style="min-width:0;"><div style="font-size:14px; font-weight:800; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${u.name}</div><div style="font-size:11px; color:${u.isFounder ? '#ffb74d' : '#9ca3af'};">${u.subtitle}</div></div></div><span style="background:#1f2937; color:#fff; border:1px solid #374151; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:700;">प्रोफ़ाइल देखें</span>`;
           usersListEl.appendChild(row);
         });
       }
     }
-
-    const matchedSlides = allSlides.filter(slide => {
-      const author = resolvePublicDisplayName(slide.dataset.author || "").toLowerCase();
-      const desc = (slide.querySelector(".reel-desc")?.textContent || "").toLowerCase();
-      return author.includes(query) || desc.includes(query);
-    });
-
+    const matchedSlides = allSlides.filter(slide => resolvePublicDisplayName(slide.dataset.author || "").toLowerCase().includes(query) || (slide.querySelector(".reel-desc")?.textContent || "").toLowerCase().includes(query));
     if (videosHeadingEl) videosHeadingEl.textContent = `🎬 "${inputEl.value.trim()}" के वीडियो कंटेंट`;
     if (videosCountEl) videosCountEl.textContent = String(matchedSlides.length);
     renderSearchVideoCards(videosGridEl, matchedSlides, "इस नाम से अभी कोई वीडियो नहीं मिला।");
@@ -540,87 +377,37 @@ function renderSearchScreen() {
 
 function renderSearchVideoCards(container, slides, emptyMsg) {
   if (!container) return;
-  if (!slides || slides.length === 0) {
-    container.innerHTML = `<div style="grid-column:1/-1; font-size:12px; color:#888; padding:12px 0; text-align:center;">${emptyMsg}</div>`;
-    return;
-  }
-
+  if (!slides || slides.length === 0) { container.innerHTML = `<div style="grid-column:1/-1; font-size:12px; color:#888; padding:12px 0; text-align:center;">${emptyMsg}</div>`; return; }
   container.innerHTML = "";
   slides.forEach(slide => {
     const rId = slide.dataset.reelId || "";
     const author = resolvePublicDisplayName(slide.dataset.author || FOUNDER_DISPLAY_NAME);
     const desc = slide.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
-
-    const card = document.createElement("div");
-    card.className = "search-video-card";
-    card.onclick = () => playSearchResultInHome(rId);
-
+    const card = document.createElement("div"); card.className = "search-video-card"; card.onclick = () => playSearchResultInHome(rId);
     const vidEl = slide.querySelector("video");
     const vSrc = vidEl ? (vidEl.dataset.videoSrc || vidEl.currentSrc || vidEl.getAttribute("src") || "") : "";
-    const thumb = document.createElement("div");
-    thumb.className = "search-video-thumb";
-    thumb.style.cssText = "background:linear-gradient(145deg,#161822,#1f2937 60%,#0f172a);display:flex;align-items:center;justify-content:center;";
+    const thumb = document.createElement("div"); thumb.className = "search-video-thumb"; thumb.style.cssText = "background:linear-gradient(145deg,#161822,#1f2937 60%,#0f172a);display:flex;align-items:center;justify-content:center;";
     if (vSrc) {
-      const thumbVid = document.createElement("video");
-      thumbVid.src = vSrc;
-      thumbVid.muted = true;
-      thumbVid.playsInline = true;
-      thumbVid.preload = "metadata";
-      thumbVid.setAttribute("controlsList", "nodownload");
+      const thumbVid = document.createElement("video"); thumbVid.src = vSrc; thumbVid.muted = true; thumbVid.playsInline = true; thumbVid.preload = "metadata"; thumbVid.setAttribute("controlsList", "nodownload");
       thumbVid.addEventListener("loadeddata", () => { try { thumbVid.currentTime = 0.1; } catch (e) {} }, { once: true });
       thumb.appendChild(thumbVid);
     }
-    const playIcon = document.createElement("div");
-    playIcon.style.cssText = "position:absolute; width:42px; height:42px; border-radius:50%; background:rgba(0,0,0,0.48); border:1px solid rgba(255,255,255,0.35); display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff;";
-    playIcon.textContent = "▶";
-    thumb.appendChild(playIcon);
-    const badge = document.createElement("div");
-    badge.className = "search-video-badge";
-    badge.textContent = `▶ ${author}`;
-    thumb.appendChild(badge);
-
-    const meta = document.createElement("div");
-    meta.className = "search-video-meta";
-    meta.innerHTML = `
-      <div style="font-size:12px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${desc}</div>
-      <div style="font-size:10.5px; color:#9ca3af;">${author}</div>
-    `;
-
-    card.appendChild(thumb);
-    card.appendChild(meta);
-    container.appendChild(card);
+    const playIcon = document.createElement("div"); playIcon.style.cssText = "position:absolute; width:42px; height:42px; border-radius:50%; background:rgba(0,0,0,0.48); border:1px solid rgba(255,255,255,0.35); display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff;"; playIcon.textContent = "▶";
+    const badge = document.createElement("div"); badge.className = "search-video-badge"; badge.textContent = `▶ ${author}`;
+    thumb.appendChild(playIcon); thumb.appendChild(badge);
+    const meta = document.createElement("div"); meta.className = "search-video-meta"; meta.innerHTML = `<div style="font-size:12px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${desc}</div><div style="font-size:10.5px; color:#9ca3af;">${author}</div>`;
+    card.appendChild(thumb); card.appendChild(meta); container.appendChild(card);
   });
 }
 
-function getBlockedUsersSet() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(BLOCKED_USERS_KEY) || "[]");
-    return new Set(Array.isArray(arr) ? arr : []);
-  } catch (e) {
-    return new Set();
-  }
-}
-
-function getReportedReelsSet() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(REPORTED_REELS_KEY) || "[]");
-    return new Set(Array.isArray(arr) ? arr : []);
-  } catch (e) {
-    return new Set();
-  }
-}
+function getBlockedUsersSet() { try { const arr = JSON.parse(localStorage.getItem(BLOCKED_USERS_KEY) || "[]"); return new Set(Array.isArray(arr) ? arr : []); } catch (e) { return new Set(); } }
+function getReportedReelsSet() { try { const arr = JSON.parse(localStorage.getItem(REPORTED_REELS_KEY) || "[]"); return new Set(Array.isArray(arr) ? arr : []); } catch (e) { return new Set(); } }
 
 function applyBlockedAndReportedFilters() {
-  const blocked = getBlockedUsersSet();
-  const reported = getReportedReelsSet();
+  const blocked = getBlockedUsersSet(), reported = getReportedReelsSet();
   document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => {
-    const rId = String(slide.dataset.reelId || "");
-    const author = resolvePublicDisplayName(slide.dataset.author || "");
-    if (reported.has(rId)) {
-      slide.remove();
-    } else if (author && !isFounderAccount(author) && blocked.has(author)) {
-      slide.remove();
-    }
+    const rId = String(slide.dataset.reelId || ""), author = resolvePublicDisplayName(slide.dataset.author || "");
+    if (reported.has(rId) || (author && !isFounderAccount(author) && blocked.has(author))) slide.remove();
   });
 }
 
@@ -630,106 +417,54 @@ function openSafetyMenu(reelId, author) {
   if (infoEl) infoEl.textContent = `यूज़र: ${safetyTarget.author || "User"} — उचित विकल्प चुनें:`;
   document.getElementById("safetyModal")?.classList.add("open");
 }
-
-function closeSafetyMenu() {
-  document.getElementById("safetyModal")?.classList.remove("open");
-}
+function closeSafetyMenu() { document.getElementById("safetyModal")?.classList.remove("open"); }
 
 async function submitSafetyAction(reason) {
-  const { reelId, author } = safetyTarget;
-  closeSafetyMenu();
-
+  const { reelId, author } = safetyTarget; closeSafetyMenu();
   if (reason === "block_user" && author) {
-    if (author === loggedInUser) {
-      showAppToast("आप अपने खुद के अकाउंट को ब्लॉक नहीं कर सकते।");
-      return;
-    }
-    const blocked = getBlockedUsersSet();
-    blocked.add(author);
+    if (author === loggedInUser) { showAppToast("आप अपने खुद के अकाउंट को ब्लॉक नहीं कर सकते।"); return; }
+    const blocked = getBlockedUsersSet(); blocked.add(author);
     try { localStorage.setItem(BLOCKED_USERS_KEY, JSON.stringify(Array.from(blocked))); } catch (e) {}
-    applyBlockedAndReportedFilters();
-    syncFeedPlaybackOnScroll();
-    showAppToast(`⛔ ${author} को ब्लॉक कर दिया गया है।`);
+    applyBlockedAndReportedFilters(); syncFeedPlaybackOnScroll(); showAppToast(`⛔ ${author} को ब्लॉक कर दिया गया है।`);
   } else {
     if (reelId && reelId !== "chat") {
-      const reported = getReportedReelsSet();
-      reported.add(reelId);
+      const reported = getReportedReelsSet(); reported.add(reelId);
       try { localStorage.setItem(REPORTED_REELS_KEY, JSON.stringify(Array.from(reported))); } catch (e) {}
-      applyBlockedAndReportedFilters();
-      syncFeedPlaybackOnScroll();
+      applyBlockedAndReportedFilters(); syncFeedPlaybackOnScroll();
     }
     showAppToast("✅ आपकी रिपोर्ट दर्ज कर ली गई है।");
   }
-
-  await safeWorkerFetch("/api/report", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reporter: loggedInUser, reelId, targetUser: author, reason })
-  });
+  await safeWorkerFetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reporter: loggedInUser, reelId, targetUser: author, reason }) });
 }
 
-function openDeleteAccountModal() {
-  if (isFounderAccount(loggedInUser)) return;
-  document.getElementById("deleteAccountModal")?.classList.add("open");
-}
-
-function closeDeleteAccountModal() {
-  document.getElementById("deleteAccountModal")?.classList.remove("open");
-}
+function openDeleteAccountModal() { if (!isFounderAccount(loggedInUser)) document.getElementById("deleteAccountModal")?.classList.add("open"); }
+function closeDeleteAccountModal() { document.getElementById("deleteAccountModal")?.classList.remove("open"); }
 
 function openPolicyModal(type) {
-  const titleEl = document.getElementById("policyModalTitle");
-  const bodyEl = document.getElementById("policyModalBody");
+  const titleEl = document.getElementById("policyModalTitle"), bodyEl = document.getElementById("policyModalBody");
   if (!titleEl || !bodyEl) return;
   if (type === "terms") {
     titleEl.textContent = "Terms of Service — 2friend";
-    bodyEl.innerHTML = `
-      <p style="margin-bottom:8px;"><strong>1. कंटेंट नियम:</strong> 2friend पर केवल 60 सेकंड तक के मौलिक और कॉपीराइट-मुक्त वीडियो व स्टोरी ही अपलोड करें।</p>
-      <p style="margin-bottom:8px;"><strong>2. सुरक्षित व्यवहार:</strong> किसी भी प्रकार की हिंसा, नफरत, स्पैम या अश्लील सामग्री सख्त वर्जित है।</p>
-      <p><strong>3. 1-to-1 चैट:</strong> चैट सुविधा केवल सुरक्षित टेक्स्ट संवाद के लिए है।</p>
-    `;
+    bodyEl.innerHTML = `<p style="margin-bottom:8px;"><strong>1. कंटेंट नियम:</strong> 2friend पर केवल 60 सेकंड तक के मौलिक और कॉपीराइट-मुक्त वीडियो व स्टोरी ही अपलोड करें।</p><p style="margin-bottom:8px;"><strong>2. सुरक्षित व्यवहार:</strong> किसी भी प्रकार की हिंसा, नफरत, स्पैम या अश्लील सामग्री सख्त वर्जित है।</p><p><strong>3. 1-to-1 चैट:</strong> चैट सुविधा केवल सुरक्षित टेक्स्ट संवाद के लिए है।</p>`;
   } else {
     titleEl.textContent = "Privacy Policy — 2friend";
-    bodyEl.innerHTML = `
-      <p style="margin-bottom:8px;"><strong>1. डेटा संग्रह:</strong> 2friend केवल आपकी प्रोफाइल पहचान, अपलोड किए गए वीडियो, टेक्स्ट चैट और नोटिफिकेशन टोकन सुरक्षित रूप से स्टोर करता है।</p>
-      <p style="margin-bottom:8px;"><strong>2. डेटा सुरक्षा:</strong> आपका मीडिया डेटा Cloudflare R2 और D1 डेटाबेस पर सुरक्षित रहता है।</p>
-      <p><strong>3. डेटा हटाने का अधिकार:</strong> सामान्य यूज़र अपनी प्रोफाइल से <strong>Delete Account</strong> द्वारा अपना डेटा हटा सकते हैं।</p>
-    `;
+    bodyEl.innerHTML = `<p style="margin-bottom:8px;"><strong>1. डेटा संग्रह:</strong> 2friend केवल आपकी प्रोफाइल पहचान, अपलोड किए गए वीडियो, टेक्स्ट चैट और नोटिफिकेशन टोकन सुरक्षित रूप से स्टोर करता है।</p><p style="margin-bottom:8px;"><strong>2. डेटा सुरक्षा:</strong> आपका मीडिया डेटा Cloudflare R2 और D1 डेटाबेस पर सुरक्षित रहता है।</p><p><strong>3. डेटा हटाने का अधिकार:</strong> सामान्य यूज़र अपनी प्रोफाइल से <strong>Delete Account</strong> द्वारा अपना डेटा हटा सकते हैं।</p>`;
   }
   document.getElementById("policyModal")?.classList.add("open");
 }
-
-function closePolicyModal() {
-  document.getElementById("policyModal")?.classList.remove("open");
-}
+function closePolicyModal() { document.getElementById("policyModal")?.classList.remove("open"); }
 
 async function sendChatMessage(sender, receiver, text, peerUid = "") {
   const cleanText = typeof text === "string" ? text.trim() : "";
   if (!cleanText) throw new Error("Empty message");
-
-  const res = await safeWorkerFetch("/api/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      sender,
-      receiver,
-      peerUid: peerUid || receiver,
-      receiverId: peerUid || receiver,
-      text: cleanText
-    })
-  });
+  const res = await safeWorkerFetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sender, receiver, peerUid: peerUid || receiver, receiverId: peerUid || receiver, text: cleanText }) });
   if (!res.ok) throw new Error(`Chat error: ${res.status}`);
   return res.data || {};
 }
 
 async function fetchChatMessages(userA, userB, peerUid = "") {
   const target = peerUid || userB || CHAT_PARTNER;
-  const params = new URLSearchParams({
-    user1: userA || loggedInUser || "User",
-    user2: userB || CHAT_PARTNER,
-    peerUid: target,
-    receiverId: target
-  });
+  const params = new URLSearchParams({ user1: userA || loggedInUser || "User", user2: userB || CHAT_PARTNER, peerUid: target, receiverId: target });
   const res = await safeWorkerFetch(`/api/chat?${params.toString()}`);
   if (!res.ok || !res.data) return [];
   if (Array.isArray(res.data)) return res.data;
@@ -739,139 +474,72 @@ async function fetchChatMessages(userA, userB, peerUid = "") {
 
 async function uploadVideo(file, audioMeta = {}) {
   if (!file) throw new Error("No video file selected");
-  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
-    throw new Error(`फ़ाइल का आकार ${MAX_UPLOAD_SIZE_MB} MB से अधिक है।`);
-  }
-
-  const publicAuthor = resolvePublicDisplayName(loggedInUser);
-  const captionText = (audioMeta.caption || "").trim();
+  if (file.size > MAX_UPLOAD_SIZE_BYTES) throw new Error(`फ़ाइल का आकार ${MAX_UPLOAD_SIZE_MB} MB से अधिक है।`);
+  const publicAuthor = resolvePublicDisplayName(loggedInUser), captionText = (audioMeta.caption || "").trim();
   const durationSec = Math.min(Math.max(Math.round(Number(audioMeta.duration_sec || 0)), 0), MAX_VIDEO_DURATION_SEC);
   const resolutionVal = String(audioMeta.resolution || "auto").trim() || "auto";
-
   const formData = new FormData();
-  formData.append("video", file);
-  formData.append("file", file);
-  formData.append("user_id", publicAuthor);
-  formData.append("author", publicAuthor);
-  formData.append("display_name", publicAuthor);
-  formData.append("username", publicAuthor);
-  formData.append("user", publicAuthor);
-  formData.append("duration_sec", String(durationSec));
-  formData.append("duration", String(durationSec));
-  formData.append("resolution", resolutionVal);
-  if (captionText) {
-    formData.append("title", captionText.slice(0, 150));
-    formData.append("caption", captionText);
-    formData.append("description", captionText);
-  }
+  ["video", "file"].forEach(k => formData.append(k, file));
+  ["user_id", "author", "display_name", "username", "user"].forEach(k => formData.append(k, publicAuthor));
+  formData.append("duration_sec", String(durationSec)); formData.append("duration", String(durationSec)); formData.append("resolution", resolutionVal);
+  if (captionText) { formData.append("title", captionText.slice(0, 150)); formData.append("caption", captionText); formData.append("description", captionText); }
   if (audioMeta.audioTrack) formData.append("audioTrack", audioMeta.audioTrack);
   if (audioMeta.audioMode) formData.append("audioMode", audioMeta.audioMode);
-  if (audioMeta.isStory) {
-    formData.append("is_story", "1");
-    formData.append("type", "story");
-  }
+  if (audioMeta.isStory) { formData.append("is_story", "1"); formData.append("type", "story"); }
 
   const firebaseUser = window.firebaseAuth && window.firebaseAuth.currentUser;
-  if (!firebaseUser) {
-    throw new Error("वीडियो अपलोड करने से पहले Google से लॉगिन करें।");
-  }
-
+  if (!firebaseUser) throw new Error("वीडियो अपलोड करने से पहले Google से लॉगिन करें।");
   const headers = {};
-  try {
-    const token = await firebaseUser.getIdToken(true);
-    if (!token) throw new Error("Firebase ID token नहीं मिला।");
-    headers["Authorization"] = "Bearer " + token;
-  } catch (e) {
-    throw new Error("लॉगिन सत्यापन नहीं हो पाया। कृपया दोबारा Google लॉगिन करें।");
-  }
-
+  try { const token = await firebaseUser.getIdToken(true); if (!token) throw new Error("Firebase ID token नहीं मिला।"); headers["Authorization"] = "Bearer " + token; } catch (e) { throw new Error("लॉगिन सत्यापन नहीं हो पाया। कृपया दोबारा Google लॉगिन करें।"); }
   const res = await fetch(`${API_BASE}/api/upload-video`, { method: "POST", headers, body: formData });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok || payload.ok === false) throw new Error(payload.error || `Upload error: ${res.status}`);
   return payload;
 }
 
-function readServerFeedCache() {
-  try {
-    const cached = JSON.parse(localStorage.getItem(SERVER_FEED_CACHE_KEY) || "null");
-    if (cached && Array.isArray(cached.items)) return cached;
-  } catch (e) {}
-  return null;
-}
-
-function invalidateServerFeedCache() {
-  try { localStorage.removeItem(SERVER_FEED_CACHE_KEY); } catch (e) {}
-}
+function readServerFeedCache() { try { const c = JSON.parse(localStorage.getItem(SERVER_FEED_CACHE_KEY) || "null"); if (c && Array.isArray(c.items)) return c; } catch (e) {} return null; }
+function invalidateServerFeedCache() { try { localStorage.removeItem(SERVER_FEED_CACHE_KEY); } catch (e) {} }
 
 async function fetchServerFeedReels(forceRefresh = false) {
   const cached = readServerFeedCache();
   serverFeedLastFetchAuthoritative = false;
-
-  if (!forceRefresh && cached && Number(cached.savedAt || 0) + SERVER_FEED_CACHE_TTL_MS > Date.now()) {
-    return cached.items;
-  }
+  if (!forceRefresh && cached && Number(cached.savedAt || 0) + SERVER_FEED_CACHE_TTL_MS > Date.now()) return cached.items;
   if (serverFeedFetchPromise) return serverFeedFetchPromise;
-
   serverFeedFetchPromise = (async () => {
-    const endpoints = ["/api/feed", "/api/videos", "/api/reels"];
-    for (const ep of endpoints) {
-      const merged = [];
-      const seenKeys = new Set();
-      let offset = 0;
-      let endpointSucceeded = false;
-      let keepGoing = true;
-
+    for (const ep of ["/api/feed", "/api/videos", "/api/reels"]) {
+      const merged = [], seenKeys = new Set();
+      let offset = 0, endpointSucceeded = false, keepGoing = true;
       while (keepGoing && merged.length < 200) {
         const res = await safeWorkerFetch(`${ep}?limit=100&offset=${offset}`);
         if (!res.ok || !res.data || typeof res.data !== "object") break;
         endpointSucceeded = true;
         const data = res.data;
-        const list = Array.isArray(data)
-          ? data
-          : (Array.isArray(data.reels) ? data.reels
-          : (Array.isArray(data.videos) ? data.videos
-          : (Array.isArray(data.feed) ? data.feed
-          : (Array.isArray(data.items) ? data.items
-          : (Array.isArray(data.results) ? data.results
-          : (Array.isArray(data.data) ? data.data : []))))));
-
+        const list = Array.isArray(data) ? data : (data.reels || data.videos || data.feed || data.items || data.results || data.data || []);
         list.forEach(item => {
           if (!item || typeof item !== "object") return;
           const rawUrl = item.url || item.videoUrl || item.video_url || item.r2Url || item.fileUrl || item.src || item.r2_key || item.r2Key || "";
           const key = String(item.id || item.reelId || item.videoId || rawUrl);
           if (!key || seenKeys.has(key)) return;
-          seenKeys.add(key);
-          merged.push(item);
+          seenKeys.add(key); merged.push(item);
         });
-
-        if (data.has_more === true && list.length > 0) offset += list.length;
-        else keepGoing = false;
+        if (data.has_more === true && list.length > 0) offset += list.length; else keepGoing = false;
       }
-
       if (endpointSucceeded) {
         serverFeedLastFetchAuthoritative = true;
-        try {
-          localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items: merged.slice(0, 200) }));
-        } catch (e) {}
+        try { localStorage.setItem(SERVER_FEED_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items: merged.slice(0, 200) })); } catch (e) {}
         return merged;
       }
     }
     return cached && Array.isArray(cached.items) ? cached.items : [];
   })();
-
-  try {
-    return await serverFeedFetchPromise;
-  } finally {
-    serverFeedFetchPromise = null;
-  }
+  try { return await serverFeedFetchPromise; } finally { serverFeedFetchPromise = null; }
 }
 
 function resolvePlayableVideoUrl(rawUrl) {
   const s = String(rawUrl || "").trim();
   if (!s) return "";
   if (s.startsWith("http://") || s.startsWith("https://") || s.startsWith("blob:") || s.startsWith("data:")) return s;
-  if (s.startsWith("/")) return `${API_BASE}${s}`;
-  return `${API_BASE}/${s}`;
+  return s.startsWith("/") ? `${API_BASE}${s}` : `${API_BASE}/${s}`;
 }
 
 function resolveFeedItemVideoUrl(item) {
@@ -880,15 +548,13 @@ function resolveFeedItemVideoUrl(item) {
   if (directUrl) return resolvePlayableVideoUrl(directUrl);
   const r2Key = String(item.r2_key || item.r2Key || item.key || "").trim().replace(/^\/+/, "");
   if (!r2Key) return "";
-  const safeKey = r2Key.split("/").map(part => encodeURIComponent(part)).join("/");
-  return resolvePlayableVideoUrl(`/media/${safeKey}`);
+  return resolvePlayableVideoUrl(`/media/${r2Key.split("/").map(p => encodeURIComponent(p)).join("/")}`);
 }
 
 async function syncFeedFromD1AndR2() {
   try {
     const reels = await fetchServerFeedReels(true);
     if (!Array.isArray(reels)) return;
-
     const feedContainer = document.getElementById("reelsFeedContainer");
     if (!feedContainer) return;
 
@@ -896,313 +562,142 @@ async function syncFeedFromD1AndR2() {
       const serverIds = new Set();
       reels.forEach(item => {
         if (!item || typeof item !== "object") return;
-        const story = item.is_story === 1 || item.is_story === "1" || item.is_story === true ||
-          item.isStory === true || String(item.type || "").toLowerCase() === "story" ||
-          String(item.kind || "").toLowerCase() === "story" ||
-          String(item.r2_key || item.r2Key || "").toLowerCase().includes("stories/") ||
-          String(item.caption || "").includes("__STORY_ONLY__");
+        const story = item.is_story === 1 || item.is_story === "1" || item.is_story === true || item.isStory === true || ["story"].includes(String(item.type || item.kind || "").toLowerCase()) || String(item.r2_key || item.r2Key || "").toLowerCase().includes("stories/") || String(item.caption || "").includes("__STORY_ONLY__");
         if (story) return;
         const url = resolveFeedItemVideoUrl(item);
         if (url) serverIds.add(String(item.id || item.reelId || item.videoId || url));
       });
-
       feedContainer.querySelectorAll(".reel-slide").forEach(slide => {
         const id = String(slide.dataset.reelId || "");
-        if (id && !id.startsWith("local-") && id !== "reel-1" && !serverIds.has(id)) {
-          slide.remove();
-          loadedRemoteReelIds.delete(id);
-        }
+        if (id && !id.startsWith("local-") && id !== "reel-1" && !serverIds.has(id)) { slide.remove(); loadedRemoteReelIds.delete(id); }
       });
     }
 
-    const blocked = getBlockedUsersSet();
-    const reported = getReportedReelsSet();
+    const blocked = getBlockedUsersSet(), reported = getReportedReelsSet();
     const starterSlide = feedContainer.querySelector('.reel-slide[data-reel-id="reel-1"]');
-
-    // Newest-first (descending) order so newly uploaded videos stay at the top
-    const newestFirstReels = [...reels].sort((a, b) =>
-      Number(b.created_at || b.createdAt || b.timestamp || 0) - Number(a.created_at || a.createdAt || a.timestamp || 0)
-    );
-
+    const newestFirstReels = [...reels].sort((a, b) => Number(b.created_at || b.createdAt || b.timestamp || 0) - Number(a.created_at || a.createdAt || a.timestamp || 0));
     const eligibleReels = [];
     newestFirstReels.forEach(item => {
       if (!item || typeof item !== "object") return;
-      if (
-        item.is_story === 1 || item.is_story === "1" || item.is_story === true || item.isStory === true ||
-        String(item.type || "").toLowerCase() === "story" || String(item.kind || "").toLowerCase() === "story" ||
-        String(item.r2_key || item.r2Key || "").toLowerCase().includes("stories/") ||
-        String(item.caption || "").includes("__STORY_ONLY__")
-      ) return;
-
-      const videoUrl = resolveFeedItemVideoUrl(item);
-      if (!videoUrl) return;
+      if (item.is_story === 1 || item.is_story === "1" || item.is_story === true || item.isStory === true || ["story"].includes(String(item.type || item.kind || "").toLowerCase()) || String(item.r2_key || item.r2Key || "").toLowerCase().includes("stories/") || String(item.caption || "").includes("__STORY_ONLY__")) return;
+      const videoUrl = resolveFeedItemVideoUrl(item); if (!videoUrl) return;
       const reelId = String(item.id || item.reelId || item.videoId || videoUrl);
       const author = resolvePublicDisplayName(item.display_name || item.author || item.username || item.user || item.uploader || "User");
       if (reported.has(reelId) || (author && !isFounderAccount(author) && blocked.has(author))) return;
       eligibleReels.push({ item, videoUrl, reelId, author });
     });
 
-    // Remove existing server slides so they re-render strictly newest-first
-    feedContainer.querySelectorAll(".reel-slide").forEach(slide => {
-      const id = String(slide.dataset.reelId || "");
-      if (id && !id.startsWith("local-") && id !== "reel-1") slide.remove();
-    });
-
+    feedContainer.querySelectorAll(".reel-slide").forEach(slide => { const id = String(slide.dataset.reelId || ""); if (id && !id.startsWith("local-") && id !== "reel-1") slide.remove(); });
     let addedAny = false;
     eligibleReels.forEach(({ item, videoUrl, reelId, author }) => {
       loadedRemoteReelIds.add(reelId);
-      const caption = item.caption || item.description || item.title || "2friend Reel #2friend";
-      const likes = Number(item.likes_count ?? item.likes ?? item.likeCount ?? item.like_count ?? 0);
-      const comments = Number(item.comments_count ?? item.commentsCount ?? item.commentCount ?? item.comment_count ?? 0);
-      appendVideoSlideToFeed(videoUrl, caption, author, false, {
-        reelId, likes, comments,
-        audioTrack: item.audioTrack || item.audio_track || "none",
-        audioMode: item.audioMode || item.audio_mode || "both"
+      appendVideoSlideToFeed(videoUrl, item.caption || item.description || item.title || "2friend Reel #2friend", author, false, {
+        reelId, likes: Number(item.likes_count ?? item.likes ?? item.likeCount ?? item.like_count ?? 0),
+        comments: Number(item.comments_count ?? item.commentsCount ?? item.commentCount ?? item.comment_count ?? 0),
+        audioTrack: item.audioTrack || item.audio_track || "none", audioMode: item.audioMode || item.audio_mode || "both"
       });
       addedAny = true;
     });
 
     if (addedAny && starterSlide && feedContainer.children.length > 1) feedContainer.appendChild(starterSlide);
-    insertSixReelAdSlides();
-    enforceMaxTwoVideoPreload();
-    renderBookmarkedVideos();
+    insertSixReelAdSlides(); enforceMaxTwoVideoPreload(); renderBookmarkedVideos();
     renderProfileScreenForUser(viewingProfileUser || loggedInUser);
     if (document.getElementById("view-search")?.classList.contains("active")) renderSearchScreen();
     if (addedAny || serverFeedLastFetchAuthoritative) feedContainer.scrollTop = 0;
     syncFeedPlaybackOnScroll();
-  } catch (err) {
-    console.error("2friend feed sync failed:", err);
-  }
+  } catch (err) { console.error("2friend feed sync failed:", err); }
 }
 
 async function fetchReelComments(reelId) {
   let serverComments = [];
   const res = await safeWorkerFetch(`/api/comments?reelId=${encodeURIComponent(reelId)}`);
-  if (res.ok && res.data) {
-    serverComments = Array.isArray(res.data) ? res.data : (Array.isArray(res.data.comments) ? res.data.comments : []);
-  }
+  if (res.ok && res.data) serverComments = Array.isArray(res.data) ? res.data : (Array.isArray(res.data.comments) ? res.data.comments : []);
   return mergeReelComments(serverComments, getLocalReelComments(reelId));
 }
-
 async function saveReelComment(reelId, author, text) {
-  const res = await safeWorkerFetch("/api/comments", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reelId, author, text })
-  });
-  if (!res.ok) throw new Error(`Comment save error: ${res.status}`);
-  return res.data || {};
+  const res = await safeWorkerFetch("/api/comments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reelId, author, text }) });
+  if (!res.ok) throw new Error(`Comment save error: ${res.status}`); return res.data || {};
 }
-
-async function syncLikeToServer(reelId, liked, totalCount) {
-  await safeWorkerFetch("/api/like", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reelId, user: loggedInUser, liked, likes: totalCount })
-  });
-}
-
-async function syncFollowToServer(targetUser, following) {
-  return safeWorkerFetch("/api/follow", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      follower: loggedInUser,
-      targetUser,
-      targetUid: targetUser,
-      following
-    })
-  });
-}
+async function syncLikeToServer(reelId, liked, totalCount) { await safeWorkerFetch("/api/like", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reelId, user: loggedInUser, liked, likes: totalCount }) }); }
+async function syncFollowToServer(targetUser, following) { return safeWorkerFetch("/api/follow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ follower: loggedInUser, targetUser, targetUid: targetUser, following }) }); }
 
 let loggedInUser = "User";
-let pendingVideoFile = null;
-let pendingVideoURL = null;
-let pendingStoryMediaFile = null;
-let pendingStoryMediaType = "";
-let pendingStoryImageDataUrl = "";
-let videoCounter = 1;
-let storyTimer = null;
-let activeStoryIndex = -1;
-let activeStoryPlaybackSession = 0;
-let activeStoryObjectUrl = "";
-let pushPromptRequested = false;
-let userPrefersMuted = false;
-let currentActiveReelId = "reel-1";
+let pendingVideoFile = null, pendingVideoURL = null, videoCounter = 1;
+let pushPromptRequested = false, userPrefersMuted = false, currentActiveReelId = "reel-1";
 let currentCommentCountEl = document.getElementById("comment-count-1");
-const loadedRemoteReelIds = new Set();
-const renderedChatKeys = new Set();
+const loadedRemoteReelIds = new Set(), renderedChatKeys = new Set();
 
 const BOOKMARKS_STORAGE_KEY = "2friend_bookmarked_videos_v1";
 let bookmarkedVideosMap = new Map();
 
 function loadBookmarkedVideos() {
-  try {
-    const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(arr)) bookmarkedVideosMap = new Map(arr.map(item => [String(item.reelId), item]));
-  } catch (e) {}
-  updateBookmarkUIStates();
-  renderBookmarkedVideos();
+  try { const arr = JSON.parse(localStorage.getItem(BOOKMARKS_STORAGE_KEY) || "[]"); if (Array.isArray(arr)) bookmarkedVideosMap = new Map(arr.map(item => [String(item.reelId), item])); } catch (e) {}
+  updateBookmarkUIStates(); renderBookmarkedVideos();
 }
-
-function saveBookmarkedVideos() {
-  try { localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(Array.from(bookmarkedVideosMap.values()))); } catch (e) {}
-  updateBookmarkUIStates();
-  renderBookmarkedVideos();
-}
-
+function saveBookmarkedVideos() { try { localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(Array.from(bookmarkedVideosMap.values()))); } catch (e) {} updateBookmarkUIStates(); renderBookmarkedVideos(); }
 function updateBookmarkUIStates() {
   const count = bookmarkedVideosMap.size;
-  const statEl = document.getElementById("bookmarkCountStat");
-  const secCountEl = document.getElementById("bookmarkSectionCount");
-  if (statEl) statEl.textContent = String(count);
-  if (secCountEl) secCountEl.textContent = String(count);
-
-  document.querySelectorAll(".reel-slide").forEach(slide => {
-    const rId = slide.dataset.reelId;
-    const btn = slide.querySelector(".side-btn[id^='bm-btn-']");
-    if (btn && rId) btn.classList.toggle("bookmarked", bookmarkedVideosMap.has(String(rId)));
-  });
+  const statEl = document.getElementById("bookmarkCountStat"), secCountEl = document.getElementById("bookmarkSectionCount");
+  if (statEl) statEl.textContent = String(count); if (secCountEl) secCountEl.textContent = String(count);
+  document.querySelectorAll(".reel-slide").forEach(slide => { const rId = slide.dataset.reelId, btn = slide.querySelector(".side-btn[id^='bm-btn-']"); if (btn && rId) btn.classList.toggle("bookmarked", bookmarkedVideosMap.has(String(rId))); });
 }
 
 function toggleBookmark(btn, reelId) {
-  const key = String(reelId || "");
-  if (!key) return;
-
-  if (bookmarkedVideosMap.has(key)) {
-    bookmarkedVideosMap.delete(key);
-    if (btn) btn.classList.remove("bookmarked");
-  } else {
-    const slide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(key)}"]`);
-    const vidEl = slide ? slide.querySelector("video") : null;
-    const descEl = slide ? slide.querySelector(".reel-desc") : null;
-    const authorEl = slide ? slide.querySelector(".reel-user span") : null;
-
-    bookmarkedVideosMap.set(key, {
-      reelId: key,
-      videoSrc: vidEl ? (vidEl.currentSrc || vidEl.dataset.videoSrc || vidEl.src || "") : "",
-      caption: descEl ? descEl.textContent.trim() : "2friend Video",
-      author: resolvePublicDisplayName(authorEl ? authorEl.textContent : "User"),
-      savedAt: Date.now()
-    });
+  const key = String(reelId || ""); if (!key) return;
+  if (bookmarkedVideosMap.has(key)) { bookmarkedVideosMap.delete(key); if (btn) btn.classList.remove("bookmarked"); }
+  else {
+    const slide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(key)}"]`), vidEl = slide?.querySelector("video"), descEl = slide?.querySelector(".reel-desc"), authorEl = slide?.querySelector(".reel-user span");
+    bookmarkedVideosMap.set(key, { reelId: key, videoSrc: vidEl ? (vidEl.currentSrc || vidEl.dataset.videoSrc || vidEl.src || "") : "", caption: descEl ? descEl.textContent.trim() : "2friend Video", author: resolvePublicDisplayName(authorEl ? authorEl.textContent : "User"), savedAt: Date.now() });
     if (btn) btn.classList.add("bookmarked");
   }
-
   saveBookmarkedVideos();
-  safeWorkerFetch("/api/bookmark", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reelId: key, user: loggedInUser, bookmarked: bookmarkedVideosMap.has(key) })
-  }).catch(() => {});
+  safeWorkerFetch("/api/bookmark", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reelId: key, user: loggedInUser, bookmarked: bookmarkedVideosMap.has(key) }) }).catch(() => {});
 }
 
 function renderBookmarkedVideos() {
-  const listEl = document.getElementById("bookmarkedVideosList");
-  if (!listEl) return;
-
+  const listEl = document.getElementById("bookmarkedVideosList"); if (!listEl) return;
   const items = Array.from(bookmarkedVideosMap.values()).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-  if (items.length === 0) {
-    listEl.innerHTML = `<div style="grid-column: 1 / -1; font-size: 11.5px; color: #888; padding: 8px 0;">अभी कोई वीडियो बुकमार्क नहीं किया गया है। वीडियो के दाईं तरफ 🔖 दबाएं।</div>`;
-    return;
-  }
-
+  if (items.length === 0) { listEl.innerHTML = `<div style="grid-column: 1 / -1; font-size: 11.5px; color: #888; padding: 8px 0;">अभी कोई वीडियो बुकमार्क नहीं किया गया है। वीडियो के दाईं तरफ 🔖 दबाएं।</div>`; return; }
   listEl.innerHTML = "";
   items.forEach(item => {
-    const card = document.createElement("div");
-    card.className = "bookmark-card";
-    card.onclick = () => playBookmarkedReelInHome(item.reelId);
-
-    const titleDiv = document.createElement("div");
-    titleDiv.className = "bookmark-card-title";
-    titleDiv.textContent = item.caption || "2friend Video";
-
-    const subDiv = document.createElement("div");
-    subDiv.className = "bookmark-card-sub";
-
-    const authorSpan = document.createElement("span");
-    authorSpan.textContent = resolvePublicDisplayName(item.author);
-
-    const removeBtn = document.createElement("button");
-    removeBtn.textContent = "हटाएं";
-    removeBtn.style.cssText = "background:none; border:none; color:#f87171; font-size:10.5px; cursor:pointer;";
-    removeBtn.onclick = (e) => {
-      e.stopPropagation();
-      bookmarkedVideosMap.delete(String(item.reelId));
-      saveBookmarkedVideos();
-    };
-
-    subDiv.appendChild(authorSpan);
-    subDiv.appendChild(removeBtn);
-    card.appendChild(titleDiv);
-    card.appendChild(subDiv);
-    listEl.appendChild(card);
+    const card = document.createElement("div"); card.className = "bookmark-card"; card.onclick = () => playBookmarkedReelInHome(item.reelId);
+    const titleDiv = document.createElement("div"); titleDiv.className = "bookmark-card-title"; titleDiv.textContent = item.caption || "2friend Video";
+    const subDiv = document.createElement("div"); subDiv.className = "bookmark-card-sub";
+    const authorSpan = document.createElement("span"); authorSpan.textContent = resolvePublicDisplayName(item.author);
+    const removeBtn = document.createElement("button"); removeBtn.textContent = "हटाएं"; removeBtn.style.cssText = "background:none; border:none; color:#f87171; font-size:10.5px; cursor:pointer;";
+    removeBtn.onclick = (e) => { e.stopPropagation(); bookmarkedVideosMap.delete(String(item.reelId)); saveBookmarkedVideos(); };
+    subDiv.appendChild(authorSpan); subDiv.appendChild(removeBtn); card.appendChild(titleDiv); card.appendChild(subDiv); listEl.appendChild(card);
   });
 }
 
 let openedVideoFromSearch = false;
 function playSearchResultInHome(reelId) {
   openedVideoFromSearch = true;
-  try {
-    window.history.pushState({ twofriendTab: "search" }, "");
-    window.history.pushState({ twofriendView: "search_video" }, "");
-  } catch (e) {}
-  const homeNavBtn = document.querySelectorAll(".nav-tab")[0];
-  navigateTab("home", homeNavBtn, false, true);
-  const feed = document.getElementById("reelsFeedContainer");
-  const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
+  try { window.history.pushState({ twofriendTab: "search" }, ""); window.history.pushState({ twofriendView: "search_video" }, ""); } catch (e) {}
+  navigateTab("home", document.querySelectorAll(".nav-tab")[0], false, true);
+  const feed = document.getElementById("reelsFeedContainer"), slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
   if (!feed || !slide) return;
-
-  const video = slide.querySelector("video");
-  if (!video) return;
+  const video = slide.querySelector("video"); if (!video) return;
   pauseAllVideosAndMute();
-  if (!video.getAttribute("src") && video.dataset.videoSrc) {
-    video.src = video.dataset.videoSrc;
-    video.load();
-  }
-  feed.scrollTop = slide.offsetTop;
-  currentActiveReelId = slide.dataset.reelId || String(reelId);
-  const startSelectedVideo = () => {
-    try { video.currentTime = 0; } catch (e) {}
-    requestAnimationFrame(() => syncFeedPlaybackOnScroll());
-  };
-  if (video.readyState >= 1) startSelectedVideo();
-  else video.addEventListener("loadedmetadata", startSelectedVideo, { once: true });
+  if (!video.getAttribute("src") && video.dataset.videoSrc) { video.src = video.dataset.videoSrc; video.load(); }
+  feed.scrollTop = slide.offsetTop; currentActiveReelId = slide.dataset.reelId || String(reelId);
+  const startSelectedVideo = () => { try { video.currentTime = 0; } catch (e) {} requestAnimationFrame(() => syncFeedPlaybackOnScroll()); };
+  if (video.readyState >= 1) startSelectedVideo(); else video.addEventListener("loadedmetadata", startSelectedVideo, { once: true });
   setTimeout(syncFeedPlaybackOnScroll, 120);
 }
 
 function playBookmarkedReelInHome(reelId) {
-  const homeNavBtn = document.querySelectorAll(".nav-tab")[0];
-  navigateTab("home", homeNavBtn);
+  navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
   const slide = document.querySelector(`.reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
-  if (slide) {
-    slide.scrollIntoView({ behavior: "smooth" });
-    setTimeout(syncFeedPlaybackOnScroll, 150);
-  }
+  if (slide) { slide.scrollIntoView({ behavior: "smooth" }); setTimeout(syncFeedPlaybackOnScroll, 150); }
 }
-
-function scrollToBookmarkedVideos() {
-  document.getElementById("profileBookmarksSection")?.scrollIntoView({ behavior: "smooth" });
-}
-
-function formatVideoTime(sec) {
-  if (!isFinite(sec) || sec < 0) return "00:00";
-  const totalSec = Math.floor(Math.min(sec, MAX_VIDEO_DURATION_SEC));
-  return String(Math.floor(totalSec / 60)).padStart(2, "0") + ":" + String(totalSec % 60).padStart(2, "0");
-}
-
-function getEffectiveVideoDuration(video) {
-  if (!video || !isFinite(video.duration) || video.duration <= 0) return 0;
-  return Math.min(video.duration, MAX_VIDEO_DURATION_SEC);
-}
+function scrollToBookmarkedVideos() { document.getElementById("profileBookmarksSection")?.scrollIntoView({ behavior: "smooth" }); }
+function formatVideoTime(sec) { if (!isFinite(sec) || sec < 0) return "00:00"; const t = Math.floor(Math.min(sec, MAX_VIDEO_DURATION_SEC)); return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); }
+function getEffectiveVideoDuration(video) { return (!video || !isFinite(video.duration) || video.duration <= 0) ? 0 : Math.min(video.duration, MAX_VIDEO_DURATION_SEC); }
 
 function bindVideoTimelineControls(video) {
   if (!video) return;
-  const vidId = video.id;
-  const curEl = document.getElementById("time-cur-" + vidId);
-  const durEl = document.getElementById("time-dur-" + vidId);
-  const fillEl = document.getElementById("seek-fill-" + vidId);
-
+  const vidId = video.id, curEl = document.getElementById("time-cur-" + vidId), durEl = document.getElementById("time-dur-" + vidId), fillEl = document.getElementById("seek-fill-" + vidId);
   const updateTimelineUI = () => {
     const effDur = getEffectiveVideoDuration(video);
     let cur = isFinite(video.currentTime) ? video.currentTime : 0;
@@ -1211,22 +706,14 @@ function bindVideoTimelineControls(video) {
     if (durEl) durEl.textContent = formatVideoTime(effDur);
     if (fillEl) fillEl.style.width = (effDur > 0 ? Math.min(100, Math.max(0, (cur / effDur) * 100)) : 0) + "%";
   };
-
-  if (video.dataset.timelineBound !== "true") {
-    video.dataset.timelineBound = "true";
-    ["loadedmetadata", "loadeddata", "durationchange", "timeupdate", "playing", "seeked"].forEach(ev => video.addEventListener(ev, updateTimelineUI));
-  }
+  if (video.dataset.timelineBound !== "true") { video.dataset.timelineBound = "true"; ["loadedmetadata", "loadeddata", "durationchange", "timeupdate", "playing", "seeked"].forEach(ev => video.addEventListener(ev, updateTimelineUI)); }
   updateTimelineUI();
 }
 
 setInterval(() => {
   document.querySelectorAll("#reelsFeedContainer video").forEach(video => {
     if (video.paused && !video.getAttribute("src")) return;
-    const vidId = video.id;
-    const curEl = document.getElementById("time-cur-" + vidId);
-    const durEl = document.getElementById("time-dur-" + vidId);
-    const fillEl = document.getElementById("seek-fill-" + vidId);
-    const effDur = getEffectiveVideoDuration(video);
+    const vidId = video.id, curEl = document.getElementById("time-cur-" + vidId), durEl = document.getElementById("time-dur-" + vidId), fillEl = document.getElementById("seek-fill-" + vidId), effDur = getEffectiveVideoDuration(video);
     let cur = isFinite(video.currentTime) ? video.currentTime : 0;
     if (cur >= MAX_VIDEO_DURATION_SEC) { video.currentTime = 0; cur = 0; }
     if (curEl) curEl.textContent = formatVideoTime(cur);
@@ -1237,40 +724,27 @@ setInterval(() => {
 
 function seekVideoFromBar(event, videoId) {
   if (event) event.stopPropagation();
-  const video = document.getElementById(videoId);
-  const bar = document.getElementById("seek-bar-" + videoId);
+  const video = document.getElementById(videoId), bar = document.getElementById("seek-bar-" + videoId);
   if (!video || !bar) return;
-  if (!video.getAttribute("src") && video.dataset.videoSrc) { video.src = video.dataset.videoSrc; video.load(); }
-  else if (video.readyState === 0) video.load();
-  const effDur = getEffectiveVideoDuration(video);
-  if (effDur <= 0) return;
-
-  const rect = bar.getBoundingClientRect();
-  const touchPoint = (event.touches && event.touches[0]) || (event.changedTouches && event.changedTouches[0]);
-  const clientX = touchPoint ? touchPoint.clientX : event.clientX;
+  if (!video.getAttribute("src") && video.dataset.videoSrc) { video.src = video.dataset.videoSrc; video.load(); } else if (video.readyState === 0) video.load();
+  const effDur = getEffectiveVideoDuration(video); if (effDur <= 0) return;
+  const rect = bar.getBoundingClientRect(), touchPoint = (event.touches && event.touches[0]) || (event.changedTouches && event.changedTouches[0]), clientX = touchPoint ? touchPoint.clientX : event.clientX;
   if (typeof clientX !== "number") return;
-
-  const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-  const targetTime = ratio * effDur;
+  const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)), targetTime = ratio * effDur;
   video.currentTime = targetTime;
-
-  const curEl = document.getElementById("time-cur-" + videoId);
-  const fillEl = document.getElementById("seek-fill-" + videoId);
-  if (curEl) curEl.textContent = formatVideoTime(targetTime);
-  if (fillEl) fillEl.style.width = (ratio * 100) + "%";
+  const curEl = document.getElementById("time-cur-" + videoId), fillEl = document.getElementById("seek-fill-" + videoId);
+  if (curEl) curEl.textContent = formatVideoTime(targetTime); if (fillEl) fillEl.style.width = (ratio * 100) + "%";
 }
 
 function insertSixReelAdSlides() {
-  const feed = document.getElementById("reelsFeedContainer");
-  if (!feed) return;
+  const feed = document.getElementById("reelsFeedContainer"); if (!feed) return;
   feed.querySelectorAll(".reel-ad-slide-6").forEach(el => el.remove());
   if (!isFourDaysAdEligible()) return;
   let count = 0;
   Array.from(feed.querySelectorAll(".reel-slide")).forEach((slide) => {
     count++;
     if (count % 6 === 0) {
-      const adSlide = document.createElement("div");
-      adSlide.className = "reel-ad-slide-6";
+      const adSlide = document.createElement("div"); adSlide.className = "reel-ad-slide-6";
       adSlide.style.cssText = "width:100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#0d1017;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center;border-top:1px solid #262a36;border-bottom:1px solid #262a36;gap:12px;";
       adSlide.innerHTML = `<span class="ad-tag-pill" style="font-size:12px;padding:4px 10px;">AD</span><div style="font-size:20px;font-weight:800;color:#fff;">Sponsored Advertisement</div><div style="font-size:13px;color:#9ca3af;max-width:280px;">AppLovin MAX Mediation • Google / Unity / Meta / Liftoff / InMobi</div><div style="font-size:11px;color:#60a5fa;margin-top:6px;">अगली रील देखने के लिए ऊपर स्वाइप करें ↑</div>`;
       slide.insertAdjacentElement("afterend", adSlide);
@@ -1279,44 +753,21 @@ function insertSixReelAdSlides() {
 }
 
 function enforceMaxTwoVideoPreload() {
-  const slides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide"));
-  if (slides.length === 0) return;
-  let activeIdx = slides.findIndex(s => s.dataset.reelId === currentActiveReelId);
-  if (activeIdx < 0) activeIdx = 0;
-
+  const slides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")); if (slides.length === 0) return;
+  let activeIdx = slides.findIndex(s => s.dataset.reelId === currentActiveReelId); if (activeIdx < 0) activeIdx = 0;
   slides.forEach((slide, idx) => {
-    const vid = slide.querySelector("video");
-    if (!vid) return;
+    const vid = slide.querySelector("video"); if (!vid) return;
     const storedSrc = vid.dataset.videoSrc || vid.getAttribute("src") || "";
     if (storedSrc && !vid.dataset.videoSrc) vid.dataset.videoSrc = storedSrc;
-
-    if (idx === activeIdx) {
-      if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) vid.src = vid.dataset.videoSrc;
-      vid.preload = "auto";
-    } else if (idx > activeIdx && idx <= activeIdx + MAX_PRELOAD_VIDEOS) {
-      if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) vid.src = vid.dataset.videoSrc;
-      vid.preload = "metadata";
-    } else {
-      try { vid.pause(); } catch (e) {}
-      if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) vid.src = vid.dataset.videoSrc;
-      vid.preload = "none";
-    }
+    if (idx === activeIdx) { if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) vid.src = vid.dataset.videoSrc; vid.preload = "auto"; }
+    else if (idx > activeIdx && idx <= activeIdx + MAX_PRELOAD_VIDEOS) { if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) vid.src = vid.dataset.videoSrc; vid.preload = "metadata"; }
+    else { try { vid.pause(); } catch (e) {} if (vid.dataset.videoSrc && vid.getAttribute("src") !== vid.dataset.videoSrc) vid.src = vid.dataset.videoSrc; vid.preload = "none"; }
   });
 }
 
 function pauseAllVideosAndMute(exceptVideoId = null) {
   stopRoyaltyFreeAudio();
-  document.querySelectorAll("video").forEach(v => {
-    if (exceptVideoId && v.id === exceptVideoId) return;
-    try { v.pause(); v.muted = true; } catch (e) {}
-  });
-}
-
-function revokeActiveStoryObjectUrl() {
-  if (activeStoryObjectUrl) {
-    try { URL.revokeObjectURL(activeStoryObjectUrl); } catch (e) {}
-    activeStoryObjectUrl = "";
-  }
+  document.querySelectorAll("video").forEach(v => { if (exceptVideoId && v.id === exceptVideoId) return; try { v.pause(); v.muted = true; } catch (e) {} });
 }
 
 function readImageFileAsCompressedDataUrl(file) {
@@ -1327,29 +778,21 @@ function readImageFileAsCompressedDataUrl(file) {
       const img = new Image();
       img.onload = () => {
         try {
-          const maxDim = 900;
-          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const scale = Math.min(1, 900 / Math.max(img.width || 1, img.height || 1));
           const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round((img.width || 400) * scale));
-          canvas.height = Math.max(1, Math.round((img.height || 400) * scale));
+          canvas.width = Math.max(1, Math.round((img.width || 400) * scale)); canvas.height = Math.max(1, Math.round((img.height || 400) * scale));
           canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
           resolve(canvas.toDataURL("image/jpeg", 0.85));
-        } catch (e) {
-          resolve(typeof reader.result === "string" ? reader.result : "");
-        }
+        } catch (e) { resolve(typeof reader.result === "string" ? reader.result : ""); }
       };
       img.onerror = () => resolve(typeof reader.result === "string" ? reader.result : "");
       img.src = reader.result;
     };
-    reader.onerror = () => resolve("");
-    reader.readAsDataURL(file);
+    reader.onerror = () => resolve(""); reader.readAsDataURL(file);
   });
 }
 
-const DB_NAME = "2friend_video_store";
-const STORE_NAME = "uploaded_reels";
-const STORY_STORE_NAME = "saved_stories";
-
+const DB_NAME = "2friend_video_store", STORE_NAME = "uploaded_reels", STORY_STORE_NAME = "saved_stories";
 function openVideoDB() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 2);
@@ -1358,587 +801,26 @@ function openVideoDB() {
       if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME, { keyPath: "id", autoIncrement: true });
       if (!db.objectStoreNames.contains(STORY_STORE_NAME)) db.createObjectStore(STORY_STORE_NAME, { keyPath: "id" });
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
   });
 }
-
-async function saveStoryRecordToDB(record) {
-  try {
-    const db = await openVideoDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORY_STORE_NAME, "readwrite");
-      const req = tx.objectStore(STORY_STORE_NAME).put(record);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {}
-}
-
-async function deleteExpiredStoryFromDB(id) {
-  try {
-    const db = await openVideoDB();
-    db.transaction(STORY_STORE_NAME, "readwrite").objectStore(STORY_STORE_NAME).delete(id);
-  } catch (err) {}
-}
-
-async function loadStoryRecordsFromDB() {
-  try {
-    const db = await openVideoDB();
-    return new Promise((resolve) => {
-      const req = db.transaction(STORY_STORE_NAME, "readonly").objectStore(STORY_STORE_NAME).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => resolve([]);
-    });
-  } catch (err) { return []; }
-}
-
 async function saveVideoToLocalDB(fileBlob, caption, author, audioTrack = "none", audioMode = "both") {
-  try {
-    const db = await openVideoDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      const req = tx.objectStore(STORE_NAME).add({ blob: fileBlob, caption, author: resolvePublicDisplayName(author), audioTrack, audioMode, createdAt: Date.now() });
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {}
+  try { const db = await openVideoDB(); return new Promise((resolve, reject) => { const tx = db.transaction(STORE_NAME, "readwrite"); const req = tx.objectStore(STORE_NAME).add({ blob: fileBlob, caption, author: resolvePublicDisplayName(author), audioTrack, audioMode, createdAt: Date.now() }); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); } catch (err) {}
 }
-
 async function loadSavedVideosFromLocalDB() {
-  try {
-    const db = await openVideoDB();
-    return new Promise((resolve) => {
-      const req = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => resolve([]);
-    });
-  } catch (err) { return []; }
-}
-
-const STORIES_META_KEY = "2friend_circle_stories_meta_v6";
-const SEEN_STORIES_KEY = "2friend_seen_stories_v6";
-const DEFAULT_STORIES = [];
-let storiesList = [];
-let seenStoryIds = new Set();
-
-function isStoryWithin24Hours(story) {
-  if (!story) return false;
-  const created = Number(story.createdAt) || 0;
-  return created > 0 && (Date.now() - created) < STORY_TTL_MS;
-}
-
-function formatStoryRelativeTime(createdAt) {
-  const diffMs = Math.max(0, Date.now() - (Number(createdAt) || Date.now()));
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return "Just now • 24h";
-  if (mins < 60) return `${mins}m ago • 24h`;
-  return `${Math.floor(mins / 60)}h ago • 24h`;
-}
-
-function loadSeenStories() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(SEEN_STORIES_KEY) || "[]");
-    if (Array.isArray(arr)) seenStoryIds = new Set(arr);
-  } catch (e) {}
-}
-
-function markStorySeen(storyId) {
-  if (!storyId) return;
-  seenStoryIds.add(storyId);
-  try { localStorage.setItem(SEEN_STORIES_KEY, JSON.stringify(Array.from(seenStoryIds))); } catch (e) {}
-}
-
-function persistStoriesMetadata() {
-  try {
-    const meta = storiesList.filter(isStoryWithin24Hours).map(s => ({
-      id: s.id,
-      user: resolvePublicDisplayName(s.user),
-      label: resolvePublicDisplayName(s.label),
-      mediaType: s.mediaType || (s.imageDataUrl ? "image" : (s.blob || s.remoteVideoUrl || s.videoUrl ? "video" : "text")),
-      videoUrl: s.remoteVideoUrl || (!s.hasBlob && s.videoUrl && !s.videoUrl.startsWith("blob:") ? s.videoUrl : ""),
-      remoteVideoUrl: s.remoteVideoUrl || "",
-      imageDataUrl: s.imageDataUrl || "",
-      hasBlob: Boolean(s.hasBlob || s.blob),
-      text: s.text || "",
-      isDefault: Boolean(s.isDefault),
-      createdAt: s.createdAt || Date.now()
-    }));
-    localStorage.setItem(STORIES_META_KEY, JSON.stringify(meta));
-  } catch (e) {}
-}
-
-function createFreshStoryPlaybackUrl(story) {
-  revokeActiveStoryObjectUrl();
-  if (!story) return "";
-  if (story.blob instanceof Blob && story.mediaType === "video") {
-    const freshUrl = URL.createObjectURL(story.blob);
-    activeStoryObjectUrl = freshUrl;
-    return freshUrl;
-  }
-  if (story.remoteVideoUrl && !story.remoteVideoUrl.startsWith("blob:")) return story.remoteVideoUrl;
-  if (story.videoUrl && !story.videoUrl.startsWith("blob:")) return story.videoUrl;
-  return "";
-}
-
-async function pruneExpiredStoriesAutomatically() {
-  const dbRecords = await loadStoryRecordsFromDB();
-  for (const rec of dbRecords) {
-    if (rec && rec.id && !isStoryWithin24Hours(rec)) await deleteExpiredStoryFromDB(rec.id);
-  }
-  const beforeLen = storiesList.length;
-  storiesList = storiesList.filter(isStoryWithin24Hours);
-  if (storiesList.length !== beforeLen) { persistStoriesMetadata(); renderStoriesBar(); }
-}
-
-async function initStories() {
-  loadSeenStories();
-  let metaArr = [];
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORIES_META_KEY) || "null");
-    if (Array.isArray(parsed)) metaArr = parsed;
-  } catch (e) {}
-
-  const dbRecords = await loadStoryRecordsFromDB();
-  const dbMap = new Map();
-  for (const rec of dbRecords) {
-    if (!rec || !rec.id) continue;
-    if (!isStoryWithin24Hours(rec)) { await deleteExpiredStoryFromDB(rec.id); continue; }
-    dbMap.set(rec.id, rec);
-  }
-
-  const mergedMap = new Map();
-  metaArr.forEach(m => {
-    if (!m || !m.id || m.id === "story-founder" || m.isDefault || !isStoryWithin24Hours(m)) return;
-    const dbRec = dbMap.get(m.id);
-    const blob = (dbRec && dbRec.blob instanceof Blob) ? dbRec.blob : null;
-    const remoteUrl = (dbRec && dbRec.remoteVideoUrl) || m.remoteVideoUrl || (m.videoUrl && !m.videoUrl.startsWith("blob:") ? m.videoUrl : "");
-    const imageDataUrl = (dbRec && dbRec.imageDataUrl) || m.imageDataUrl || "";
-    const pubUser = resolvePublicDisplayName((dbRec && dbRec.user) || m.user || FOUNDER_DISPLAY_NAME);
-    const detectedType = (dbRec && dbRec.mediaType) || m.mediaType || (imageDataUrl ? "image" : ((blob || remoteUrl) ? "video" : "text"));
-    if (detectedType === "video" && !blob && !remoteUrl && !m.isDefault) return;
-    mergedMap.set(m.id, { id: m.id, user: pubUser, label: pubUser, mediaType: detectedType, blob, hasBlob: Boolean(blob), remoteVideoUrl: remoteUrl, videoUrl: remoteUrl, imageDataUrl, text: (dbRec && typeof dbRec.text === "string") ? dbRec.text : (m.text || ""), isDefault: Boolean(m.isDefault), createdAt: (dbRec && dbRec.createdAt) || m.createdAt || Date.now() });
-  });
-
-  dbMap.forEach((rec, id) => {
-    if (mergedMap.has(id)) return;
-    const blob = rec.blob instanceof Blob ? rec.blob : null;
-    const remoteUrl = rec.remoteVideoUrl || "";
-    const imageDataUrl = rec.imageDataUrl || "";
-    const pubUser = resolvePublicDisplayName(rec.user || FOUNDER_DISPLAY_NAME);
-    const detectedType = rec.mediaType || (imageDataUrl ? "image" : ((blob || remoteUrl) ? "video" : "text"));
-    if (detectedType === "video" && !blob && !remoteUrl) return;
-    mergedMap.set(id, { id: rec.id, user: pubUser, label: pubUser, mediaType: detectedType, blob, hasBlob: Boolean(blob), remoteVideoUrl: remoteUrl, videoUrl: remoteUrl, imageDataUrl, text: rec.text || "", isDefault: false, createdAt: rec.createdAt || Date.now() });
-  });
-
-  const serverRes = await safeWorkerFetch("/api/stories");
-  if (serverRes.ok && serverRes.data && Array.isArray(serverRes.data.stories)) {
-    for (const row of serverRes.data.stories) {
-      if (!row || !row.id || !row.media_url) continue;
-      const createdAt = Number(row.created_at || Date.now());
-      const ext = String(row.r2_key || "").split("?")[0].split(".").pop().toLowerCase();
-      const isImage = ["jpg", "jpeg", "png", "webp"].includes(ext);
-      const pubUser = resolvePublicDisplayName(row.display_name || row.username || FOUNDER_DISPLAY_NAME);
-      mergedMap.set(String(row.id), { id: String(row.id), user: pubUser, label: pubUser, mediaType: isImage ? "image" : "video", blob: null, hasBlob: false, remoteVideoUrl: isImage ? "" : row.media_url, videoUrl: isImage ? "" : row.media_url, imageDataUrl: isImage ? row.media_url : "", text: row.caption || "", isDefault: false, createdAt });
-    }
-  }
-
-  DEFAULT_STORIES.forEach(def => {
-    if (!mergedMap.has(def.id) && isStoryWithin24Hours(def)) mergedMap.set(def.id, { ...def, hasBlob: false, remoteVideoUrl: def.videoUrl || "", blob: null });
-  });
-
-  storiesList = Array.from(mergedMap.values()).filter(isStoryWithin24Hours).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  persistStoriesMetadata();
-  renderStoriesBar();
-  setInterval(pruneExpiredStoriesAutomatically, 60 * 1000);
-}
-
-function renderStoriesBar() {
-  const bar = document.getElementById("storiesBarContainer");
-  if (!bar) return;
-  storiesList = storiesList.filter(isStoryWithin24Hours);
-  const dict = translations[document.getElementById("languageSelect")?.value] || translations.hi;
-  const yourStoryLabel = dict.yourStory || "Your story";
-  bar.innerHTML = "";
-
-  const ownStory = storiesList.find(s => resolvePublicDisplayName(s.user) === loggedInUser && !s.isDefault);
-  const yourItem = document.createElement("div");
-  yourItem.className = "circle-story-item your-story-item";
-  yourItem.onclick = () => {
-    if (ownStory) { const idx = storiesList.indexOf(ownStory); openStoryByIndex(idx >= 0 ? idx : 0); }
-    else openStoryCreator();
-  };
-
-  const yourRing = document.createElement("div");
-  yourRing.className = "circle-story-ring";
-  const yourInner = document.createElement("div");
-  yourInner.className = "circle-story-inner";
-
-  const savedPhoto = getUserAvatarDataUrl(loggedInUser);
-  if (ownStory && ownStory.imageDataUrl) {
-    const img = document.createElement("img"); img.src = ownStory.imageDataUrl; img.alt = yourStoryLabel; yourInner.appendChild(img);
-  } else if (savedPhoto) {
-    const img = document.createElement("img"); img.src = savedPhoto; img.alt = yourStoryLabel; yourInner.appendChild(img);
-  } else {
-    const initDiv = document.createElement("div");
-    initDiv.className = "circle-story-initial";
-    initDiv.textContent = isFounderAccount(loggedInUser) ? "2F" : (loggedInUser.replace(/^@/, "").slice(0, 1).toUpperCase() || "U");
-    yourInner.appendChild(initDiv);
-  }
-
-  const plusBadge = document.createElement("div");
-  plusBadge.className = "circle-story-plus-badge";
-  plusBadge.title = "नई स्टोरी डालें";
-  plusBadge.onclick = (e) => { e.stopPropagation(); openStoryCreator(); };
-  plusBadge.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
-
-  yourRing.appendChild(yourInner);
-  yourRing.appendChild(plusBadge);
-  const yourLabel = document.createElement("div");
-  yourLabel.className = "circle-story-label";
-  yourLabel.textContent = yourStoryLabel;
-  yourItem.appendChild(yourRing);
-  yourItem.appendChild(yourLabel);
-  bar.appendChild(yourItem);
-
-  storiesList.forEach((story, idx) => {
-    if (resolvePublicDisplayName(story.user) === loggedInUser && !story.isDefault) return;
-    const isSeen = seenStoryIds.has(story.id);
-    const item = document.createElement("div");
-    item.className = `circle-story-item ${isSeen ? "seen-story" : ""}`;
-    item.onclick = () => openStoryByIndex(idx);
-
-    const ring = document.createElement("div");
-    ring.className = "circle-story-ring";
-    const inner = document.createElement("div");
-    inner.className = "circle-story-inner";
-
-    if (story.imageDataUrl) {
-      const img = document.createElement("img"); img.src = story.imageDataUrl; img.alt = resolvePublicDisplayName(story.user); inner.appendChild(img);
-    } else if (story.blob instanceof Blob && story.mediaType === "video") {
-      const vid = document.createElement("video"); vid.src = URL.createObjectURL(story.blob); vid.muted = true; vid.playsInline = true; vid.preload = "metadata"; inner.appendChild(vid);
-    } else if (story.text) {
-      const txtThumb = document.createElement("div"); txtThumb.className = "circle-story-text-thumb"; txtThumb.textContent = story.text; inner.appendChild(txtThumb);
-    } else {
-      const initDiv = document.createElement("div"); initDiv.className = "circle-story-initial";
-      const disp = resolvePublicDisplayName(story.user);
-      initDiv.textContent = isFounderAccount(disp) ? "2F" : (disp.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
-      inner.appendChild(initDiv);
-    }
-
-    ring.appendChild(inner);
-    const label = document.createElement("div");
-    label.className = "circle-story-label";
-    label.textContent = resolvePublicDisplayName(story.label || story.user);
-    item.appendChild(ring);
-    item.appendChild(label);
-    bar.appendChild(item);
-
-    if ((idx + 1) % 3 === 0 && isFourDaysAdEligible()) {
-      const adCard = document.createElement("div");
-      adCard.className = "story-inline-ad-card";
-      adCard.innerHTML = `<span class="ad-tag-pill">AD</span><strong style="color:#fff;">AppLovin MAX</strong><span>Google / Unity / InMobi</span>`;
-      bar.appendChild(adCard);
-    }
-  });
-}
-
-function openStoryCreator() {
-  pendingStoryMediaFile = null; pendingStoryMediaType = ""; pendingStoryImageDataUrl = "";
-  const fileInp = document.getElementById("storyMediaInput");
-  const nameEl = document.getElementById("storyVideoFileName");
-  const capEl = document.getElementById("storyCaptionInput");
-  const stEl = document.getElementById("storyCreatorStatus");
-  if (fileInp) fileInp.value = "";
-  if (nameEl) nameEl.textContent = "स्टोरी के लिए फोटो या वीडियो चुनें";
-  if (capEl) capEl.value = "";
-  if (stEl) stEl.textContent = "";
-  document.getElementById("storyCreatorModal")?.classList.add("open");
-}
-
-function closeStoryCreator() { document.getElementById("storyCreatorModal")?.classList.remove("open"); }
-
-function handleStoryMediaSelect(input) {
-  const file = input.files && input.files[0];
-  if (!file) return;
-  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
-    pendingStoryMediaFile = null;
-    pendingStoryMediaType = "";
-    input.value = "";
-    const st = document.getElementById("storyCreatorStatus");
-    if (st) st.textContent = `❌ फ़ाइल ${MAX_UPLOAD_SIZE_MB} MB से बड़ी है। कृपया छोटी फ़ाइल चुनें।`;
-    return;
-  }
-  const isImage = file.type.startsWith("image/") || /\.(jpe?g|png|webp|gif)$/i.test(file.name);
-  pendingStoryMediaFile = file;
-  pendingStoryMediaType = isImage ? "image" : "video";
-  const nameEl = document.getElementById("storyVideoFileName");
-  const st = document.getElementById("storyCreatorStatus");
-  if (nameEl) nameEl.textContent = file.name;
-  if (st) st.textContent = isImage ? "✅ फोटो तैयार (24 घंटे के लिए)" : "✅ वीडियो तैयार (अधिकतम 60s • 50 MB तक • 24 घंटे के लिए)";
-}
-
-async function publishNewStory() {
-  const caption = document.getElementById("storyCaptionInput").value.trim();
-  const statusEl = document.getElementById("storyCreatorStatus");
-  const shareBtn = document.getElementById("storyShareBtnEl");
-  if (!pendingStoryMediaFile && !caption) { statusEl.textContent = "कृपया फोटो, वीडियो या संदेश चुनें/लिखें।"; return; }
-
-  const storyId = "story-" + Date.now();
-  const pubAuthor = resolvePublicDisplayName(loggedInUser);
-  const createdAt = Date.now();
-  let imageDataUrl = "";
-  let remoteVideoUrl = "";
-  if (shareBtn) shareBtn.disabled = true;
-
-  if (pendingStoryMediaFile && pendingStoryMediaType === "image") {
-    statusEl.textContent = "फोटो प्रोसेस हो रही है...";
-    imageDataUrl = await readImageFileAsCompressedDataUrl(pendingStoryMediaFile);
-  }
-
-  const newStory = {
-    id: storyId, user: pubAuthor, label: pubAuthor,
-    mediaType: pendingStoryMediaFile ? pendingStoryMediaType : "text",
-    blob: (pendingStoryMediaFile && pendingStoryMediaType === "video") ? pendingStoryMediaFile : null,
-    hasBlob: Boolean(pendingStoryMediaFile && pendingStoryMediaType === "video"),
-    remoteVideoUrl: "",
-    videoUrl: "",
-    imageDataUrl: pendingStoryMediaType === "image" ? imageDataUrl : "",
-    text: caption || "", isDefault: false, createdAt
-  };
-
-  if (pendingStoryMediaFile) {
-    statusEl.textContent = "Cloudflare R2 पर स्टोरी अपलोड हो रही है...";
-    try {
-      const storyForm = new FormData();
-      storyForm.append("story", pendingStoryMediaFile);
-      storyForm.append("file", pendingStoryMediaFile);
-      storyForm.append("is_story", "1");
-      storyForm.append("type", "story");
-      storyForm.append("caption", caption || "");
-      storyForm.append("display_name", pubAuthor);
-      storyForm.append("username", pubAuthor);
-      const storyRes = await fetch(`${API_BASE}/api/upload-story`, { method: "POST", body: storyForm });
-      if (storyRes.ok) {
-        const storyData = await storyRes.json();
-        const uploadedStoryUrl = (storyData.story && storyData.story.media_url) || storyData.media_url || storyData.video_url || storyData.url || "";
-        if (uploadedStoryUrl) {
-          if (pendingStoryMediaType === "image") newStory.imageDataUrl = uploadedStoryUrl;
-          else {
-            remoteVideoUrl = uploadedStoryUrl;
-            newStory.remoteVideoUrl = remoteVideoUrl;
-            newStory.videoUrl = remoteVideoUrl;
-          }
-        }
-      } else {
-        statusEl.textContent = "⚠️ क्लाउड अपलोड नहीं हो सका, स्टोरी लोकल सेव की गई।";
-      }
-    } catch (e) {
-      statusEl.textContent = "⚠️ क्लाउड अपलोड नहीं हो सका, स्टोरी लोकल सेव की गई।";
-    }
-  }
-
-  await saveStoryRecordToDB({ id: storyId, user: pubAuthor, mediaType: newStory.mediaType, blob: newStory.blob, remoteVideoUrl: newStory.remoteVideoUrl, imageDataUrl: newStory.imageDataUrl, text: newStory.text, createdAt });
-  storiesList.unshift(newStory);
-  persistStoriesMetadata();
-  renderStoriesBar();
-
-  if (shareBtn) shareBtn.disabled = false;
-  closeStoryCreator();
-  const idx = storiesList.findIndex(s => s.id === storyId);
-  openStoryByIndex(idx >= 0 ? idx : 0);
-}
-
-function renderStoryProgressBars(activeIdx) {
-  const row = document.getElementById("storyProgressRow");
-  if (!row) return;
-  row.innerHTML = "";
-  storiesList.forEach((st, i) => {
-    const seg = document.createElement("div"); seg.className = "story-progress-seg";
-    const fill = document.createElement("div"); fill.className = "story-progress-fill"; fill.id = `story-prog-${i}`;
-    fill.style.width = i < activeIdx ? "100%" : (i === activeIdx ? "10%" : "0%");
-    seg.appendChild(fill); row.appendChild(seg);
-  });
-}
-
-function startStoryProgressAnimation(idx, durationMs) {
-  if (storyTimer) { clearInterval(storyTimer); storyTimer = null; }
-  const startTime = Date.now();
-  const total = Math.max(2000, durationMs);
-  storyTimer = setInterval(() => {
-    const elapsed = Date.now() - startTime;
-    const fill = document.getElementById(`story-prog-${idx}`);
-    if (fill) fill.style.width = Math.min(100, (elapsed / total) * 100) + "%";
-    if (elapsed >= total) { clearInterval(storyTimer); storyTimer = null; stepStory(1); }
-  }, 60);
-}
-
-function openStoryByIndex(idx) {
-  if (!storiesList.length) return;
-  exitFeedFullscreen(); pauseAllVideosAndMute();
-  storiesList = storiesList.filter(isStoryWithin24Hours);
-  if (!storiesList.length) { renderStoriesBar(); return; }
-
-  const safeIdx = ((idx % storiesList.length) + storiesList.length) % storiesList.length;
-  const story = storiesList[safeIdx];
-  activeStoryIndex = safeIdx;
-  const sessionId = ++activeStoryPlaybackSession;
-  markStorySeen(story.id); renderStoriesBar();
-
-  const pubAuthor = resolvePublicDisplayName(story.user);
-  document.getElementById("storyModalUser").innerText = pubAuthor;
-  document.getElementById("storyModalTimeAgo").innerText = formatStoryRelativeTime(story.createdAt);
-  const badgeEl = document.getElementById("storyModalBadge");
-  if (badgeEl) {
-    const savedPhoto = getUserAvatarDataUrl(pubAuthor);
-    badgeEl.innerHTML = savedPhoto ? `<img src="${savedPhoto}" alt="${pubAuthor}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">` : (isFounderAccount(pubAuthor) ? "2F" : (pubAuthor.replace(/^@/, "").slice(0, 2).toUpperCase() || "U"));
-  }
-
-  const textEl = document.getElementById("storyModalText");
-  const videoEl = document.getElementById("storyModalVideo");
-  const posterEl = document.getElementById("storyModalPoster");
-  const heartsLayer = document.getElementById("storyHeartsLayer");
-  if (heartsLayer) heartsLayer.innerHTML = "";
-  document.getElementById("storyLikeHeartBtn")?.classList.remove("liked");
-  const replyOverlay = document.getElementById("storyReplyOverlay");
-  const bottomBar = document.getElementById("storyBottomBar");
-  if (replyOverlay) replyOverlay.style.display = "none";
-  if (bottomBar) bottomBar.style.display = "flex";
-
-  renderStoryProgressBars(safeIdx);
-  document.getElementById("storyModal").classList.add("open");
-
-  textEl.innerText = story.text || "";
-  textEl.style.display = story.text ? "block" : "none";
-  videoEl.pause(); videoEl.removeAttribute("src"); videoEl.load(); videoEl.style.display = "none";
-  posterEl.style.display = "none"; posterEl.removeAttribute("src");
-
-  if (story.imageDataUrl) {
-    revokeActiveStoryObjectUrl();
-    posterEl.src = story.imageDataUrl; posterEl.style.display = "block";
-    startStoryProgressAnimation(safeIdx, 6000);
-  } else if (story.mediaType === "video") {
-    const srcToPlay = createFreshStoryPlaybackUrl(story);
-    if (srcToPlay) {
-      videoEl.style.display = "block"; videoEl.muted = false; videoEl.src = srcToPlay; videoEl.load();
-      videoEl.addEventListener("loadedmetadata", () => {
-        if (sessionId !== activeStoryPlaybackSession) return;
-        const durSec = (isFinite(videoEl.duration) && videoEl.duration > 0) ? Math.min(videoEl.duration, MAX_VIDEO_DURATION_SEC) : 15;
-        startStoryProgressAnimation(safeIdx, durSec * 1000);
-      }, { once: true });
-      videoEl.addEventListener("timeupdate", () => { if (sessionId === activeStoryPlaybackSession && videoEl.currentTime >= MAX_VIDEO_DURATION_SEC) stepStory(1); });
-      videoEl.play().catch(() => { videoEl.muted = true; videoEl.play().catch(() => {}); });
-      startStoryProgressAnimation(safeIdx, 15000);
-    } else startStoryProgressAnimation(safeIdx, 5000);
-  } else {
-    revokeActiveStoryObjectUrl();
-    startStoryProgressAnimation(safeIdx, 5500);
-  }
-}
-
-function stepStory(delta) {
-  if (!storiesList.length) return;
-  if (delta > 0 && activeStoryIndex >= storiesList.length - 1) { closeStory(); return; }
-  openStoryByIndex(activeStoryIndex + delta);
-}
-
-function toggleStoryPlayPause() {
-  const videoEl = document.getElementById("storyModalVideo");
-  if (!videoEl || videoEl.style.display === "none") return;
-  if (videoEl.paused) videoEl.play().catch(() => {}); else videoEl.pause();
-}
-
-function sendStoryEmojiBurst(emoji) {
-  const heartsLayer = document.getElementById("storyHeartsLayer");
-  document.getElementById("storyLikeHeartBtn")?.classList.add("liked");
-  if (heartsLayer) {
-    for (let i = 0; i < 4; i++) {
-      const el = document.createElement("div");
-      el.className = "floating-story-heart"; el.textContent = emoji || "❤️";
-      el.style.right = (28 + (i * 14)) + "px";
-      el.style.setProperty("--drift-x", ((i - 1.5) * 18) + "px");
-      el.style.setProperty("--drift-x-end", ((i - 1.5) * 28) + "px");
-      heartsLayer.appendChild(el);
-      setTimeout(() => el.remove(), 1650);
-    }
-  }
-}
-
-function openChatFromStory() {
-  const replyOverlay = document.getElementById("storyReplyOverlay");
-  const bottomBar = document.getElementById("storyBottomBar");
-  const replyInput = document.getElementById("storyReplyInput");
-  const videoEl = document.getElementById("storyModalVideo");
-  if (videoEl && videoEl.style.display !== "none") { try { videoEl.pause(); } catch (e) {} }
-  if (storyTimer) { clearInterval(storyTimer); storyTimer = null; }
-  if (bottomBar) bottomBar.style.display = "none";
-  if (replyOverlay) replyOverlay.style.display = "flex";
-  if (replyInput) { replyInput.value = ""; setTimeout(() => replyInput.focus(), 60); }
-}
-
-function insertEmojiIntoStoryInput(emoji) {
-  const replyInput = document.getElementById("storyReplyInput");
-  if (!replyInput) return;
-  replyInput.value = (replyInput.value || "") + emoji;
-  replyInput.focus();
-}
-
-async function sendStoryTextReply() {
-  const replyInput = document.getElementById("storyReplyInput");
-  const text = replyInput ? replyInput.value.trim() : "";
-  if (!text) return;
-  const story = storiesList[activeStoryIndex];
-  const storyAuthor = resolvePublicDisplayName((story && story.user) || FOUNDER_DISPLAY_NAME);
-  const replyMessage = `Story reply: ${text}`;
-  if (replyInput) replyInput.value = "";
-  closeStory();
-  navigateTab("chat", document.querySelectorAll(".nav-tab")[3]);
-  openIgChatThread(storyAuthor);
-  appendChatBubbleForPartner(storyAuthor, replyMessage, true, true);
-  try { await sendChatMessage(loggedInUser, storyAuthor, replyMessage); } catch (e) {}
-}
-
-function closeStory() {
-  activeStoryPlaybackSession++;
-  if (storyTimer) { clearInterval(storyTimer); storyTimer = null; }
-  const videoEl = document.getElementById("storyModalVideo");
-  const posterEl = document.getElementById("storyModalPoster");
-  if (videoEl) { try { videoEl.pause(); videoEl.removeAttribute("src"); videoEl.load(); } catch (e) {} videoEl.style.display = "none"; }
-  if (posterEl) { posterEl.style.display = "none"; posterEl.removeAttribute("src"); }
-  revokeActiveStoryObjectUrl();
-  const replyOverlay = document.getElementById("storyReplyOverlay");
-  const bottomBar = document.getElementById("storyBottomBar");
-  if (replyOverlay) replyOverlay.style.display = "none";
-  if (bottomBar) bottomBar.style.display = "flex";
-  document.getElementById("storyModal")?.classList.remove("open");
-  syncFeedPlaybackOnScroll();
+  try { const db = await openVideoDB(); return new Promise((resolve) => { const req = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll(); req.onsuccess = () => resolve(req.result || []); req.onerror = () => resolve([]); }); } catch (err) { return []; }
 }
 
 function validateSelectedVideo(input) {
-  const file = input.files[0];
-  if (!file) return;
-  const feedback = document.getElementById("uploadFeedback");
-  const publishBtn = document.getElementById("publishBtn");
-  const previewBox = document.getElementById("uploadPreviewBox");
-  const previewVid = document.getElementById("uploadPreviewVideo");
-  const durBadge = document.getElementById("uploadDurationBadge");
-
+  const file = input.files[0]; if (!file) return;
+  const feedback = document.getElementById("uploadFeedback"), publishBtn = document.getElementById("publishBtn"), previewBox = document.getElementById("uploadPreviewBox"), previewVid = document.getElementById("uploadPreviewVideo"), durBadge = document.getElementById("uploadDurationBadge");
   if (file.size > MAX_UPLOAD_SIZE_BYTES) {
-    pendingVideoFile = null;
-    input.value = "";
-    if (previewBox) previewBox.style.display = "none";
-    feedback.style.color = "#f87171";
-    feedback.innerText = `❌ वीडियो ${MAX_UPLOAD_SIZE_MB} MB से बड़ा है। कृपया छोटा वीडियो चुनें।`;
-    publishBtn.disabled = true;
-    return;
+    pendingVideoFile = null; input.value = ""; if (previewBox) previewBox.style.display = "none";
+    feedback.style.color = "#f87171"; feedback.innerText = `❌ वीडियो ${MAX_UPLOAD_SIZE_MB} MB से बड़ा है। कृपया छोटा वीडियो चुनें।`; publishBtn.disabled = true; return;
   }
-
   if (pendingVideoURL) { URL.revokeObjectURL(pendingVideoURL); pendingVideoURL = null; }
-  const objectUrl = URL.createObjectURL(file);
-  pendingVideoURL = objectUrl;
-  pendingVideoFile = file;
+  const objectUrl = URL.createObjectURL(file); pendingVideoURL = objectUrl; pendingVideoFile = file;
   document.getElementById("selectedFileName").innerText = file.name;
-
   if (previewBox && previewVid) {
     previewBox.style.display = "flex"; previewVid.src = objectUrl; previewVid.muted = false; previewVid.load();
     previewVid.onloadedmetadata = () => {
@@ -1956,250 +838,141 @@ function validateSelectedVideo(input) {
 async function publishVideoToFeed() {
   if (!pendingVideoFile) return;
   stopRoyaltyFreeAudio();
-  const caption = document.getElementById("videoCaptionInput").value.trim() || "2friend Reel #2friend";
-  const trackSelect = document.getElementById("royaltyFreeTrackSelect");
-  const selectedTrack = trackSelect ? trackSelect.value : "none";
-  const feedback = document.getElementById("uploadFeedback");
-  const publishBtn = document.getElementById("publishBtn");
-
-  publishBtn.disabled = true;
-  feedback.style.color = "#4ade80";
-  feedback.innerText = "⏳ Cloudflare R2 पर वीडियो अपलोड हो रहा है...";
-
-  const publicAuthor = resolvePublicDisplayName(loggedInUser);
-  const previewEl = document.getElementById("uploadPreviewVideo");
-  const measuredDuration = (previewEl && isFinite(previewEl.duration) && previewEl.duration > 0) ? Math.min(Math.round(previewEl.duration), MAX_VIDEO_DURATION_SEC) : MAX_VIDEO_DURATION_SEC;
-
-  let finalVideoSrc = pendingVideoURL;
-  let uploadedReelId = "";
+  const caption = document.getElementById("videoCaptionInput").value.trim() || "2friend Reel #2friend", trackSelect = document.getElementById("royaltyFreeTrackSelect"), selectedTrack = trackSelect ? trackSelect.value : "none", feedback = document.getElementById("uploadFeedback"), publishBtn = document.getElementById("publishBtn");
+  publishBtn.disabled = true; feedback.style.color = "#4ade80"; feedback.innerText = "⏳ Cloudflare R2 पर वीडियो अपलोड हो रहा है...";
+  const publicAuthor = resolvePublicDisplayName(loggedInUser), previewEl = document.getElementById("uploadPreviewVideo"), measuredDuration = (previewEl && isFinite(previewEl.duration) && previewEl.duration > 0) ? Math.min(Math.round(previewEl.duration), MAX_VIDEO_DURATION_SEC) : MAX_VIDEO_DURATION_SEC;
+  let finalVideoSrc = pendingVideoURL, uploadedReelId = "";
   try {
     const uploadRes = await uploadVideo(pendingVideoFile, { caption, duration_sec: measuredDuration, resolution: "auto", audioTrack: selectedTrack, audioMode: selectedUploadAudioMixMode });
     const serverUrl = resolvePlayableVideoUrl(uploadRes.url || uploadRes.videoUrl || uploadRes.r2Url || "");
     if (serverUrl) finalVideoSrc = serverUrl;
     uploadedReelId = String(uploadRes.id || uploadRes.reelId || uploadRes.videoId || "");
     if (uploadedReelId) loadedRemoteReelIds.add(uploadedReelId);
-    invalidateServerFeedCache();
-    feedback.innerText = "✅ Cloudflare R2 और D1 में सेव हो गया!";
-  } catch (err) {
-    feedback.style.color = "#facc15";
-    const uploadReason = String(err && err.message ? err.message : "अज्ञात त्रुटि").slice(0, 180);
-    feedback.innerText = `⚠️ वीडियो क्लाउड पर अपलोड नहीं हुआ। यह केवल इस डिवाइस में सेव है। कारण: ${uploadReason}`;
-  }
-
+    invalidateServerFeedCache(); feedback.innerText = "✅ Cloudflare R2 और D1 में सेव हो गया!";
+  } catch (err) { feedback.style.color = "#facc15"; feedback.innerText = `⚠️ वीडियो क्लाउड पर अपलोड नहीं हुआ। यह केवल इस डिवाइस में सेव है। कारण: ${String(err?.message || "अज्ञात त्रुटि").slice(0, 180)}`; }
   await saveVideoToLocalDB(pendingVideoFile, caption, publicAuthor, selectedTrack, selectedUploadAudioMixMode);
   appendVideoSlideToFeed(finalVideoSrc, caption, publicAuthor, true, { reelId: uploadedReelId || ("local-" + Date.now()), audioTrack: selectedTrack, audioMode: selectedUploadAudioMixMode });
   renderProfileScreenForUser(viewingProfileUser || loggedInUser);
-
-  pendingVideoFile = null; pendingVideoURL = null;
-  document.getElementById("videoCaptionInput").value = "";
-  document.getElementById("selectedFileName").innerText = "मोबाइल से वीडियो चुनें";
-  const previewBox = document.getElementById("uploadPreviewBox");
-  const previewVid = document.getElementById("uploadPreviewVideo");
-  if (previewVid) { previewVid.pause(); previewVid.removeAttribute("src"); }
-  if (previewBox) previewBox.style.display = "none";
+  pendingVideoFile = null; pendingVideoURL = null; document.getElementById("videoCaptionInput").value = ""; document.getElementById("selectedFileName").innerText = "मोबाइल से वीडियो चुनें";
+  const previewBox = document.getElementById("uploadPreviewBox"), previewVid = document.getElementById("uploadPreviewVideo");
+  if (previewVid) { previewVid.pause(); previewVid.removeAttribute("src"); } if (previewBox) previewBox.style.display = "none";
   if (trackSelect) { trackSelect.value = "none"; onRoyaltyFreeTrackChange(); }
-
   navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
-  const feed = document.getElementById("reelsFeedContainer");
-  if (feed) feed.scrollTop = 0;
+  const feed = document.getElementById("reelsFeedContainer"); if (feed) feed.scrollTop = 0;
   syncFeedPlaybackOnScroll();
 }
 
 function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, options = {}) {
-  const feed = document.getElementById("reelsFeedContainer");
-  if (!feed) return;
+  const feed = document.getElementById("reelsFeedContainer"); if (!feed) return;
   document.getElementById("reelsFeedEmptyState")?.remove();
   videoCounter++;
-  const vidId = "vid-" + videoCounter;
-  const ctrlId = "ctrl-" + videoCounter;
-  const spkId = "spk-" + videoCounter;
-  const reelId = options.reelId || ("reel-" + videoCounter);
-  const initialLikes = Number(options.likes || 0);
-  const initialComments = Number(options.comments || 0);
-  const persistedLike = getPersistedLikeState(reelId, loggedInUser);
-  const effectiveLiked = persistedLike ? Boolean(persistedLike.liked) : false;
-  const effectiveLikes = persistedLike ? Number(persistedLike.count || 0) : initialLikes;
-  const effectiveComments = Math.max(initialComments, getLocalReelComments(reelId).length);
-  const publicAuthor = resolvePublicDisplayName(author || loggedInUser);
-  const audioTrack = options.audioTrack || "none";
-  const audioMode = options.audioMode || "both";
-  const playableSrc = resolvePlayableVideoUrl(videoSrc);
+  const vidId = "vid-" + videoCounter, ctrlId = "ctrl-" + videoCounter, spkId = "spk-" + videoCounter, reelId = options.reelId || ("reel-" + videoCounter);
+  const persistedLike = getPersistedLikeState(reelId, loggedInUser), effectiveLiked = persistedLike ? Boolean(persistedLike.liked) : false, effectiveLikes = persistedLike ? Number(persistedLike.count || 0) : Number(options.likes || 0);
+  const effectiveComments = Math.max(Number(options.comments || 0), getLocalReelComments(reelId).length), publicAuthor = resolvePublicDisplayName(author || loggedInUser);
+  const audioTrack = options.audioTrack || "none", audioMode = options.audioMode || "both", playableSrc = resolvePlayableVideoUrl(videoSrc);
 
-  const slide = document.createElement("div");
-  slide.className = isFeedFullscreenMode ? "reel-slide tf-slide-fullscreen" : "reel-slide";
+  const slide = document.createElement("div"); slide.className = isFeedFullscreenMode ? "reel-slide tf-slide-fullscreen" : "reel-slide";
   slide.dataset.reelId = reelId; slide.dataset.author = publicAuthor; slide.dataset.audioTrack = audioTrack; slide.dataset.audioMode = audioMode;
 
-  const video = document.createElement("video");
-  video.id = vidId; video.playsInline = true; video.setAttribute("webkit-playsinline", ""); video.setAttribute("playsinline", "");
-  video.loop = true; video.muted = false; video.preload = prepend ? "auto" : "metadata";
-  video.setAttribute("controlsList", "nodownload"); video.disablePictureInPicture = true;
-  video.dataset.videoSrc = playableSrc; video.src = playableSrc;
-  video.addEventListener("click", (e) => handleSingleTapFullscreen(e, vidId, ctrlId, spkId));
+  const video = document.createElement("video"); video.id = vidId; video.playsInline = true; video.setAttribute("webkit-playsinline", ""); video.setAttribute("playsinline", "");
+  video.loop = true; video.muted = false; video.preload = prepend ? "auto" : "metadata"; video.setAttribute("controlsList", "nodownload"); video.disablePictureInPicture = true;
+  video.dataset.videoSrc = playableSrc; video.src = playableSrc; video.addEventListener("click", (e) => handleSingleTapFullscreen(e, vidId, ctrlId, spkId));
 
   const overlay = document.createElement("div"); overlay.className = "center-controls-overlay"; overlay.id = ctrlId; overlay.style.display = "none";
-  const spkBtn = document.createElement("button"); spkBtn.className = "center-speaker-btn"; spkBtn.id = spkId; spkBtn.innerText = "🔊";
-  spkBtn.onclick = (e) => { e.stopPropagation(); toggleMuteOnly(vidId, spkId); };
-  const playBtn = document.createElement("button"); playBtn.className = "center-play-btn"; playBtn.innerText = "▶";
-  playBtn.onclick = (e) => { e.stopPropagation(); togglePlayPauseOnly(vidId, ctrlId, spkId); };
+  const spkBtn = document.createElement("button"); spkBtn.className = "center-speaker-btn"; spkBtn.id = spkId; spkBtn.innerText = "🔊"; spkBtn.onclick = (e) => { e.stopPropagation(); toggleMuteOnly(vidId, spkId); };
+  const playBtn = document.createElement("button"); playBtn.className = "center-play-btn"; playBtn.innerText = "▶"; playBtn.onclick = (e) => { e.stopPropagation(); togglePlayPauseOnly(vidId, ctrlId, spkId); };
   overlay.appendChild(spkBtn); overlay.appendChild(playBtn);
 
   const info = document.createElement("div"); info.className = "reel-bottom-info";
-  const userDiv = document.createElement("div"); userDiv.className = "reel-user";
-  userDiv.appendChild(makeReelAvatar(publicAuthor));
-  const authorSpan = document.createElement("span"); authorSpan.className = "reel-author-link"; authorSpan.textContent = publicAuthor;
-  authorSpan.onclick = (e) => { e.stopPropagation(); openPublicUserProfile(publicAuthor); };
-  const followBtn = document.createElement("button");
-  followBtn.className = "follow-chip";
-  if (publicAuthor === resolvePublicDisplayName(loggedInUser)) {
-    followBtn.style.display = "none";
-  } else {
-    applyFollowButtonUI(followBtn, isFollowingUser(publicAuthor));
-    followBtn.onclick = (e) => { e.stopPropagation(); toggleFollow(followBtn, publicAuthor); };
-  }
+  const userDiv = document.createElement("div"); userDiv.className = "reel-user"; userDiv.appendChild(makeReelAvatar(publicAuthor));
+  const authorSpan = document.createElement("span"); authorSpan.className = "reel-author-link"; authorSpan.textContent = publicAuthor; authorSpan.onclick = (e) => { e.stopPropagation(); openPublicUserProfile(publicAuthor); };
+  const followBtn = document.createElement("button"); followBtn.className = "follow-chip";
+  if (publicAuthor === resolvePublicDisplayName(loggedInUser)) followBtn.style.display = "none";
+  else { applyFollowButtonUI(followBtn, isFollowingUser(publicAuthor)); followBtn.onclick = (e) => { e.stopPropagation(); toggleFollow(followBtn, publicAuthor); }; }
   userDiv.appendChild(authorSpan); userDiv.appendChild(followBtn);
-
   const descDiv = document.createElement("div"); descDiv.className = "reel-desc"; descDiv.textContent = caption;
   info.appendChild(userDiv); info.appendChild(descDiv);
-  if (audioTrack && audioTrack !== "none" && ROYALTY_FREE_CATALOG[audioTrack]) {
-    const musicDiv = document.createElement("div"); musicDiv.className = "reel-music"; musicDiv.textContent = ROYALTY_FREE_CATALOG[audioTrack].label; info.appendChild(musicDiv);
-  }
+  if (audioTrack && audioTrack !== "none" && ROYALTY_FREE_CATALOG[audioTrack]) { const musicDiv = document.createElement("div"); musicDiv.className = "reel-music"; musicDiv.textContent = ROYALTY_FREE_CATALOG[audioTrack].label; info.appendChild(musicDiv); }
 
   const actions = document.createElement("div"); actions.className = "reel-side-actions";
   const makeSide = (btnText, countText, onClick, extraClass = "", id = "", fontSize = "") => {
-    const wrap = document.createElement("div"); wrap.className = "side-btn-wrap";
-    const btn = document.createElement("button"); btn.className = `side-btn ${extraClass}`; if (id) btn.id = id; if (fontSize) btn.style.fontSize = fontSize; btn.innerText = btnText; btn.onclick = onClick;
-    wrap.appendChild(btn);
+    const wrap = document.createElement("div"); wrap.className = "side-btn-wrap"; const btn = document.createElement("button"); btn.className = `side-btn ${extraClass}`; if (id) btn.id = id; if (fontSize) btn.style.fontSize = fontSize; btn.innerText = btnText; btn.onclick = onClick; wrap.appendChild(btn);
     if (countText !== null) { const cnt = document.createElement("span"); cnt.className = "side-count"; cnt.textContent = String(countText); wrap.appendChild(cnt); return { wrap, btn, cnt }; }
     return { wrap, btn };
   };
-
-  const likeObj = makeSide("♥", effectiveLikes, null, effectiveLiked ? "liked" : "");
-  likeObj.btn.onclick = (e) => { e.stopPropagation(); toggleLike(likeObj.btn, likeObj.cnt, reelId); };
-  const cmtObj = makeSide("💬", effectiveComments, null);
-  cmtObj.btn.onclick = (e) => { e.stopPropagation(); openComments(cmtObj.cnt, reelId); };
+  const likeObj = makeSide("♥", effectiveLikes, null, effectiveLiked ? "liked" : ""); likeObj.btn.onclick = (e) => { e.stopPropagation(); toggleLike(likeObj.btn, likeObj.cnt, reelId); };
+  const cmtObj = makeSide("💬", effectiveComments, null); cmtObj.btn.onclick = (e) => { e.stopPropagation(); openComments(cmtObj.cnt, reelId); };
   const bmObj = makeSide("🔖", null, (e) => { e.stopPropagation(); toggleBookmark(bmObj.btn, reelId); }, bookmarkedVideosMap.has(String(reelId)) ? "bookmarked" : "", "bm-btn-" + reelId);
   const shrObj = makeSide("↗", null, (e) => { e.stopPropagation(); shareReel(reelId, vidId); });
   const moreObj = makeSide("⋯", null, (e) => { e.stopPropagation(); openReelOptionsMenu(reelId, publicAuthor, vidId); }, "", "", "20px");
-  actions.appendChild(likeObj.wrap); actions.appendChild(cmtObj.wrap); actions.appendChild(bmObj.wrap); actions.appendChild(shrObj.wrap); actions.appendChild(moreObj.wrap);
+  [likeObj.wrap, cmtObj.wrap, bmObj.wrap, shrObj.wrap, moreObj.wrap].forEach(w => actions.appendChild(w));
 
   const timelineWrap = document.createElement("div"); timelineWrap.className = "reel-timeline-wrap"; timelineWrap.onclick = (e) => e.stopPropagation();
   const timeRow = document.createElement("div"); timeRow.className = "reel-time-row";
   const curTimeSpan = document.createElement("span"); curTimeSpan.id = "time-cur-" + vidId; curTimeSpan.textContent = "00:00";
   const durTimeSpan = document.createElement("span"); durTimeSpan.id = "time-dur-" + vidId; durTimeSpan.textContent = "00:00";
   timeRow.appendChild(curTimeSpan); timeRow.appendChild(durTimeSpan);
-
   const seekBar = document.createElement("div"); seekBar.className = "reel-seek-bar"; seekBar.id = "seek-bar-" + vidId;
   seekBar.onclick = (e) => seekVideoFromBar(e, vidId); seekBar.ontouchstart = (e) => seekVideoFromBar(e, vidId); seekBar.ontouchmove = (e) => seekVideoFromBar(e, vidId);
-  const seekTrack = document.createElement("div"); seekTrack.className = "reel-seek-track";
-  const seekFill = document.createElement("div"); seekFill.className = "reel-seek-fill"; seekFill.id = "seek-fill-" + vidId;
-  const seekThumb = document.createElement("div"); seekThumb.className = "reel-seek-thumb";
-  seekFill.appendChild(seekThumb); seekTrack.appendChild(seekFill); seekBar.appendChild(seekTrack);
-  timelineWrap.appendChild(timeRow); timelineWrap.appendChild(seekBar);
+  const seekTrack = document.createElement("div"); seekTrack.className = "reel-seek-track"; const seekFill = document.createElement("div"); seekFill.className = "reel-seek-fill"; seekFill.id = "seek-fill-" + vidId; const seekThumb = document.createElement("div"); seekThumb.className = "reel-seek-thumb";
+  seekFill.appendChild(seekThumb); seekTrack.appendChild(seekFill); seekBar.appendChild(seekTrack); timelineWrap.appendChild(timeRow); timelineWrap.appendChild(seekBar);
 
   slide.appendChild(video); slide.appendChild(overlay); slide.appendChild(info); slide.appendChild(actions); slide.appendChild(timelineWrap);
   if (prepend && feed.firstChild) feed.insertBefore(slide, feed.firstChild); else feed.appendChild(slide);
 
-  window.twofriendAdmin?.attachFounderVideoDeleteButtons?.();
-  bindVideoTimelineControls(video);
-  applyFourDayAdVisibility();
-  enforceMaxTwoVideoPreload();
+  window.twofriendAdmin?.attachFounderVideoDeleteButtons?.(); bindVideoTimelineControls(video); applyFourDayAdVisibility(); enforceMaxTwoVideoPreload();
 }
 
 function pauseAndMuteOtherVideos(activeVideoId) {
   pauseAllVideosAndMute(activeVideoId);
-  document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => {
-    const v = slide.querySelector("video");
-    const ctrl = slide.querySelector(".center-controls-overlay");
-    if (v && v.id !== activeVideoId && ctrl) ctrl.style.display = "flex";
-  });
+  document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach(slide => { const v = slide.querySelector("video"), ctrl = slide.querySelector(".center-controls-overlay"); if (v && v.id !== activeVideoId && ctrl) ctrl.style.display = "flex"; });
 }
 
 function toggleMuteOnly(videoId, spkId) {
-  const video = document.getElementById(videoId);
-  const spk = document.getElementById(spkId);
-  const slide = video ? video.closest(".reel-slide") : null;
-  if (!video) return;
-  userPrefersMuted = !video.muted;
-  video.muted = userPrefersMuted;
-  if (!video.muted) video.volume = 1.0;
-  if (spk) spk.innerText = video.muted ? "🔇" : "🔊";
-  syncSlideOverlayAudio(slide, video);
+  const video = document.getElementById(videoId), spk = document.getElementById(spkId), slide = video ? video.closest(".reel-slide") : null;
+  if (!video) return; userPrefersMuted = !video.muted; video.muted = userPrefersMuted;
+  if (!video.muted) video.volume = 1.0; if (spk) spk.innerText = video.muted ? "🔇" : "🔊"; syncSlideOverlayAudio(slide, video);
 }
 
 let feedScrollDebounce = null;
 function syncFeedPlaybackOnScroll() {
-  const homeView = document.getElementById("view-home");
-  if (!homeView || !homeView.classList.contains("active")) return;
-  const authScreen = document.getElementById("auth-screen");
-  if (authScreen && authScreen.style.display !== "none") return;
+  if (window.__twoFriendStoryLock) return;
+  const homeView = document.getElementById("view-home"); if (!homeView || !homeView.classList.contains("active")) return;
+  const authScreen = document.getElementById("auth-screen"); if (authScreen && authScreen.style.display !== "none") return;
   if (document.getElementById("storyModal")?.classList.contains("open")) return;
 
-  const feed = document.getElementById("reelsFeedContainer");
-  const slides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide"));
+  const feed = document.getElementById("reelsFeedContainer"), slides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide"));
   if (!feed || slides.length === 0) return;
+  const feedRect = feed.getBoundingClientRect(), feedCenter = feedRect.top + feedRect.height / 2;
+  let bestSlide = slides[0], bestDist = Infinity;
+  slides.forEach(slide => { const rect = slide.getBoundingClientRect(), dist = Math.abs((rect.top + rect.height / 2) - feedCenter); if (dist < bestDist) { bestDist = dist; bestSlide = slide; } });
 
-  const feedRect = feed.getBoundingClientRect();
-  const feedCenter = feedRect.top + feedRect.height / 2;
-  let bestSlide = slides[0];
-  let bestDist = Infinity;
-
-  slides.forEach(slide => {
-    const rect = slide.getBoundingClientRect();
-    const dist = Math.abs((rect.top + rect.height / 2) - feedCenter);
-    if (dist < bestDist) { bestDist = dist; bestSlide = slide; }
-  });
-
-  const activeVideo = bestSlide.querySelector("video");
-  if (!activeVideo) return;
+  const activeVideo = bestSlide.querySelector("video"); if (!activeVideo) return;
   currentActiveReelId = bestSlide.dataset.reelId || currentActiveReelId;
-  enforceMaxTwoVideoPreload();
-  pauseAndMuteOtherVideos(activeVideo.id);
-
-  const activeCtrl = bestSlide.querySelector(".center-controls-overlay");
-  const activeSpk = bestSlide.querySelector(".center-speaker-btn");
-  if (activeVideo.dataset.videoSrc && activeVideo.getAttribute("src") !== activeVideo.dataset.videoSrc) { activeVideo.src = activeVideo.dataset.videoSrc; activeVideo.load(); }
-  else if (activeVideo.readyState === 0) activeVideo.load();
-  activeVideo.muted = userPrefersMuted;
-  if (!activeVideo.muted) activeVideo.volume = 1.0;
-  if (activeSpk) activeSpk.innerText = activeVideo.muted ? "🔇" : "🔊";
-
-  activeVideo.play().then(() => {
-    if (activeCtrl) activeCtrl.style.display = "none";
-    syncSlideOverlayAudio(bestSlide, activeVideo);
-  }).catch(() => {
-    activeVideo.muted = true;
-    if (activeSpk) activeSpk.innerText = "🔇";
+  enforceMaxTwoVideoPreload(); pauseAndMuteOtherVideos(activeVideo.id);
+  const activeCtrl = bestSlide.querySelector(".center-controls-overlay"), activeSpk = bestSlide.querySelector(".center-speaker-btn");
+  if (activeVideo.dataset.videoSrc && activeVideo.getAttribute("src") !== activeVideo.dataset.videoSrc) { activeVideo.src = activeVideo.dataset.videoSrc; activeVideo.load(); } else if (activeVideo.readyState === 0) activeVideo.load();
+  activeVideo.muted = userPrefersMuted; if (!activeVideo.muted) activeVideo.volume = 1.0; if (activeSpk) activeSpk.innerText = activeVideo.muted ? "🔇" : "🔊";
+  activeVideo.play().then(() => { if (activeCtrl) activeCtrl.style.display = "none"; syncSlideOverlayAudio(bestSlide, activeVideo); }).catch(() => {
+    activeVideo.muted = true; if (activeSpk) activeSpk.innerText = "🔇";
     activeVideo.play().then(() => { if (activeCtrl) activeCtrl.style.display = "none"; }).catch(() => { if (activeCtrl) activeCtrl.style.display = "flex"; });
   });
 }
 
 const reelsFeedElSafe = document.getElementById("reelsFeedContainer");
-if (reelsFeedElSafe) {
-  reelsFeedElSafe.addEventListener("scroll", () => {
-    if (feedScrollDebounce) clearTimeout(feedScrollDebounce);
-    feedScrollDebounce = setTimeout(syncFeedPlaybackOnScroll, 80);
-  }, { passive: true });
-}
+if (reelsFeedElSafe) reelsFeedElSafe.addEventListener("scroll", () => { if (feedScrollDebounce) clearTimeout(feedScrollDebounce); feedScrollDebounce = setTimeout(syncFeedPlaybackOnScroll, 80); }, { passive: true });
 
 function toggleLike(btn, cntEl, reelId) {
-  const liked = !btn.classList.contains("liked");
-  btn.classList.toggle("liked", liked);
+  const liked = !btn.classList.contains("liked"); btn.classList.toggle("liked", liked);
   const updated = Math.max(0, liked ? (parseInt(cntEl.innerText, 10) || 0) + 1 : (parseInt(cntEl.innerText, 10) || 0) - 1);
-  cntEl.innerText = String(updated);
-  savePersistedLikeState(reelId, loggedInUser, liked, updated);
-  syncLikeToServer(reelId, liked, updated);
+  cntEl.innerText = String(updated); savePersistedLikeState(reelId, loggedInUser, liked, updated); syncLikeToServer(reelId, liked, updated);
 }
 
 async function openComments(cntEl, reelId) {
-  currentCommentCountEl = cntEl;
-  currentActiveReelId = reelId || "reel-1";
+  currentCommentCountEl = cntEl; currentActiveReelId = reelId || "reel-1";
   const sheet = document.getElementById("commentSheet");
-  if (!sheet.classList.contains("open")) {
-    sheet.classList.add("open");
-    try { window.history.pushState({ twofriendModal: "comments" }, ""); } catch (e) {}
-  }
-  const list = document.getElementById("commentsList");
-  const localComments = getLocalReelComments(currentActiveReelId);
+  if (!sheet.classList.contains("open")) { sheet.classList.add("open"); try { window.history.pushState({ twofriendModal: "comments" }, ""); } catch (e) {} }
+  const list = document.getElementById("commentsList"), localComments = getLocalReelComments(currentActiveReelId);
   list.innerHTML = localComments.length > 0 ? "" : `<div style="color:#9ca3af;">अभी कोई कमेंट नहीं है। पहले कमेंट करें!</div>`;
   if (localComments.length > 0) renderCommentsList(localComments);
   const comments = await fetchReelComments(currentActiveReelId);
@@ -2207,152 +980,73 @@ async function openComments(cntEl, reelId) {
 }
 
 function renderCommentsList(comments) {
-  const list = document.getElementById("commentsList");
-  if (!list) return;
-  list.innerHTML = "";
-  comments.forEach(c => {
-    const div = document.createElement("div");
-    const strong = document.createElement("strong");
-    strong.textContent = `${resolvePublicDisplayName(c.author || "User")}: `;
-    div.appendChild(strong); div.appendChild(document.createTextNode(c.text || ""));
-    list.appendChild(div);
-  });
+  const list = document.getElementById("commentsList"); if (!list) return; list.innerHTML = "";
+  comments.forEach(c => { const div = document.createElement("div"), strong = document.createElement("strong"); strong.textContent = `${resolvePublicDisplayName(c.author || "User")}: `; div.appendChild(strong); div.appendChild(document.createTextNode(c.text || "")); list.appendChild(div); });
 }
 
 function closeComments(fromPopState = false) {
-  const sheet = document.getElementById("commentSheet");
-  if (!sheet || !sheet.classList.contains("open")) return;
+  const sheet = document.getElementById("commentSheet"); if (!sheet || !sheet.classList.contains("open")) return;
   sheet.classList.remove("open");
-  if (!fromPopState && window.history.state && window.history.state.twofriendModal === "comments") {
-    try { window.history.back(); } catch (e) {}
-  }
+  if (!fromPopState && window.history.state && window.history.state.twofriendModal === "comments") { try { window.history.back(); } catch (e) {} }
 }
 
 let _tfHandlingBack = false;
 window.addEventListener("popstate", () => {
-  if (_tfHandlingBack) return;
-  _tfHandlingBack = true;
+  if (_tfHandlingBack) return; _tfHandlingBack = true;
   try {
     if (document.getElementById("commentSheet")?.classList.contains("open")) { closeComments(true); return; }
     if (document.getElementById("storyModal")?.classList.contains("open")) { closeStory(); return; }
     if (document.getElementById("storyCreatorModal")?.classList.contains("open")) { closeStoryCreator(); return; }
-    if (document.getElementById("view-chat")?.classList.contains("active") && document.getElementById("igChatDetailView")?.style.display === "flex") {
-      closeIgChatThread();
-      try { window.history.pushState({ twofriendTab: "chat" }, ""); } catch (e) {}
-      return;
-    }
-    if (isFeedFullscreenMode) {
-      exitFeedFullscreen();
-      try { window.history.pushState({ twofriendTab: openedVideoFromSearch ? "search_video" : "home" }, ""); } catch (e) {}
-      return;
-    }
-    if (openedVideoFromSearch) {
-      openedVideoFromSearch = false;
-      navigateTab("search", document.querySelectorAll(".nav-tab")[1], false, true);
-      try { window.history.pushState({ twofriendTab: "search" }, ""); } catch (e) {}
-      return;
-    }
+    if (document.getElementById("view-chat")?.classList.contains("active") && document.getElementById("igChatDetailView")?.style.display === "flex") { closeIgChatThread(); try { window.history.pushState({ twofriendTab: "chat" }, ""); } catch (e) {} return; }
+    if (isFeedFullscreenMode) { exitFeedFullscreen(); try { window.history.pushState({ twofriendTab: openedVideoFromSearch ? "search_video" : "home" }, ""); } catch (e) {} return; }
+    if (openedVideoFromSearch) { openedVideoFromSearch = false; navigateTab("search", document.querySelectorAll(".nav-tab")[1], false, true); try { window.history.pushState({ twofriendTab: "search" }, ""); } catch (e) {} return; }
     const activeTabEl = document.querySelector(".screen-view.active");
     if (activeTabEl && activeTabEl.id !== "view-home") {
-      if (lastVisitedTab === "profile" && activeTabEl.id === "view-create") {
-        lastVisitedTab = "home";
-        navigateTab("profile", document.querySelectorAll(".nav-tab")[5], false, true);
-        try { window.history.pushState({ twofriendTab: "profile" }, ""); } catch (e) {}
-        return;
-      }
-      navigateTab("home", document.querySelectorAll(".nav-tab")[0], false, true);
-      try { window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
-      return;
+      if (lastVisitedTab === "profile" && activeTabEl.id === "view-create") { lastVisitedTab = "home"; navigateTab("profile", document.querySelectorAll(".nav-tab")[5], false, true); try { window.history.pushState({ twofriendTab: "profile" }, ""); } catch (e) {} return; }
+      navigateTab("home", document.querySelectorAll(".nav-tab")[0], false, true); try { window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {} return;
     }
     try { window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
   } finally { _tfHandlingBack = false; }
 });
 
 async function postComment() {
-  const inp = document.getElementById("commentInput");
-  const text = inp.value.trim();
-  if (!text) return;
-  const authorName = resolvePublicDisplayName(loggedInUser);
-  const list = document.getElementById("commentsList");
-  const div = document.createElement("div");
-  const strong = document.createElement("strong"); strong.textContent = `${authorName}: `;
-  div.appendChild(strong); div.appendChild(document.createTextNode(text));
+  const inp = document.getElementById("commentInput"), text = inp.value.trim(); if (!text) return;
+  const authorName = resolvePublicDisplayName(loggedInUser), list = document.getElementById("commentsList");
+  const div = document.createElement("div"), strong = document.createElement("strong"); strong.textContent = `${authorName}: `; div.appendChild(strong); div.appendChild(document.createTextNode(text));
   list.appendChild(div); list.scrollTop = list.scrollHeight; inp.value = "";
   if (currentCommentCountEl) currentCommentCountEl.innerText = String((parseInt(currentCommentCountEl.innerText, 10) || 0) + 1);
   saveLocalReelComment(currentActiveReelId, authorName, text);
   try { await saveReelComment(currentActiveReelId, authorName, text); } catch (err) {}
 }
 
-let activeChatPartner = FOUNDER_DISPLAY_NAME;
-let igInboxFilterMode = "primary";
+let activeChatPartner = FOUNDER_DISPLAY_NAME, igInboxFilterMode = "primary";
 const chatMessagesByPartner = new Map();
 
 function loadSavedChatMessages() {
-  const saved = read2FriendStorage(CHAT_PERSIST_KEY, {});
-  if (!saved || typeof saved !== "object") return;
+  const saved = read2FriendStorage(CHAT_PERSIST_KEY, {}); if (!saved || typeof saved !== "object") return;
   Object.entries(saved).forEach(([partner, msgs]) => {
     if (!Array.isArray(msgs)) return;
-    const cleanPartner = resolvePublicDisplayName(partner);
-    const merged = [...(chatMessagesByPartner.get(cleanPartner) || [])];
-    msgs.forEach(m => {
-      if (m && m.text && !merged.some(x => x.text === m.text && Boolean(x.isSent) === Boolean(m.isSent))) {
-        merged.push({ text: String(m.text), isSent: Boolean(m.isSent), ts: Number(m.ts || Date.now()) });
-      }
-    });
+    const cleanPartner = resolvePublicDisplayName(partner), merged = [...(chatMessagesByPartner.get(cleanPartner) || [])];
+    msgs.forEach(m => { if (m && m.text && !merged.some(x => x.text === m.text && Boolean(x.isSent) === Boolean(m.isSent))) merged.push({ text: String(m.text), isSent: Boolean(m.isSent), ts: Number(m.ts || Date.now()) }); });
     chatMessagesByPartner.set(cleanPartner, merged);
   });
 }
-
-function persistSavedChatMessages() {
-  const out = {};
-  chatMessagesByPartner.forEach((msgs, partner) => { out[partner] = (msgs || []).slice(-100); });
-  write2FriendStorage(CHAT_PERSIST_KEY, out);
-}
-
-function clearIgInboxSearch() {
-  const inp = document.getElementById("igInboxSearchInput");
-  if (inp) inp.value = "";
-  renderIgChatInbox();
-}
-
-function setIgInboxFilter(mode) {
-  igInboxFilterMode = mode === "all" ? "all" : "primary";
-  document.getElementById("igFilterPrimaryBtn")?.classList.toggle("active", igInboxFilterMode === "primary");
-  document.getElementById("igFilterAllUsersBtn")?.classList.toggle("active", igInboxFilterMode === "all");
-  renderIgChatInbox();
-}
-
-function getUserNoteText(userName) {
-  try { return localStorage.getItem("2friend_note_" + resolvePublicDisplayName(userName)) || ""; } catch (e) { return ""; }
-}
-
-function saveUserNoteText(userName, noteText) {
-  try {
-    const key = "2friend_note_" + resolvePublicDisplayName(userName);
-    if (noteText) localStorage.setItem(key, noteText); else localStorage.removeItem(key);
-  } catch (e) {}
-}
+function persistSavedChatMessages() { const out = {}; chatMessagesByPartner.forEach((msgs, partner) => { out[partner] = (msgs || []).slice(-100); }); write2FriendStorage(CHAT_PERSIST_KEY, out); }
+function clearIgInboxSearch() { const inp = document.getElementById("igInboxSearchInput"); if (inp) inp.value = ""; renderIgChatInbox(); }
+function setIgInboxFilter(mode) { igInboxFilterMode = mode === "all" ? "all" : "primary"; document.getElementById("igFilterPrimaryBtn")?.classList.toggle("active", igInboxFilterMode === "primary"); document.getElementById("igFilterAllUsersBtn")?.classList.toggle("active", igInboxFilterMode === "all"); renderIgChatInbox(); }
+function getUserNoteText(userName) { try { return localStorage.getItem("2friend_note_" + resolvePublicDisplayName(userName)) || ""; } catch (e) { return ""; } }
+function saveUserNoteText(userName, noteText) { try { const key = "2friend_note_" + resolvePublicDisplayName(userName); if (noteText) localStorage.setItem(key, noteText); else localStorage.removeItem(key); } catch (e) {} }
 
 function renderIgChatInbox() {
-  const selfAvatar = document.getElementById("igInboxSelfAvatar");
-  const selfName = document.getElementById("igInboxSelfName");
-  if (selfName) selfName.textContent = resolvePublicDisplayName(loggedInUser);
-  if (selfAvatar) renderProfileAvatarContent(selfAvatar, loggedInUser);
-
-  const qInput = document.getElementById("igInboxSearchInput");
-  const clearBtn = document.getElementById("igInboxSearchClearBtn");
-  const query = (qInput ? qInput.value : "").trim().toLowerCase();
+  const selfAvatar = document.getElementById("igInboxSelfAvatar"), selfName = document.getElementById("igInboxSelfName");
+  if (selfName) selfName.textContent = resolvePublicDisplayName(loggedInUser); if (selfAvatar) renderProfileAvatarContent(selfAvatar, loggedInUser);
+  const qInput = document.getElementById("igInboxSearchInput"), clearBtn = document.getElementById("igInboxSearchClearBtn"), query = (qInput ? qInput.value : "").trim().toLowerCase();
   if (clearBtn) clearBtn.style.display = query ? "inline-flex" : "none";
-
   const stripEl = document.getElementById("igOnlineUsersStrip");
   if (stripEl) {
     stripEl.innerHTML = "";
-    const selfNote = getUserNoteText(loggedInUser) || "Note...";
-    const selfNode = document.createElement("div"); selfNode.className = "ig-online-node";
-    selfNode.onclick = () => {
-      const nextNote = prompt("अपना छोटा Note लिखें (जैसे Busy / Reels / Online):", getUserNoteText(loggedInUser) || "");
-      if (nextNote !== null) { saveUserNoteText(loggedInUser, nextNote.trim().slice(0, 40)); renderIgChatInbox(); }
-    };
+    const selfNote = getUserNoteText(loggedInUser) || "Note...", selfNode = document.createElement("div"); selfNode.className = "ig-online-node";
+    selfNode.onclick = () => { const nextNote = prompt("अपना छोटा Note लिखें (जैसे Busy / Reels / Online):", getUserNoteText(loggedInUser) || ""); if (nextNote !== null) { saveUserNoteText(loggedInUser, nextNote.trim().slice(0, 40)); renderIgChatInbox(); } };
     const bubble = document.createElement("div"); bubble.className = "ig-note-bubble"; bubble.textContent = selfNote;
     const wrap = document.createElement("div"); wrap.className = "ig-circle-avatar-wrap"; renderProfileAvatarContent(wrap, loggedInUser);
     const dot = document.createElement("span"); dot.className = "ig-green-dot"; wrap.appendChild(dot);
@@ -2360,61 +1054,34 @@ function renderIgChatInbox() {
     selfNode.appendChild(bubble); selfNode.appendChild(wrap); selfNode.appendChild(lbl); stripEl.appendChild(selfNode);
 
     let onlineNames = [];
-    try {
-      const map = JSON.parse(localStorage.getItem(PRESENCE_STORAGE_KEY) || "{}");
-      const now = Date.now();
-      onlineNames = Object.values(map).filter(u => u && (now - (u.lastSeen || 0)) <= ONLINE_WINDOW_MS).map(u => resolvePublicDisplayName(u.name)).filter(n => n && n !== resolvePublicDisplayName(loggedInUser));
-    } catch (e) {}
-
+    try { const map = JSON.parse(localStorage.getItem(PRESENCE_STORAGE_KEY) || "{}"); const now = Date.now(); onlineNames = Object.values(map).filter(u => u && (now - (u.lastSeen || 0)) <= ONLINE_WINDOW_MS).map(u => resolvePublicDisplayName(u.name)).filter(n => n && n !== resolvePublicDisplayName(loggedInUser)); } catch (e) {}
     const known = getAllKnownProfiles().map(p => p.name).filter(n => n !== resolvePublicDisplayName(loggedInUser));
     Array.from(new Set([...onlineNames, ...known])).slice(0, 12).forEach(uName => {
       const node = document.createElement("div"); node.className = "ig-online-node"; node.onclick = () => openIgChatThread(uName);
-      const uNote = getUserNoteText(uName);
-      if (uNote) { const nb = document.createElement("div"); nb.className = "ig-note-bubble"; nb.textContent = uNote; node.appendChild(nb); }
+      const uNote = getUserNoteText(uName); if (uNote) { const nb = document.createElement("div"); nb.className = "ig-note-bubble"; nb.textContent = uNote; node.appendChild(nb); }
       const cWrap = document.createElement("div"); cWrap.className = "ig-circle-avatar-wrap"; renderProfileAvatarContent(cWrap, uName);
       const gDot = document.createElement("span"); gDot.className = "ig-green-dot"; cWrap.appendChild(gDot);
       const uLbl = document.createElement("div"); uLbl.className = "ig-online-label"; uLbl.textContent = uName;
       node.appendChild(cWrap); node.appendChild(uLbl); stripEl.appendChild(node);
     });
   }
-
-  const listEl = document.getElementById("igChatThreadsList");
-  if (!listEl) return;
-  listEl.innerHTML = "";
-  const threads = [];
-  const seenPartners = new Set();
-
+  const listEl = document.getElementById("igChatThreadsList"); if (!listEl) return; listEl.innerHTML = "";
+  const threads = [], seenPartners = new Set();
   chatMessagesByPartner.forEach((msgs, partner) => {
-    const clean = resolvePublicDisplayName(partner);
-    if (!clean || clean === resolvePublicDisplayName(loggedInUser) || seenPartners.has(clean)) return;
-    const lastMsg = msgs && msgs.length ? msgs[msgs.length - 1] : null;
-    if (!lastMsg && igInboxFilterMode === "primary") return;
-    seenPartners.add(clean);
-    threads.push({ name: clean, preview: lastMsg ? (lastMsg.isSent ? `You: ${lastMsg.text}` : lastMsg.text) : "Tap to message", ts: lastMsg ? Number(lastMsg.ts || 0) : 0 });
+    const clean = resolvePublicDisplayName(partner); if (!clean || clean === resolvePublicDisplayName(loggedInUser) || seenPartners.has(clean)) return;
+    const lastMsg = msgs && msgs.length ? msgs[msgs.length - 1] : null; if (!lastMsg && igInboxFilterMode === "primary") return;
+    seenPartners.add(clean); threads.push({ name: clean, preview: lastMsg ? (lastMsg.isSent ? `You: ${lastMsg.text}` : lastMsg.text) : "Tap to message", ts: lastMsg ? Number(lastMsg.ts || 0) : 0 });
   });
-
   if (igInboxFilterMode === "all" || threads.length === 0) {
-    getAllKnownProfiles().forEach(p => {
-      const clean = resolvePublicDisplayName(p.name);
-      if (!clean || clean === resolvePublicDisplayName(loggedInUser) || seenPartners.has(clean)) return;
-      seenPartners.add(clean);
-      threads.push({ name: clean, preview: isFounderAccount(clean) ? "Official Founder • 2friend" : "Send a message", ts: 0 });
-    });
+    getAllKnownProfiles().forEach(p => { const clean = resolvePublicDisplayName(p.name); if (!clean || clean === resolvePublicDisplayName(loggedInUser) || seenPartners.has(clean)) return; seenPartners.add(clean); threads.push({ name: clean, preview: isFounderAccount(clean) ? "Official Founder • 2friend" : "Send a message", ts: 0 }); });
   }
-
   threads.sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const filtered = query ? threads.filter(t => t.name.toLowerCase().includes(query) || t.preview.toLowerCase().includes(query)) : threads;
-
-  if (filtered.length === 0) {
-    listEl.innerHTML = `<div style="padding:28px 16px; text-align:center; color:#888; font-size:13px;">अभी कोई चैट नहीं है। ऊपर किसी भी यूज़र पर टैप करके मैसेज भेजें।</div>`;
-    return;
-  }
-
+  if (filtered.length === 0) { listEl.innerHTML = `<div style="padding:28px 16px; text-align:center; color:#888; font-size:13px;">अभी कोई चैट नहीं है। ऊपर किसी भी यूज़र पर टैप करके मैसेज भेजें।</div>`; return; }
   filtered.forEach(t => {
     const row = document.createElement("div"); row.className = "ig-thread-row"; row.onclick = () => openIgChatThread(t.name);
     const av = document.createElement("div"); av.className = "ig-thread-avatar"; renderProfileAvatarContent(av, t.name);
-    const info = document.createElement("div"); info.className = "ig-thread-info";
-    info.innerHTML = `<div class="ig-thread-name">${t.name}</div><div class="ig-thread-preview">${t.preview}</div>`;
+    const info = document.createElement("div"); info.className = "ig-thread-info"; info.innerHTML = `<div class="ig-thread-name">${t.name}</div><div class="ig-thread-preview">${t.preview}</div>`;
     const meta = document.createElement("div"); meta.className = "ig-thread-meta"; meta.textContent = "›";
     row.appendChild(av); row.appendChild(info); row.appendChild(meta); listEl.appendChild(row);
   });
@@ -2422,97 +1089,47 @@ function renderIgChatInbox() {
 
 function openIgChatThread(partnerName) {
   activeChatPartner = resolvePublicDisplayName(partnerName || FOUNDER_DISPLAY_NAME);
-  document.getElementById("igChatInboxView").style.display = "none";
-  document.getElementById("igChatDetailView").style.display = "flex";
-  document.getElementById("igActivePartnerName").textContent = activeChatPartner;
-  renderProfileAvatarContent(document.getElementById("igActivePartnerAvatar"), activeChatPartner);
-  renderChatHistoryForPartner(activeChatPartner);
-  loadChatFromServer();
+  document.getElementById("igChatInboxView").style.display = "none"; document.getElementById("igChatDetailView").style.display = "flex";
+  document.getElementById("igActivePartnerName").textContent = activeChatPartner; renderProfileAvatarContent(document.getElementById("igActivePartnerAvatar"), activeChatPartner);
+  renderChatHistoryForPartner(activeChatPartner); loadChatFromServer();
 }
-
-function closeIgChatThread() {
-  document.getElementById("igChatDetailView").style.display = "none";
-  document.getElementById("igChatInboxView").style.display = "flex";
-  renderIgChatInbox();
-}
-
+function closeIgChatThread() { document.getElementById("igChatDetailView").style.display = "none"; document.getElementById("igChatInboxView").style.display = "flex"; renderIgChatInbox(); }
 function renderChatHistoryForPartner(partnerName) {
-  const box = document.getElementById("chatHistory");
-  if (!box) return;
-  box.innerHTML = "";
-  (chatMessagesByPartner.get(resolvePublicDisplayName(partnerName)) || []).forEach(m => {
-    const div = document.createElement("div");
-    div.className = `msg-bubble ${m.isSent ? "msg-sent" : "msg-received"}`;
-    div.textContent = m.text;
-    box.appendChild(div);
-  });
+  const box = document.getElementById("chatHistory"); if (!box) return; box.innerHTML = "";
+  (chatMessagesByPartner.get(resolvePublicDisplayName(partnerName)) || []).forEach(m => { const div = document.createElement("div"); div.className = `msg-bubble ${m.isSent ? "msg-sent" : "msg-received"}`; div.textContent = m.text; box.appendChild(div); });
   box.scrollTop = box.scrollHeight;
 }
-
 function appendChatBubbleForPartner(partnerName, text, isSent, shouldPersist = true) {
-  const cleanPartner = resolvePublicDisplayName(partnerName || FOUNDER_DISPLAY_NAME);
-  const existing = chatMessagesByPartner.get(cleanPartner) || [];
-  if (!existing.some(m => m.text === text && Boolean(m.isSent) === Boolean(isSent))) {
-    existing.push({ text: String(text), isSent: Boolean(isSent), ts: Date.now() });
-    chatMessagesByPartner.set(cleanPartner, existing);
-    if (shouldPersist) persistSavedChatMessages();
-  }
+  const cleanPartner = resolvePublicDisplayName(partnerName || FOUNDER_DISPLAY_NAME), existing = chatMessagesByPartner.get(cleanPartner) || [];
+  if (!existing.some(m => m.text === text && Boolean(m.isSent) === Boolean(isSent))) { existing.push({ text: String(text), isSent: Boolean(isSent), ts: Date.now() }); chatMessagesByPartner.set(cleanPartner, existing); if (shouldPersist) persistSavedChatMessages(); }
   if (cleanPartner === activeChatPartner && document.getElementById("igChatDetailView")?.style.display === "flex") renderChatHistoryForPartner(cleanPartner);
   if (document.getElementById("view-chat")?.classList.contains("active")) renderIgChatInbox();
 }
-
-async function sendChatMsg() {
-  const inp = document.getElementById("chatTextInput");
-  const text = inp.value.trim();
-  if (!text) return;
-  const partner = resolvePublicDisplayName(activeChatPartner || FOUNDER_DISPLAY_NAME);
-  appendChatBubbleForPartner(partner, text, true, true);
-  inp.value = "";
-  try { await sendChatMessage(loggedInUser, partner, text); } catch (err) {}
-}
-
+async function sendChatMsg() { const inp = document.getElementById("chatTextInput"), text = inp.value.trim(); if (!text) return; const partner = resolvePublicDisplayName(activeChatPartner || FOUNDER_DISPLAY_NAME); appendChatBubbleForPartner(partner, text, true, true); inp.value = ""; try { await sendChatMessage(loggedInUser, partner, text); } catch (err) {} }
 async function loadChatFromServer() {
   const partner = resolvePublicDisplayName(activeChatPartner || FOUNDER_DISPLAY_NAME);
   try {
-    const messages = await fetchChatMessages(loggedInUser, partner);
-    if (!Array.isArray(messages) || messages.length === 0) return;
-    let added = false;
+    const messages = await fetchChatMessages(loggedInUser, partner); if (!Array.isArray(messages) || messages.length === 0) return; let added = false;
     messages.forEach(m => {
-      const text = m.text || m.message || "";
-      if (!text) return;
-      const sender = resolvePublicDisplayName(m.sender || "");
-      const isSent = sender === loggedInUser;
-      const key = `${sender}::${text}`;
-      if (renderedChatKeys.has(key)) return;
-      renderedChatKeys.add(key);
+      const text = m.text || m.message || ""; if (!text) return;
+      const sender = resolvePublicDisplayName(m.sender || ""), isSent = sender === loggedInUser, key = `${sender}::${text}`;
+      if (renderedChatKeys.has(key)) return; renderedChatKeys.add(key);
       const existing = chatMessagesByPartner.get(partner) || [];
-      if (!existing.some(x => x.text === text && Boolean(x.isSent) === isSent)) {
-        existing.push({ text, isSent, ts: Number(m.created_at || m.timestamp || Date.now()) });
-        chatMessagesByPartner.set(partner, existing);
-        added = true;
-      }
+      if (!existing.some(x => x.text === text && Boolean(x.isSent) === isSent)) { existing.push({ text, isSent, ts: Number(m.created_at || m.timestamp || Date.now()) }); chatMessagesByPartner.set(partner, existing); added = true; }
     });
     if (added) { persistSavedChatMessages(); renderChatHistoryForPartner(partner); }
   } catch (err) {}
 }
 
 let notificationsData = [];
-
 function renderNotificationsList() {
-  const container = document.getElementById("notificationsList");
-  const badge = document.getElementById("notifCountBadge");
-  if (!container) return;
+  const container = document.getElementById("notificationsList"), badge = document.getElementById("notifCountBadge"); if (!container) return;
   const unreadCount = notificationsData.filter(n => !n.read).length;
   if (badge) { badge.innerText = String(unreadCount); badge.style.display = unreadCount > 0 ? "block" : "none"; }
   container.innerHTML = `<div class="notif-section-title">New</div>`;
-  if (notificationsData.length === 0) {
-    container.innerHTML += `<div style="padding:24px 16px; text-align:center; color:#888; font-size:12.5px;">अभी कोई नया नोटिफिकेशन नहीं है।</div>`;
-    return;
-  }
+  if (notificationsData.length === 0) { container.innerHTML += `<div style="padding:24px 16px; text-align:center; color:#888; font-size:12.5px;">अभी कोई नया नोटिफिकेशन नहीं है।</div>`; return; }
   notificationsData.forEach(item => {
-    const row = document.createElement("div");
-    row.className = `notif-item ${item.read ? "read" : ""}`;
-    row.onclick = () => { item.read = true; renderNotificationsList(); };
+    const row = document.createElement("div"); row.className = `notif-item ${item.read ? "read" : ""}`; row.onclick = () => { item.read = true; renderNotificationsList(); };
     row.innerHTML = `<div class="notif-avatar-wrap"><div class="notif-avatar">${item.avatar || "2F"}</div><div class="notif-mini-badge">${item.badge || "🔔"}</div></div><div class="notif-content"><div class="notif-text">${item.text}</div><div class="notif-time">${item.time || "अभी"}</div></div>`;
     container.appendChild(row);
   });
@@ -2520,92 +1137,28 @@ function renderNotificationsList() {
 
 async function checkAndSyncPushStatus(OneSignal) {
   try {
-    const isEnabled = Boolean(OneSignal.Notifications.permission);
-    const label = document.getElementById("profileNotifBtnLabel");
-    const btn = document.getElementById("profileNotifToggleBtn");
-    if (label) label.innerText = isEnabled ? "Notifications On" : "Notifications";
-    if (btn) btn.classList.toggle("enabled", isEnabled);
-    if (isEnabled && OneSignal.User?.PushSubscription?.id) {
-      safeWorkerFetch("/api/save-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user: loggedInUser,
-          subscriptionId: OneSignal.User.PushSubscription.id,
-          playerId: OneSignal.User.PushSubscription.id,
-          platform: "web-push"
-        })
-      }).catch(() => {});
-    }
+    const isEnabled = Boolean(OneSignal.Notifications.permission), label = document.getElementById("profileNotifBtnLabel"), btn = document.getElementById("profileNotifToggleBtn");
+    if (label) label.innerText = isEnabled ? "Notifications On" : "Notifications"; if (btn) btn.classList.toggle("enabled", isEnabled);
+    if (isEnabled && OneSignal.User?.PushSubscription?.id) safeWorkerFetch("/api/save-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user: loggedInUser, subscriptionId: OneSignal.User.PushSubscription.id, playerId: OneSignal.User.PushSubscription.id, platform: "web-push" }) }).catch(() => {});
   } catch (err) {}
 }
 
 async function triggerEnableNotificationsFromProfile() {
   if (isFounderAccount(loggedInUser)) {
-    const msg = prompt("सभी 2friend यूज़र्स को भेजने के लिए नोटिफिकेशन मैसेज लिखें:");
-    if (msg === null) return;
-    const cleanMsg = msg.trim();
-    if (!cleanMsg) {
-      showAppToast("कृपया कोई मैसेज लिखें।");
-      return;
-    }
-    const res = await safeWorkerFetch("/api/notifications/broadcast", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "2friend", message: cleanMsg })
-    });
-    if (res.ok) {
-      showAppToast("📢 नोटिफिकेशन सभी यूज़र्स को भेज दिया गया है!");
-    } else {
-      const errDetail = (res.data && res.data.error) ? res.data.error : `Status: ${res.status}`;
-      showAppToast(`⚠️ नोटिफिकेशन फेल (${errDetail})`);
-    }
-    return;
+    const msg = prompt("सभी 2friend यूज़र्स को भेजने के लिए नोटिफिकेशन मैसेज लिखें:"); if (msg === null) return; const cleanMsg = msg.trim();
+    if (!cleanMsg) { showAppToast("कृपया कोई मैसेज लिखें।"); return; }
+    const res = await safeWorkerFetch("/api/notifications/broadcast", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "2friend", message: cleanMsg }) });
+    showAppToast(res.ok ? "📢 नोटिफिकेशन सभी यूज़र्स को भेज दिया गया है!" : `⚠️ नोटिफिकेशन फेल (${res.data?.error || `Status: ${res.status}`})`); return;
   }
-
-  pushPromptRequested = true;
-  if (!window.OneSignalDeferred) return;
+  pushPromptRequested = true; if (!window.OneSignalDeferred) return;
   window.OneSignalDeferred.push(async function(OneSignal) {
-    try {
-      if (OneSignal.Notifications.permission) { await checkAndSyncPushStatus(OneSignal); return; }
-      if (OneSignal.Slidedown?.promptPush) await OneSignal.Slidedown.promptPush();
-      else await OneSignal.Notifications.requestPermission();
-      await checkAndSyncPushStatus(OneSignal);
-    } catch (err) {}
+    try { if (OneSignal.Notifications.permission) { await checkAndSyncPushStatus(OneSignal); return; } if (OneSignal.Slidedown?.promptPush) await OneSignal.Slidedown.promptPush(); else await OneSignal.Notifications.requestPermission(); await checkAndSyncPushStatus(OneSignal); } catch (err) {}
   });
 }
 
 const translations = {
-  hi: {
-    loginSub: "एक बार नाम और पासवर्ड बनाएं, अगली बार अपने-आप खुलेगा", signInTab: "लॉगिन (Sign In)", signUpTab: "नया अकाउंट (Sign Up)",
-    userPlaceholder: "अपना नाम दर्ज करें (जैसे Verender Rawat)", passPlaceholder: "पासवर्ड बनाएं (कम से कम 4 अक्षर)", loginBtn: "अकाउंट बनाएं और शुरू करें",
-    yourStory: "Your story", uploadTitle: "नया वीडियो अपलोड करें", maxDuration: "अधिकतम समय:", maxDurationVal: "1 मिनट (60 सेकंड) — लंबा वीडियो अपने-आप 60s पर सेट होगा",
-    qualityRule: "क्वालिटी सपोर्ट:", qualityRuleVal: "480p / 720p / 1080p (हर मोबाइल वीडियो चलेगा)", pickVideo: "मोबाइल से वीडियो चुनें",
-    videoHint: "कोई भी क्वालिटी या फ़ॉर्मेट • अधिकतम 50 MB • 1 मिनट से लंबा वीडियो 60 सेकंड में चलेगा", captionPlaceholder: "वीडियो का कैप्शन लिखें (#hashtags)...",
-    publishBtn: "Cloudflare R2 पर सेव करें", chatSafetyBtn: "🛡️ Report / Block", chatPlaceholder: "यहाँ संदेश टाइप करें...", sendBtn: "भेजें",
-    notifTitle: "Notifications", enableNotifBtn: "🔔 Enable Push", notifNew: "New", notifBtnLabel: "Notifications", bookmarksBtnLabel: "Bookmarks",
-    postsLabel: "Posts", followersLabel: "Followers", langsLabel: "Languages", savedVideosTitle: "🔖 बुकमार्क किए गए वीडियो (Saved Videos)",
-    noBookmarksYet: "अभी कोई वीडियो बुकमार्क नहीं किया गया है। वीडियो के दाईं तरफ 🔖 दबाएं।", accountSafetyTitle: "🔐 अकाउंट सेटिंग्स और सुरक्षा:",
-    logoutBtn: "लॉगआउट (Log Out)", deleteAccountBtn: "Delete Account", storyModalTitle: "नई स्टोरी डालें (24 घंटे के लिए)",
-    storyPickVideo: "स्टोरी के लिए फोटो या वीडियो चुनें", storyHint: "फोटो या अधिकतम 60 सेकंड का वीडियो • 50 MB तक • 24 घंटे बाद स्वतः हट जाएगी",
-    storyMsgPlaceholder: "या स्टोरी का संदेश लिखें...", storyShareBtn: "स्टोरी शेयर करें", commentsTitle: "Comments (क्लाउड डेटाबेस सिंक)",
-    commentPlaceholder: "कमेंट लिखें...", postBtn: "Post"
-  },
-  en: {
-    loginSub: "Create your name & password once; opens automatically next time", signInTab: "Sign In", signUpTab: "Sign Up",
-    userPlaceholder: "Enter your name (e.g. Verender Rawat)", passPlaceholder: "Create password (min 4 chars)", loginBtn: "Create Account & Start",
-    yourStory: "Your story", uploadTitle: "Upload New Video", maxDuration: "Max Duration:", maxDurationVal: "1 minute (60s) — longer videos cap at 60s",
-    qualityRule: "Quality Support:", qualityRuleVal: "480p / 720p / 1080p (all mobile videos)", pickVideo: "Pick video from mobile",
-    videoHint: "Any quality or format • Max 50 MB • >1 min caps at 60s", captionPlaceholder: "Write video caption (#hashtags)...",
-    publishBtn: "Save to Cloudflare R2", chatSafetyBtn: "🛡️ Report / Block", chatPlaceholder: "Type a message here...", sendBtn: "Send",
-    notifTitle: "Notifications", enableNotifBtn: "🔔 Enable Push", notifNew: "New", notifBtnLabel: "Notifications", bookmarksBtnLabel: "Bookmarks",
-    postsLabel: "Posts", followersLabel: "Followers", langsLabel: "Languages", savedVideosTitle: "🔖 Bookmarked Videos",
-    noBookmarksYet: "No bookmarked videos yet. Tap 🔖 on any video.", accountSafetyTitle: "🔐 Account Settings & Safety:",
-    logoutBtn: "Log Out", deleteAccountBtn: "Delete Account", storyModalTitle: "Add New Story (24h)",
-    storyPickVideo: "Pick photo or video for story", storyHint: "Photo or up to 60s video • Max 50 MB • Auto-deletes in 24h",
-    storyMsgPlaceholder: "Or write a story message...", storyShareBtn: "Share Story", commentsTitle: "Comments (Cloud Sync)",
-    commentPlaceholder: "Write a comment...", postBtn: "Post"
-  }
+  hi: { loginSub: "एक बार नाम और पासवर्ड बनाएं, अगली बार अपने-आप खुलेगा", signInTab: "लॉगिन (Sign In)", signUpTab: "नया अकाउंट (Sign Up)", userPlaceholder: "अपना नाम दर्ज करें (जैसे Verender Rawat)", passPlaceholder: "पासवर्ड बनाएं (कम से कम 4 अक्षर)", loginBtn: "अकाउंट बनाएं और शुरू करें", yourStory: "Your story", uploadTitle: "नया वीडियो अपलोड करें", maxDuration: "अधिकतम समय:", maxDurationVal: "1 मिनट (60 सेकंड) — लंबा वीडियो अपने-आप 60s पर सेट होगा", qualityRule: "क्वालिटी सपोर्ट:", qualityRuleVal: "480p / 720p / 1080p (हर मोबाइल वीडियो चलेगा)", pickVideo: "मोबाइल से वीडियो चुनें", videoHint: "कोई भी क्वालिटी या फ़ॉर्मेट • अधिकतम 50 MB • 1 मिनट से लंबा वीडियो 60 सेकंड में चलेगा", captionPlaceholder: "वीडियो का कैप्शन लिखें (#hashtags)...", publishBtn: "Cloudflare R2 पर सेव करें", chatSafetyBtn: "🛡️ Report / Block", chatPlaceholder: "यहाँ संदेश टाइप करें...", sendBtn: "भेजें", notifTitle: "Notifications", enableNotifBtn: "🔔 Enable Push", notifNew: "New", notifBtnLabel: "Notifications", bookmarksBtnLabel: "Bookmarks", postsLabel: "Posts", followersLabel: "Followers", langsLabel: "Languages", savedVideosTitle: "🔖 बुकमार्क किए गए वीडियो (Saved Videos)", noBookmarksYet: "अभी कोई वीडियो बुकमार्क नहीं किया गया है। वीडियो के दाईं तरफ 🔖 दबाएं।", accountSafetyTitle: "🔐 अकाउंट सेटिंग्स और सुरक्षा:", logoutBtn: "लॉगआउट (Log Out)", deleteAccountBtn: "Delete Account", storyModalTitle: "नई स्टोरी डालें (24 घंटे के लिए)", storyPickVideo: "स्टोरी के लिए फोटो या वीडियो चुनें", storyHint: "फोटो या अधिकतम 60 सेकंड का वीडियो • 50 MB तक • 24 घंटे बाद स्वतः हट जाएगी", storyMsgPlaceholder: "या स्टोरी का संदेश लिखें...", storyShareBtn: "स्टोरी शेयर करें", commentsTitle: "Comments (क्लाउड डेटाबेस सिंक)", commentPlaceholder: "कमेंट लिखें...", postBtn: "Post" },
+  en: { loginSub: "Create your name & password once; opens automatically next time", signInTab: "Sign In", signUpTab: "Sign Up", userPlaceholder: "Enter your name (e.g. Verender Rawat)", passPlaceholder: "Create password (min 4 chars)", loginBtn: "Create Account & Start", yourStory: "Your story", uploadTitle: "Upload New Video", maxDuration: "Max Duration:", maxDurationVal: "1 minute (60s) — longer videos cap at 60s", qualityRule: "Quality Support:", qualityRuleVal: "480p / 720p / 1080p (all mobile videos)", pickVideo: "Pick video from mobile", videoHint: "Any quality or format • Max 50 MB • >1 min caps at 60s", captionPlaceholder: "Write video caption (#hashtags)...", publishBtn: "Save to Cloudflare R2", chatSafetyBtn: "🛡️ Report / Block", chatPlaceholder: "Type a message here...", sendBtn: "Send", notifTitle: "Notifications", enableNotifBtn: "🔔 Enable Push", notifNew: "New", notifBtnLabel: "Notifications", bookmarksBtnLabel: "Bookmarks", postsLabel: "Posts", followersLabel: "Followers", langsLabel: "Languages", savedVideosTitle: "🔖 Bookmarked Videos", noBookmarksYet: "No bookmarked videos yet. Tap 🔖 on any video.", accountSafetyTitle: "🔐 Account Settings & Safety:", logoutBtn: "Log Out", deleteAccountBtn: "Delete Account", storyModalTitle: "Add New Story (24h)", storyPickVideo: "Pick photo or video for story", storyHint: "Photo or up to 60s video • Max 50 MB • Auto-deletes in 24h", storyMsgPlaceholder: "Or write a story message...", storyShareBtn: "Share Story", commentsTitle: "Comments (Cloud Sync)", commentPlaceholder: "Write a comment...", postBtn: "Post" }
 };
 
 function applyLanguage() {
@@ -2614,263 +1167,97 @@ function applyLanguage() {
   const dict = translations[lang] || (lang.startsWith("en") ? translations.en : translations.hi);
   document.querySelectorAll("[data-key]").forEach(el => { const k = el.getAttribute("data-key"); if (dict[k]) el.textContent = dict[k]; });
   document.querySelectorAll("[data-key-placeholder]").forEach(el => { const k = el.getAttribute("data-key-placeholder"); if (dict[k]) el.placeholder = dict[k]; });
-  renderStoriesBar();
+  if (typeof renderStoriesBar === "function") renderStoriesBar();
 }
 
 let lastVisitedTab = "home";
-
 function navigateTab(tabName, btnEl, forceScrollTop = false, fromPopState = false) {
   const currentActive = document.querySelector(".screen-view.active");
-  if (!fromPopState && currentActive && currentActive.id) {
-    const curName = currentActive.id.replace("view-", "");
-    if (curName && curName !== tabName) {
-      lastVisitedTab = curName;
-    }
-  }
+  if (!fromPopState && currentActive && currentActive.id) { const curName = currentActive.id.replace("view-", ""); if (curName && curName !== tabName) lastVisitedTab = curName; }
   if (!fromPopState && tabName !== "home") { try { window.history.pushState({ twofriendTab: tabName, fromTab: lastVisitedTab }, ""); } catch (e) {} }
   if (tabName !== "home") exitFeedFullscreen();
   stopRoyaltyFreeAudio();
-  document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
-  if (btnEl) btnEl.classList.add("active");
-  document.querySelectorAll(".screen-view").forEach(v => v.classList.remove("active"));
-  document.getElementById(`view-${tabName}`)?.classList.add("active");
-
+  document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active")); if (btnEl) btnEl.classList.add("active");
+  document.querySelectorAll(".screen-view").forEach(v => v.classList.remove("active")); document.getElementById(`view-${tabName}`)?.classList.add("active");
   if (tabName === "home") {
     const feed = document.getElementById("reelsFeedContainer");
-    if (forceScrollTop && feed) {
-      feed.scrollTop = 0;
-      feed.querySelectorAll("video").forEach(v => { try { v.currentTime = 0; } catch (e) {} });
-      invalidateServerFeedCache();
-      syncFeedFromD1AndR2().then(() => { applyBlockedAndReportedFilters(); feed.scrollTop = 0; syncFeedPlaybackOnScroll(); }).catch(() => {});
-    }
-    renderStoriesBar(); syncFeedPlaybackOnScroll();
+    if (forceScrollTop && feed) { feed.scrollTop = 0; feed.querySelectorAll("video").forEach(v => { try { v.currentTime = 0; } catch (e) {} }); invalidateServerFeedCache(); syncFeedFromD1AndR2().then(() => { applyBlockedAndReportedFilters(); feed.scrollTop = 0; syncFeedPlaybackOnScroll(); }).catch(() => {}); }
+    if (typeof renderStoriesBar === "function") renderStoriesBar(); syncFeedPlaybackOnScroll();
   } else {
     pauseAllVideosAndMute();
-    if (tabName === "search") renderSearchScreen();
-    else if (tabName === "chat") closeIgChatThread();
-    else if (tabName === "notifications") renderNotificationsList();
-    else if (tabName === "profile") { renderProfileScreenForUser(viewingProfileUser || loggedInUser); renderBookmarkedVideos(); }
+    if (tabName === "search") renderSearchScreen(); else if (tabName === "chat") closeIgChatThread(); else if (tabName === "notifications") renderNotificationsList(); else if (tabName === "profile") { renderProfileScreenForUser(viewingProfileUser || loggedInUser); renderBookmarkedVideos(); }
   }
 }
 
 document.addEventListener("click", (e) => {
-  const tabBtn = e.target.closest(".nav-tab");
-  if (!tabBtn) return;
-  const tabs = Array.from(document.querySelectorAll(".nav-tab"));
-  const idx = tabs.indexOf(tabBtn);
-  const map = ["home", "search", "create", "chat", "notifications", "profile"];
-  if (idx >= 0 && map[idx]) {
-    e.preventDefault();
-    navigateTab(map[idx], tabBtn);
-  }
+  const tabBtn = e.target.closest(".nav-tab"); if (!tabBtn) return;
+  const idx = Array.from(document.querySelectorAll(".nav-tab")).indexOf(tabBtn), map = ["home", "search", "create", "chat", "notifications", "profile"];
+  if (idx >= 0 && map[idx]) { e.preventDefault(); navigateTab(map[idx], tabBtn); }
 });
 
-let activeReelMenuTarget = { reelId: "", author: "", videoId: "" };
-let activeCreatorDashRange = "30d";
-
+let activeReelMenuTarget = { reelId: "", author: "", videoId: "" }, activeCreatorDashRange = "30d";
 function openReelOptionsMenu(reelId, author, videoId = "") {
-  const cleanId = String(reelId || "");
-  const cleanAuthor = resolvePublicDisplayName(author || "");
+  const cleanId = String(reelId || ""), cleanAuthor = resolvePublicDisplayName(author || "");
   activeReelMenuTarget = { reelId: cleanId, author: cleanAuthor, videoId: String(videoId || "") };
-
-  const me = resolvePublicDisplayName(loggedInUser || "User");
-  const isOwner = Boolean(cleanAuthor && cleanAuthor === me);
-  const isFounder = isFounderAccount(me);
-
-  const editBtn = document.getElementById("reelOptEditBtn");
-  const delBtn = document.getElementById("reelOptDeleteBtn");
-  const repBtn = document.getElementById("reelOptReportBtn");
-  const saveBtn = document.getElementById("reelOptSaveBtn");
-
-  if (saveBtn) {
-    saveBtn.textContent = bookmarkedVideosMap.has(cleanId)
-      ? "🔖 Remove from Saved / Bookmarks"
-      : "🔖 Save / Bookmark Reel";
-  }
-  if (editBtn) editBtn.style.display = isOwner ? "block" : "none";
-  if (delBtn) delBtn.style.display = (isOwner || isFounder) ? "block" : "none";
-  if (repBtn) repBtn.style.display = isOwner ? "none" : "block";
-
+  const me = resolvePublicDisplayName(loggedInUser || "User"), isOwner = Boolean(cleanAuthor && cleanAuthor === me), isFounder = isFounderAccount(me);
+  const editBtn = document.getElementById("reelOptEditBtn"), delBtn = document.getElementById("reelOptDeleteBtn"), repBtn = document.getElementById("reelOptReportBtn"), saveBtn = document.getElementById("reelOptSaveBtn");
+  if (saveBtn) saveBtn.textContent = bookmarkedVideosMap.has(cleanId) ? "🔖 Remove from Saved / Bookmarks" : "🔖 Save / Bookmark Reel";
+  if (editBtn) editBtn.style.display = isOwner ? "block" : "none"; if (delBtn) delBtn.style.display = (isOwner || isFounder) ? "block" : "none"; if (repBtn) repBtn.style.display = isOwner ? "none" : "block";
   document.getElementById("reelOptionsSheet")?.classList.add("open");
 }
-
-function closeReelOptionsMenu() {
-  document.getElementById("reelOptionsSheet")?.classList.remove("open");
-}
-
-function reelOptionSave() {
-  const { reelId } = activeReelMenuTarget;
-  closeReelOptionsMenu();
-  if (!reelId) return;
-  const btn = document.getElementById("bm-btn-" + reelId);
-  toggleBookmark(btn, reelId);
-  showAppToast(bookmarkedVideosMap.has(String(reelId)) ? "🔖 वीडियो सेव हो गया है।" : "बुकमार्क से हटाया गया।");
-}
-
+function closeReelOptionsMenu() { document.getElementById("reelOptionsSheet")?.classList.remove("open"); }
+function reelOptionSave() { const { reelId } = activeReelMenuTarget; closeReelOptionsMenu(); if (!reelId) return; toggleBookmark(document.getElementById("bm-btn-" + reelId), reelId); showAppToast(bookmarkedVideosMap.has(String(reelId)) ? "🔖 वीडियो सेव हो गया है।" : "बुकमार्क से हटाया गया।"); }
 function reelOptionEdit() {
-  const { reelId } = activeReelMenuTarget;
-  closeReelOptionsMenu();
-  if (!reelId) return;
-  const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(String(reelId))}"]`);
-  const descEl = slide ? slide.querySelector(".reel-desc") : null;
-  const currentCaption = descEl ? descEl.textContent.trim() : "";
-  const updated = prompt("नया कैप्शन लिखें:", currentCaption);
-  if (updated === null) return;
-  const cleanCaption = updated.trim();
-  if (!cleanCaption) return;
+  const { reelId } = activeReelMenuTarget; closeReelOptionsMenu(); if (!reelId) return;
+  const descEl = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(String(reelId))}"] .reel-desc`);
+  const updated = prompt("नया कैप्शन लिखें:", descEl ? descEl.textContent.trim() : "");
+  if (updated === null) return; const cleanCaption = updated.trim(); if (!cleanCaption) return;
   if (descEl) descEl.textContent = cleanCaption;
-  if (bookmarkedVideosMap.has(String(reelId))) {
-    const item = bookmarkedVideosMap.get(String(reelId));
-    item.caption = cleanCaption;
-    saveBookmarkedVideos();
-  }
+  if (bookmarkedVideosMap.has(String(reelId))) { const item = bookmarkedVideosMap.get(String(reelId)); item.caption = cleanCaption; saveBookmarkedVideos(); }
   showAppToast("✏️ कैप्शन अपडेट हो गया है।");
 }
 
 async function deleteVideoFromEverywhere(reelId, reason = "") {
-  const key = String(reelId || "");
-  if (!key) throw new Error("वीडियो ID नहीं मिली।");
-
+  const key = String(reelId || ""); if (!key) throw new Error("वीडियो ID नहीं मिली।");
   if (!key.startsWith("local-")) {
-    if (!(window.firebaseAuth && window.firebaseAuth.currentUser)) {
-      throw new Error("डिलीट करने से पहले Google से लॉगिन करें।");
-    }
-    const result = await safeWorkerFetch("/api/delete-video", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: key, videoId: key, reelId: key,
-        reason: reason || "User deleted own video",
-        requestedBy: resolvePublicDisplayName(loggedInUser || "User")
-      })
-    });
-    if (!result.ok || !result.data || result.data.ok !== true) {
-      throw new Error(result.data?.error || (result.status ? `Server error: ${result.status}` : "सर्वर से संपर्क नहीं हो पाया।"));
-    }
+    if (!(window.firebaseAuth && window.firebaseAuth.currentUser)) throw new Error("डिलीट करने से पहले Google से लॉगिन करें।");
+    const result = await safeWorkerFetch("/api/delete-video", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: key, videoId: key, reelId: key, reason: reason || "User deleted own video", requestedBy: resolvePublicDisplayName(loggedInUser || "User") }) });
+    if (!result.ok || !result.data || result.data.ok !== true) throw new Error(result.data?.error || (result.status ? `Server error: ${result.status}` : "सर्वर से संपर्क नहीं हो पाया।"));
   }
-
-  if (key.startsWith("local-db-")) {
-    const numericId = Number(key.replace("local-db-", ""));
-    if (Number.isFinite(numericId)) {
-      try {
-        const db = await openVideoDB();
-        db.transaction(STORE_NAME, "readwrite").objectStore(STORE_NAME).delete(numericId);
-      } catch (e) {
-        console.warn("Could not remove local video copy:", e);
-      }
-    }
-  }
-
-  const slide = document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(key)}"]`);
-  if (slide) slide.remove();
+  if (key.startsWith("local-db-")) { const numericId = Number(key.replace("local-db-", "")); if (Number.isFinite(numericId)) { try { const db = await openVideoDB(); db.transaction(STORE_NAME, "readwrite").objectStore(STORE_NAME).delete(numericId); } catch (e) {} } }
+  document.querySelector(`#reelsFeedContainer .reel-slide[data-reel-id="${CSS.escape(key)}"]`)?.remove();
   loadedRemoteReelIds.delete(key);
-  if (bookmarkedVideosMap.has(key)) {
-    bookmarkedVideosMap.delete(key);
-    saveBookmarkedVideos();
-  }
-  invalidateServerFeedCache();
-  insertSixReelAdSlides();
-  renderProfileScreenForUser(viewingProfileUser || loggedInUser);
-  if (document.getElementById("view-search")?.classList.contains("active")) renderSearchScreen();
-  syncFeedPlaybackOnScroll();
+  if (bookmarkedVideosMap.has(key)) { bookmarkedVideosMap.delete(key); saveBookmarkedVideos(); }
+  invalidateServerFeedCache(); insertSixReelAdSlides(); renderProfileScreenForUser(viewingProfileUser || loggedInUser);
+  if (document.getElementById("view-search")?.classList.contains("active")) renderSearchScreen(); syncFeedPlaybackOnScroll();
 }
 
-async function reelOptionDelete() {
-  const { reelId } = activeReelMenuTarget;
-  closeReelOptionsMenu();
-  if (!reelId) return;
-  const ok = confirm("क्या आप अपना यह वीडियो हमेशा के लिए डिलीट करना चाहते हैं? यह हर जगह से हट जाएगा।");
-  if (!ok) return;
-  try {
-    await deleteVideoFromEverywhere(reelId, "Deleted by owner/founder via 3-dot menu");
-    showAppToast("🗑️ वीडियो सर्वर से डिलीट हो गया है।");
-  } catch (err) {
-    showAppToast("वीडियो डिलीट नहीं हुआ: " + String(err?.message || "कृपया फिर प्रयास करें।").slice(0, 120));
-  }
-}
-
-function reelOptionReport() {
-  const { reelId, author } = activeReelMenuTarget;
-  closeReelOptionsMenu();
-  openSafetyMenu(reelId, author);
-}
-
-function openCreatorDashboardModal() {
-  renderCreatorDashboardStats();
-  document.getElementById("creatorDashboardModal")?.classList.add("open");
-}
-
-function closeCreatorDashboardModal() {
-  document.getElementById("creatorDashboardModal")?.classList.remove("open");
-}
-
-function setCreatorDashboardRange(range) {
-  activeCreatorDashRange = range || "30d";
-  document.getElementById("cdFilter30Btn")?.classList.toggle("active", activeCreatorDashRange === "30d");
-  document.getElementById("cdFilter7Btn")?.classList.toggle("active", activeCreatorDashRange === "7d");
-  document.getElementById("cdFilterTodayBtn")?.classList.toggle("active", activeCreatorDashRange === "today");
-  renderCreatorDashboardStats();
-}
+async function reelOptionDelete() { const { reelId } = activeReelMenuTarget; closeReelOptionsMenu(); if (!reelId || !confirm("क्या आप अपना यह वीडियो हमेशा के लिए डिलीट करना चाहते हैं? यह हर जगह से हट जाएगा।")) return; try { await deleteVideoFromEverywhere(reelId, "Deleted by owner/founder via 3-dot menu"); showAppToast("🗑️ वीडियो सर्वर से डिलीट हो गया है।"); } catch (err) { showAppToast("वीडियो डिलीट नहीं हुआ: " + String(err?.message || "कृपया फिर प्रयास करें।").slice(0, 120)); } }
+function reelOptionReport() { const { reelId, author } = activeReelMenuTarget; closeReelOptionsMenu(); openSafetyMenu(reelId, author); }
+function openCreatorDashboardModal() { renderCreatorDashboardStats(); document.getElementById("creatorDashboardModal")?.classList.add("open"); }
+function closeCreatorDashboardModal() { document.getElementById("creatorDashboardModal")?.classList.remove("open"); }
+function setCreatorDashboardRange(range) { activeCreatorDashRange = range || "30d"; document.getElementById("cdFilter30Btn")?.classList.toggle("active", activeCreatorDashRange === "30d"); document.getElementById("cdFilter7Btn")?.classList.toggle("active", activeCreatorDashRange === "7d"); document.getElementById("cdFilterTodayBtn")?.classList.toggle("active", activeCreatorDashRange === "today"); renderCreatorDashboardStats(); }
 
 function renderCreatorDashboardStats() {
-  const profileOwner = resolvePublicDisplayName(viewingProfileUser || loggedInUser || "User");
-  const userSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")).filter(
-    s => resolvePublicDisplayName(s.dataset.author || "") === profileOwner
-  );
-
-  let totalLikes = 0;
-  let totalComments = 0;
-  userSlides.forEach(s => {
-    const counts = s.querySelectorAll(".side-count");
-    if (counts[0]) totalLikes += parseInt(counts[0].textContent, 10) || 0;
-    if (counts[1]) totalComments += parseInt(counts[1].textContent, 10) || 0;
-  });
-
-  const followers = getFollowerCountForAuthor(profileOwner);
-  const viewsEl = document.getElementById("cdViewsCount");
-  const likesEl = document.getElementById("cdLikesCount");
-  const followsEl = document.getElementById("cdFollowsCount");
-  const vidsEl = document.getElementById("cdVideosCount");
-  const latestBox = document.getElementById("cdLatestPostBox");
-
-  if (viewsEl) viewsEl.textContent = String(totalLikes + totalComments);
-  if (likesEl) likesEl.textContent = String(totalLikes);
-  if (followsEl) followsEl.textContent = String(followers);
-  if (vidsEl) vidsEl.textContent = String(userSlides.length);
-
+  const profileOwner = resolvePublicDisplayName(viewingProfileUser || loggedInUser || "User"), userSlides = Array.from(document.querySelectorAll("#reelsFeedContainer .reel-slide")).filter(s => resolvePublicDisplayName(s.dataset.author || "") === profileOwner);
+  let totalLikes = 0, totalComments = 0;
+  userSlides.forEach(s => { const counts = s.querySelectorAll(".side-count"); if (counts[0]) totalLikes += parseInt(counts[0].textContent, 10) || 0; if (counts[1]) totalComments += parseInt(counts[1].textContent, 10) || 0; });
+  const viewsEl = document.getElementById("cdViewsCount"), likesEl = document.getElementById("cdLikesCount"), followsEl = document.getElementById("cdFollowsCount"), vidsEl = document.getElementById("cdVideosCount"), latestBox = document.getElementById("cdLatestPostBox");
+  if (viewsEl) viewsEl.textContent = String(totalLikes + totalComments); if (likesEl) likesEl.textContent = String(totalLikes); if (followsEl) followsEl.textContent = String(getFollowerCountForAuthor(profileOwner)); if (vidsEl) vidsEl.textContent = String(userSlides.length);
   if (latestBox) {
-    if (userSlides.length === 0) {
-      latestBox.innerHTML = "अभी कोई नया वीडियो उपलब्ध नहीं है।";
-    } else {
-      const latest = userSlides[0];
-      const desc = latest.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video";
-      const counts = latest.querySelectorAll(".side-count");
-      const lCount = counts[0] ? (parseInt(counts[0].textContent, 10) || 0) : 0;
-      const cCount = counts[1] ? (parseInt(counts[1].textContent, 10) || 0) : 0;
-      latestBox.innerHTML = `<div style="font-weight:700; color:#fff; margin-bottom:4px;">${desc}</div><div style="font-size:11.5px; color:#9ca3af;">❤️ ${lCount} Likes &nbsp;•&nbsp; 💬 ${cCount} Comments</div>`;
-    }
+    if (userSlides.length === 0) latestBox.innerHTML = "अभी कोई नया वीडियो उपलब्ध नहीं है।";
+    else { const latest = userSlides[0], desc = latest.querySelector(".reel-desc")?.textContent?.trim() || "2friend Video", counts = latest.querySelectorAll(".side-count"); latestBox.innerHTML = `<div style="font-weight:700; color:#fff; margin-bottom:4px;">${desc}</div><div style="font-size:11.5px; color:#9ca3af;">❤️ ${counts[0] ? (parseInt(counts[0].textContent, 10) || 0) : 0} Likes &nbsp;•&nbsp; 💬 ${counts[1] ? (parseInt(counts[1].textContent, 10) || 0) : 0} Comments</div>`; }
   }
 }
 
 function bindAppFirebaseSessionSync() {
   if (appAuthListenerBound) return;
   const auth = typeof ensureFirebaseAuthReady === "function" ? ensureFirebaseAuthReady() : window.firebaseAuth;
-  if (!auth || typeof auth.onAuthStateChanged !== "function") return;
-  appAuthListenerBound = true;
-
+  if (!auth || typeof auth.onAuthStateChanged !== "function") return; appAuthListenerBound = true;
   auth.onAuthStateChanged(async (firebaseUser) => {
     const authScreen = document.getElementById("auth-screen");
-    if (firebaseUser) {
-      const rawName = firebaseUser.displayName || firebaseUser.email || "User";
-      const publicName = typeof resolvePublicDisplayName === "function"
-        ? resolvePublicDisplayName(rawName, firebaseUser)
-        : rawName;
-      if (authScreen && authScreen.style.display !== "none") {
-        await completeLoginSession(publicName);
-      }
-    } else if (authScreen) {
-      authScreen.style.display = "flex";
-    }
+    if (firebaseUser) { const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(firebaseUser.displayName || firebaseUser.email || "User", firebaseUser) : (firebaseUser.displayName || firebaseUser.email || "User"); if (authScreen && authScreen.style.display !== "none") await completeLoginSession(publicName); }
+    else if (authScreen) authScreen.style.display = "flex";
   });
 }
 
@@ -2881,49 +1268,22 @@ function bindAppFirebaseSessionSync() {
   try { loadSavedChatMessages(); } catch (e) {}
   try { window.twofriendAdmin?.loadFounderRewardsState?.(); } catch (e) {}
   try { applyFourDayAdVisibility(); } catch (e) {}
-
   try { document.querySelector('#reelsFeedContainer .reel-slide[data-reel-id="reel-1"]')?.remove(); } catch (e) {}
-  try { await initStories(); } catch (e) {}
+  try { if (typeof initStories === "function") await initStories(); } catch (e) {}
   try { renderNotificationsList(); } catch (e) {}
   try { bindAppFirebaseSessionSync(); } catch (e) {}
 
-  const authScreen = document.getElementById("auth-screen");
-  const currentUser = window.firebaseAuth?.currentUser;
-  if (currentUser) {
-    try {
-      const rawName = currentUser.displayName || currentUser.email || "User";
-      const publicName = typeof resolvePublicDisplayName === "function"
-        ? resolvePublicDisplayName(rawName, currentUser)
-        : rawName;
-      await completeLoginSession(publicName);
-    } catch (e) {}
-  } else if (authScreen) {
-    authScreen.style.display = "flex";
-  }
+  const authScreen = document.getElementById("auth-screen"), currentUser = window.firebaseAuth?.currentUser;
+  if (currentUser) { try { const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(currentUser.displayName || currentUser.email || "User", currentUser) : (currentUser.displayName || currentUser.email || "User"); await completeLoginSession(publicName); } catch (e) {} }
+  else if (authScreen) authScreen.style.display = "flex";
 
-  try {
-    const displayUserEl = document.getElementById("displayUser");
-    if (displayUserEl) displayUserEl.innerText = loggedInUser;
-    renderProfileScreenForUser(loggedInUser);
-    renderStoriesBar();
-  } catch (e) {}
+  try { const displayUserEl = document.getElementById("displayUser"); if (displayUserEl) displayUserEl.innerText = loggedInUser; renderProfileScreenForUser(loggedInUser); if (typeof renderStoriesBar === "function") renderStoriesBar(); } catch (e) {}
 
   try {
     const savedVideos = await loadSavedVideosFromLocalDB();
     if (savedVideos && savedVideos.length > 0) {
-      // Newest-first order for local videos
       savedVideos.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      [...savedVideos].reverse().forEach((v, idx) => {
-        if (v.blob) {
-          appendVideoSlideToFeed(
-            URL.createObjectURL(v.blob),
-            v.caption || "2friend Video",
-            resolvePublicDisplayName(v.author || loggedInUser),
-            true,
-            { reelId: "local-db-" + (v.id || idx), audioTrack: v.audioTrack || "none", audioMode: v.audioMode || "both" }
-          );
-        }
-      });
+      [...savedVideos].reverse().forEach((v, idx) => { if (v.blob) appendVideoSlideToFeed(URL.createObjectURL(v.blob), v.caption || "2friend Video", resolvePublicDisplayName(v.author || loggedInUser), true, { reelId: "local-db-" + (v.id || idx), audioTrack: v.audioTrack || "none", audioMode: v.audioMode || "both" }); });
     }
   } catch (e) {}
 
@@ -2932,8 +1292,7 @@ function bindAppFirebaseSessionSync() {
   try { enforceFounderDisplayLock(); } catch (e) {}
   try { renderProfileScreenForUser(viewingProfileUser || loggedInUser); } catch (e) {}
 
-  const feed = document.getElementById("reelsFeedContainer");
-  if (feed) feed.scrollTop = 0;
+  const feed = document.getElementById("reelsFeedContainer"); if (feed) feed.scrollTop = 0;
   try { syncFeedPlaybackOnScroll(); } catch (e) {}
   try { window.history.replaceState({ twofriendTab: "home" }, ""); window.history.pushState({ twofriendTab: "home" }, ""); } catch (e) {}
   if (isFounderAccount(loggedInUser)) window.twofriendAdmin?.syncTop6FromServer?.();
