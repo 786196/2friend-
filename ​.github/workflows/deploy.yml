@@ -17,17 +17,21 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Stamp auto version on index.html and sw.js
+        env:
+          BUILD_VER: v4.${{ github.run_number }}
         run: |
-          BUILD_VER="v4.${{ github.run_number }}"
           echo "Building version: $BUILD_VER"
-
           python3 - <<'PY'
           import os, re
+
           ver = os.environ["BUILD_VER"]
 
           if os.path.exists("index.html"):
@@ -51,14 +55,14 @@ jobs:
 
               if "navigator.serviceWorker" not in html:
                   sw_snippet = f"""
-  <script>
-    if ("serviceWorker" in navigator) {{
-      window.addEventListener("load", () => {{
-        navigator.serviceWorker.register("./sw.js?v={ver}").catch(() => {{}});
-      }});
-    }}
-  </script>
-</body>"""
+            <script>
+              if ("serviceWorker" in navigator) {{
+                window.addEventListener("load", () => {{
+                  navigator.serviceWorker.register("./sw.js?v={ver}").catch(() => {{}});
+                }});
+              }}
+            </script>
+          </body>"""
                   html = html.replace("</body>", sw_snippet, 1)
 
               with open("index.html", "w", encoding="utf-8") as f:
@@ -71,8 +75,6 @@ jobs:
               with open("sw.js", "w", encoding="utf-8") as f:
                   f.write(sw)
           PY
-        env:
-          BUILD_VER: v4.${{ github.run_number }}
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -82,4 +84,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
