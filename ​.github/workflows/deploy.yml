@@ -30,52 +30,22 @@ jobs:
           BUILD_VER: v4.${{ github.run_number }}
         run: |
           echo "Building version: $BUILD_VER"
-          python3 - <<'PY'
+          python3 -c '
           import os, re
-
           ver = os.environ["BUILD_VER"]
-
+          assets = ["styles.css","core.js","app-social.js","story.js","app.js","app-admin.js","manifest.json"]
           if os.path.exists("index.html"):
-              with open("index.html", "r", encoding="utf-8") as f:
-                  html = f.read()
-
-              for asset in [
-                  "styles.css",
-                  "core.js",
-                  "app-social.js",
-                  "story.js",
-                  "app.js",
-                  "app-admin.js",
-                  "manifest.json",
-              ]:
-                  html = re.sub(
-                      rf'({re.escape(asset)})(?:\?v=[^"\']*)?',
-                      rf'\1?v={ver}',
-                      html,
-                  )
-
-              if "navigator.serviceWorker" not in html:
-                  sw_snippet = f"""
-            <script>
-              if ("serviceWorker" in navigator) {{
-                window.addEventListener("load", () => {{
-                  navigator.serviceWorker.register("./sw.js?v={ver}").catch(() => {{}});
-                }});
-              }}
-            </script>
-          </body>"""
-                  html = html.replace("</body>", sw_snippet, 1)
-
-              with open("index.html", "w", encoding="utf-8") as f:
-                  f.write(html)
-
+              s = open("index.html", encoding="utf-8").read()
+              for a in assets:
+                  s = re.sub(rf"({re.escape(a)})(?:\?v=[^\"'\'']*)?", rf"\1?v={ver}", s)
+              if "navigator.serviceWorker" not in s:
+                  tag = f"<script>if(\"serviceWorker\" in navigator){{window.addEventListener(\"load\",()=>{{navigator.serviceWorker.register(\"./sw.js?v={ver}\").catch(()=>{{}});}});}}</script></body>"
+                  s = s.replace("</body>", tag, 1)
+              open("index.html", "w", encoding="utf-8").write(s)
           if os.path.exists("sw.js"):
-              with open("sw.js", "r", encoding="utf-8") as f:
-                  sw = f.read()
-              sw = sw.replace("__BUILD_VER__", ver)
-              with open("sw.js", "w", encoding="utf-8") as f:
-                  f.write(sw)
-          PY
+              sw = open("sw.js", encoding="utf-8").read().replace("__BUILD_VER__", ver)
+              open("sw.js", "w", encoding="utf-8").write(sw)
+          '
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
