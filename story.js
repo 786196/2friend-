@@ -17,19 +17,31 @@
     : (window.WORKER_BASE_URL || "https://still-star-01fc.sanchirawat786.workers.dev");
 
   window.storiesList = Array.isArray(window.storiesList) ? window.storiesList : [];
+  window.storyReplyReturnActive = Boolean(window.storyReplyReturnActive);
+
   let seenStoryIds = new Set();
   let storyTimer = null;
   let activeStoryIndex = -1;
   let lastStoryIndexFromReply = -1;
-  let storyReplyReturnActive = false;
   let activeStoryPlaybackSession = 0;
   let activeStoryObjectUrl = "";
+  const barThumbnailUrls = new Set();
   let pendingStoryMediaFile = null;
   let pendingStoryMediaType = "";
-  let pendingStoryImageDataUrl = "";
   let pruneIntervalBound = false;
   let domInjected = false;
-  let popstateBound = false;
+
+  function setStoryReplyReturn(active, idx = -1) {
+    lastStoryIndexFromReply = active ? idx : -1;
+    window.storyReplyReturnActive = Boolean(active && idx >= 0);
+  }
+
+  function clearBarThumbnailUrls() {
+    barThumbnailUrls.forEach((url) => {
+      try { URL.revokeObjectURL(url); } catch (_) {}
+    });
+    barThumbnailUrls.clear();
+  }
 
   function injectStoryStylesAndModals() {
     if (domInjected) return;
@@ -330,15 +342,6 @@
       viewer.onclick = () => closeStory();
       document.body.appendChild(viewer);
     }
-
-    if (!popstateBound) {
-      popstateBound = true;
-      window.addEventListener("popstate", () => {
-        if (storyReplyReturnActive && lastStoryIndexFromReply >= 0) {
-          reopenStoryAfterReply();
-        }
-      });
-    }
   }
 
   function currentUserName() {
@@ -578,6 +581,7 @@
 
   function renderStoriesBar() {
     injectStoryStylesAndModals();
+    clearBarThumbnailUrls();
     const bar = document.getElementById("storiesBarContainer");
     if (!bar) return;
     window.storiesList = window.storiesList.filter(isStoryWithin24Hours);
@@ -643,7 +647,9 @@
       if (story.imageDataUrl) {
         const img = document.createElement("img"); img.src = story.imageDataUrl; img.alt = story.user; inner.appendChild(img);
       } else if (story.blob instanceof Blob && story.mediaType === "video") {
-        const vid = document.createElement("video"); vid.src = URL.createObjectURL(story.blob); vid.muted = true; vid.playsInline = true; vid.preload = "metadata"; inner.appendChild(vid);
+        const thumbUrl = URL.createObjectURL(story.blob);
+        barThumbnailUrls.add(thumbUrl);
+        const vid = document.createElement("video"); vid.src = thumbUrl; vid.muted = true; vid.playsInline = true; vid.preload = "metadata"; inner.appendChild(vid);
       } else if (story.text) {
         const txtThumb = document.createElement("div"); txtThumb.className = "circle-story-text-thumb"; txtThumb.textContent = story.text; inner.appendChild(txtThumb);
       } else {
@@ -672,7 +678,7 @@
   function openStoryCreator() {
     injectStoryStylesAndModals();
     lockStoryAudioKillSwitch();
-    pendingStoryMediaFile = null; pendingStoryMediaType = ""; pendingStoryImageDataUrl = "";
+    pendingStoryMediaFile = null; pendingStoryMediaType = "";
     const fileInp = document.getElementById("storyMediaInput");
     const nameEl = document.getElementById("storyVideoFileName");
     const capEl = document.getElementById("storyCaptionInput");
@@ -816,7 +822,7 @@
     const safeIdx = ((idx % window.storiesList.length) + window.storiesList.length) % window.storiesList.length;
     const story = window.storiesList[safeIdx];
     activeStoryIndex = safeIdx;
-    lastStoryIndexFromReply = safeIdx;
+    setStoryReplyReturn(false);
     const sessionId = ++activeStoryPlaybackSession;
     markStorySeen(story.id);
     renderStoriesBar();
@@ -932,8 +938,7 @@
 
   function reopenStoryAfterReply() {
     const idx = lastStoryIndexFromReply;
-    storyReplyReturnActive = false;
-    lastStoryIndexFromReply = -1;
+    setStoryReplyReturn(false);
     if (idx >= 0 && idx < window.storiesList.length) {
       openStoryByIndex(idx);
     }
@@ -949,18 +954,13 @@
     const replyMessage = `Story reply: ${text}`;
     if (replyInput) replyInput.value = "";
 
-    lastStoryIndexFromReply = returnIndex;
-    storyReplyReturnActive = true;
-    try {
-      history.pushState({ tfStoryReplyReturn: true, storyIndex: returnIndex }, "", window.location.href);
-    } catch (_) {}
-
+    setStoryReplyReturn(true, returnIndex);
     closeStory();
     if (typeof navigateTab === "function") navigateTab("chat", document.querySelectorAll(".nav-tab")[3]);
     if (typeof openIgChatThread === "function") openIgChatThread(storyAuthor);
     if (typeof appendChatBubbleForPartner === "function") appendChatBubbleForPartner(storyAuthor, replyMessage, true, true);
     if (typeof sendChatMessage === "function") {
-      try { await sendChatMessage(currentUserName(), storyAuthor, replyMessage); } catch (_) {}
+      try { await sendChatMessage(currentUserName(), storyAuthor, replyMessage, storyAuthor); } catch (_) {}
     }
   }
 
