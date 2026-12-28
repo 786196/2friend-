@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "2friend-cache-";
-const CACHE_NAME = `${CACHE_PREFIX}__BUILD_VER__`;
+const CACHE_NAME = `${CACHE_PREFIX}v4.377`;
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -68,4 +68,3 @@ self.addEventListener("fetch", (event) => {
       .catch(() => caches.match(req))
   );
 });
-
