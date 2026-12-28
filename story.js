@@ -20,6 +20,8 @@
   let seenStoryIds = new Set();
   let storyTimer = null;
   let activeStoryIndex = -1;
+  let lastStoryIndexFromReply = -1;
+  let storyReplyReturnActive = false;
   let activeStoryPlaybackSession = 0;
   let activeStoryObjectUrl = "";
   let pendingStoryMediaFile = null;
@@ -27,6 +29,7 @@
   let pendingStoryImageDataUrl = "";
   let pruneIntervalBound = false;
   let domInjected = false;
+  let popstateBound = false;
 
   function injectStoryStylesAndModals() {
     if (domInjected) return;
@@ -89,6 +92,19 @@
           color: #fff;
           cursor: pointer;
           text-align: center;
+        }
+        .tf-story-emoji-bar {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .tf-story-emoji-chip {
+          background: #1d2230;
+          border: 1px solid #333b4f;
+          border-radius: 8px;
+          padding: 5px 9px;
+          font-size: 16px;
+          cursor: pointer;
         }
         .tf-story-input {
           width: 100%;
@@ -164,22 +180,39 @@
         .tf-story-stage {
           position: relative;
           flex: 1;
+          width: 100%;
           display: flex;
           align-items: center;
           justify-content: center;
           overflow: hidden;
         }
         .tf-story-tap-left, .tf-story-tap-right {
-          position: absolute; top: 0; bottom: 0; width: 28%; z-index: 3;
+          position: absolute; top: 0; bottom: 0; width: 22%; z-index: 3;
         }
         .tf-story-tap-left { left: 0; }
         .tf-story-tap-right { right: 0; }
         #storyModalVideo, #storyModalPoster {
+          position: absolute;
+          inset: 0;
           width: 100%; height: 100%; object-fit: contain; display: none; z-index: 2;
         }
         #storyModalText {
-          position: relative; z-index: 4; padding: 18px; color: #fff;
-          font-size: 20px; font-weight: 800; text-align: center; text-shadow: 0 2px 12px rgba(0,0,0,0.85);
+          position: absolute;
+          left: 16px;
+          right: 16px;
+          top: 50%;
+          transform: translateY(-50%);
+          max-width: calc(100% - 32px);
+          overflow-wrap: anywhere;
+          word-break: break-word;
+          z-index: 8;
+          padding: 12px 16px;
+          color: #fff;
+          font-size: 20px;
+          font-weight: 800;
+          text-align: center;
+          text-shadow: 0 2px 12px rgba(0,0,0,0.9);
+          pointer-events: none;
         }
         #storyHeartsLayer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
         .floating-story-heart {
@@ -232,6 +265,16 @@
             <strong id="storyVideoFileName" data-key="storyPickVideo">स्टोरी के लिए फोटो या वीडियो चुनें</strong>
             <small style="color:#9ca3af" data-key="storyHint">फोटो या अधिकतम 60 सेकंड का वीडियो • 50 MB तक • 24 घंटे बाद स्वतः हट जाएगी</small>
           </label>
+          <div class="tf-story-emoji-bar">
+            <button type="button" class="tf-story-emoji-chip" onclick="insertEmojiIntoInput('storyCaptionInput', '❤️')">❤️</button>
+            <button type="button" class="tf-story-emoji-chip" onclick="insertEmojiIntoInput('storyCaptionInput', '🔥')">🔥</button>
+            <button type="button" class="tf-story-emoji-chip" onclick="insertEmojiIntoInput('storyCaptionInput', '😂')">😂</button>
+            <button type="button" class="tf-story-emoji-chip" onclick="insertEmojiIntoInput('storyCaptionInput', '😍')">😍</button>
+            <button type="button" class="tf-story-emoji-chip" onclick="insertEmojiIntoInput('storyCaptionInput', '🙏')">🙏</button>
+            <button type="button" class="tf-story-emoji-chip" onclick="insertEmojiIntoInput('storyCaptionInput', '🇮🇳')">🇮🇳</button>
+            <button type="button" class="tf-story-emoji-chip" onclick="insertEmojiIntoInput('storyCaptionInput', '🎵')">🎵</button>
+            <button type="button" class="tf-story-emoji-chip" onclick="insertEmojiIntoInput('storyCaptionInput', '✨')">✨</button>
+          </div>
           <input id="storyCaptionInput" class="tf-story-input" type="text" maxlength="140" placeholder="या स्टोरी का संदेश लिखें..." data-key-placeholder="storyMsgPlaceholder">
           <div id="storyCreatorStatus" style="font-size:12px;color:#facc15;min-height:16px;"></div>
           <button id="storyShareBtnEl" type="button" class="tf-story-submit-btn" onclick="publishNewStory()" data-key="storyShareBtn">स्टोरी शेयर करें</button>
@@ -286,6 +329,15 @@
       `;
       viewer.onclick = () => closeStory();
       document.body.appendChild(viewer);
+    }
+
+    if (!popstateBound) {
+      popstateBound = true;
+      window.addEventListener("popstate", () => {
+        if (storyReplyReturnActive && lastStoryIndexFromReply >= 0) {
+          reopenStoryAfterReply();
+        }
+      });
     }
   }
 
@@ -764,6 +816,7 @@
     const safeIdx = ((idx % window.storiesList.length) + window.storiesList.length) % window.storiesList.length;
     const story = window.storiesList[safeIdx];
     activeStoryIndex = safeIdx;
+    lastStoryIndexFromReply = safeIdx;
     const sessionId = ++activeStoryPlaybackSession;
     markStorySeen(story.id);
     renderStoriesBar();
@@ -810,6 +863,11 @@
           if (sessionId !== activeStoryPlaybackSession) return;
           const durSec = (isFinite(videoEl.duration) && videoEl.duration > 0) ? Math.min(videoEl.duration, MAX_SEC) : 15;
           startStoryProgressAnimation(safeIdx, durSec * 1000);
+        }, { once: true });
+        videoEl.addEventListener("error", () => {
+          if (sessionId !== activeStoryPlaybackSession) return;
+          textEl.innerText = story.text || "वीडियो लोड नहीं हो सका";
+          textEl.style.display = "block";
         }, { once: true });
         videoEl.addEventListener("timeupdate", () => {
           if (sessionId === activeStoryPlaybackSession && videoEl.currentTime >= MAX_SEC) stepStory(1);
@@ -872,14 +930,31 @@
     replyInput.focus();
   }
 
+  function reopenStoryAfterReply() {
+    const idx = lastStoryIndexFromReply;
+    storyReplyReturnActive = false;
+    lastStoryIndexFromReply = -1;
+    if (idx >= 0 && idx < window.storiesList.length) {
+      openStoryByIndex(idx);
+    }
+  }
+
   async function sendStoryTextReply() {
     const replyInput = document.getElementById("storyReplyInput");
     const text = replyInput ? replyInput.value.trim() : "";
     if (!text) return;
     const story = window.storiesList[activeStoryIndex];
+    const returnIndex = activeStoryIndex;
     const storyAuthor = (story && story.user) || (typeof FOUNDER_DISPLAY_NAME === "string" ? FOUNDER_DISPLAY_NAME : "2friend founder");
     const replyMessage = `Story reply: ${text}`;
     if (replyInput) replyInput.value = "";
+
+    lastStoryIndexFromReply = returnIndex;
+    storyReplyReturnActive = true;
+    try {
+      history.pushState({ tfStoryReplyReturn: true, storyIndex: returnIndex }, "", window.location.href);
+    } catch (_) {}
+
     closeStory();
     if (typeof navigateTab === "function") navigateTab("chat", document.querySelectorAll(".nav-tab")[3]);
     if (typeof openIgChatThread === "function") openIgChatThread(storyAuthor);
@@ -909,7 +984,7 @@
   Object.assign(window, {
     initStories, renderStoriesBar, openStoryCreator, closeStoryCreator, handleStoryMediaSelect,
     publishNewStory, openStoryByIndex, stepStory, toggleStoryPlayPause, sendStoryEmojiBurst,
-    openChatFromStory, insertEmojiIntoStoryInput, sendStoryTextReply, closeStory,
-    pruneExpiredStoriesAutomatically, lockStoryAudioKillSwitch, unlockStoryAudioKillSwitch
+    openChatFromStory, insertEmojiIntoStoryInput, sendStoryTextReply, reopenStoryAfterReply,
+    closeStory, pruneExpiredStoriesAutomatically, lockStoryAudioKillSwitch, unlockStoryAudioKillSwitch
   });
 })();
