@@ -28,6 +28,7 @@
   const barThumbnailUrls = new Set();
   let pendingStoryMediaFile = null;
   let pendingStoryMediaType = "";
+  let pendingStoryDurationSec = 0;
   let pruneIntervalBound = false;
   let domInjected = false;
 
@@ -273,7 +274,7 @@
             <button type="button" class="tf-story-close-btn" onclick="closeStoryCreator()">×</button>
           </div>
           <label class="tf-story-pick-btn">
-            <input id="storyMediaInput" type="file" accept="image/*,video/*" style="display:none" onchange="handleStoryMediaSelect(this)">
+            <input id="storyMediaInput" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" style="display:none" onchange="handleStoryMediaSelect(this)">
             <strong id="storyVideoFileName" data-key="storyPickVideo">स्टोरी के लिए फोटो या वीडियो चुनें</strong>
             <small style="color:#9ca3af" data-key="storyHint">फोटो या अधिकतम 60 सेकंड का वीडियो • 50 MB तक • 24 घंटे बाद स्वतः हट जाएगी</small>
           </label>
@@ -377,6 +378,40 @@
       try { URL.revokeObjectURL(activeStoryObjectUrl); } catch (_) {}
       activeStoryObjectUrl = "";
     }
+  }
+
+  async function getFirebaseIdToken() {
+    try {
+      const authInst = window.firebaseAuth || (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length ? firebase.auth() : null);
+      const user = authInst && authInst.currentUser;
+      if (user && typeof user.getIdToken === "function") {
+        return await user.getIdToken();
+      }
+    } catch (_) {}
+    return "";
+  }
+
+  function probeVideoDurationSec(file) {
+    return new Promise((resolve) => {
+      try {
+        const tmpUrl = URL.createObjectURL(file);
+        const vid = document.createElement("video");
+        vid.preload = "metadata";
+        const cleanup = (val) => {
+          try { URL.revokeObjectURL(tmpUrl); } catch (_) {}
+          resolve(val);
+        };
+        vid.onloadedmetadata = () => {
+          const d = Number(vid.duration);
+          cleanup(Number.isFinite(d) && d > 0 ? Math.round(d) : 0);
+        };
+        vid.onerror = () => cleanup(0);
+        setTimeout(() => cleanup(0), 4000);
+        vid.src = tmpUrl;
+      } catch (_) {
+        resolve(0);
+      }
+    });
   }
 
   function openStoryDB() {
@@ -678,7 +713,9 @@
   function openStoryCreator() {
     injectStoryStylesAndModals();
     lockStoryAudioKillSwitch();
-    pendingStoryMediaFile = null; pendingStoryMediaType = "";
+    pendingStoryMediaFile = null;
+    pendingStoryMediaType = "";
+    pendingStoryDurationSec = 0;
     const fileInp = document.getElementById("storyMediaInput");
     const nameEl = document.getElementById("storyVideoFileName");
     const capEl = document.getElementById("storyCaptionInput");
@@ -698,23 +735,47 @@
     }
   }
 
-  function handleStoryMediaSelect(input) {
+  async function handleStoryMediaSelect(input) {
     lockStoryAudioKillSwitch();
     const file = input.files && input.files[0];
     if (!file) return;
+    const st = document.getElementById("storyCreatorStatus");
+    const nameEl = document.getElementById("storyVideoFileName");
+
     if (file.size > MAX_BYTES) {
-      pendingStoryMediaFile = null; pendingStoryMediaType = ""; input.value = "";
-      const st = document.getElementById("storyCreatorStatus");
+      pendingStoryMediaFile = null;
+      pendingStoryMediaType = "";
+      pendingStoryDurationSec = 0;
+      input.value = "";
       if (st) st.textContent = `❌ फ़ाइल ${MAX_MB} MB से बड़ी है। कृपया छोटी फ़ाइल चुनें।`;
       return;
     }
+
     const isImage = file.type.startsWith("image/") || /\.(jpe?g|png|webp|gif)$/i.test(file.name);
     pendingStoryMediaFile = file;
     pendingStoryMediaType = isImage ? "image" : "video";
-    const nameEl = document.getElementById("storyVideoFileName");
-    const st = document.getElementById("storyCreatorStatus");
+    pendingStoryDurationSec = 0;
+
     if (nameEl) nameEl.textContent = file.name;
-    if (st) st.textContent = isImage ? "✅ फोटो तैयार (24 घंटे के लिए)" : `✅ वीडियो तैयार (अधिकतम ${MAX_SEC}s • ${MAX_MB} MB तक • 24 घंटे के लिए)`;
+
+    if (isImage) {
+      if (st) st.textContent = "✅ फोटो तैयार (24 घंटे के लिए)";
+      return;
+    }
+
+    if (st) st.textContent = "वीडियो की लंबाई जांची जा रही है...";
+    const dur = await probeVideoDurationSec(file);
+    pendingStoryDurationSec = dur > 0 ? Math.min(dur, MAX_SEC) : 0;
+
+    if (st) {
+      if (dur > MAX_SEC) {
+        st.textContent = `✅ वीडियो तैयार (${dur}s → ${MAX_SEC}s तक चलेगा • ${MAX_MB} MB तक • 24h)`;
+      } else if (dur > 0) {
+        st.textContent = `✅ वीडियो तैयार (${dur}s • ${MAX_MB} MB तक • 24h)`;
+      } else {
+        st.textContent = `✅ वीडियो तैयार (अधिकतम ${MAX_SEC}s • ${MAX_MB} MB तक • 24h)`;
+      }
+    }
   }
 
   async function publishNewStory() {
@@ -722,7 +783,10 @@
     const caption = (document.getElementById("storyCaptionInput")?.value || "").trim();
     const statusEl = document.getElementById("storyCreatorStatus");
     const shareBtn = document.getElementById("storyShareBtnEl");
-    if (!pendingStoryMediaFile && !caption) { if (statusEl) statusEl.textContent = "कृपया फोटो, वीडियो या संदेश चुनें/लिखें।"; return; }
+    if (!pendingStoryMediaFile && !caption) {
+      if (statusEl) statusEl.textContent = "कृपया फोटो, वीडियो या संदेश चुनें/लिखें।";
+      return;
+    }
 
     const storyId = "story-" + Date.now();
     const pubAuthor = currentUserName();
@@ -748,24 +812,37 @@
     if (pendingStoryMediaFile) {
       if (statusEl) statusEl.textContent = "Cloudflare R2 पर स्टोरी अपलोड हो रही है...";
       try {
+        const headers = {};
+        const idToken = await getFirebaseIdToken();
+        if (idToken) headers.Authorization = `Bearer ${idToken}`;
+
         const storyForm = new FormData();
         storyForm.append("story", pendingStoryMediaFile);
         storyForm.append("file", pendingStoryMediaFile);
         storyForm.append("is_story", "1");
         storyForm.append("type", "story");
+        storyForm.append("duration_sec", String(pendingStoryDurationSec || 0));
         storyForm.append("caption", caption || "");
         storyForm.append("display_name", pubAuthor);
         storyForm.append("username", pubAuthor);
-        const storyRes = await fetch(`${BASE_API}/api/upload-story`, { method: "POST", body: storyForm });
+
+        const storyRes = await fetch(`${BASE_API}/api/upload-story`, {
+          method: "POST",
+          headers,
+          body: storyForm
+        });
+
         if (storyRes.ok) {
-          const storyData = await storyRes.json();
+          const storyData = await storyRes.json().catch(() => ({}));
           const uploadedStoryUrl = (storyData.story && storyData.story.media_url) || storyData.media_url || storyData.video_url || storyData.url || "";
           if (uploadedStoryUrl) {
             if (pendingStoryMediaType === "image") newStory.imageDataUrl = uploadedStoryUrl;
             else { newStory.remoteVideoUrl = uploadedStoryUrl; newStory.videoUrl = uploadedStoryUrl; }
           }
-        } else if (statusEl) {
-          statusEl.textContent = "⚠️ क्लाउड अपलोड नहीं हो सका, स्टोरी लोकल सेव की गई।";
+        } else {
+          const errData = await storyRes.json().catch(() => ({}));
+          const reason = errData.error || `HTTP ${storyRes.status}`;
+          if (statusEl) statusEl.textContent = `⚠️ क्लाउड अपलोड नहीं हो सका (${reason}), स्टोरी लोकल सेव की गई।`;
         }
       } catch (_) {
         if (statusEl) statusEl.textContent = "⚠️ क्लाउड अपलोड नहीं हो सका, स्टोरी लोकल सेव की गई।";
