@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#091426">
+<meta name="description" content="FRIEND AI — 2friend mobile assistant prototype">
+<title>FRIEND AI — 2friend Assistant</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#07111f;--panel:#101f33;--line:#263b57;--text:#eef5ff;
+  --muted:#9db0c8;--cyan:#62e5f2;--violet:#9a83ff;--green:#76e2b2;
+  --danger:#ef7e88;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:radial-gradient(ellipse at 50% 0%,#18345a 0%,#091426 48%,#050b14 100%);
+  color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  min-height:100vh;
+}
+button,input{font:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+.wrap{max-width:520px;margin:auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0 14px}
+.head-left{display:flex;align-items:center;gap:10px;min-width:0}
+.back-btn,.lang-toggle{background:#0e1c2e;border:1px solid var(--line);color:var(--text)}
+.back-btn{width:36px;height:36px;border-radius:12px;font-size:18px;display:grid;place-items:center}
+.brand{font-weight:800;letter-spacing:.1em;font-size:14px;white-space:nowrap}
+.brand span{color:var(--cyan)}
+.head-right{display:flex;align-items:center;gap:8px}
+.lang-toggle{border-color:#315170;color:var(--cyan);font-size:11px;font-weight:700;padding:6px 10px;border-radius:30px}
+.status{font-size:11px;color:var(--green);border:1px solid #285b53;background:#10352f;padding:6px 9px;border-radius:30px;white-space:nowrap}
+h1{font-size:25px;line-height:1.15;margin:6px 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0}
+.hero{margin:16px 0 14px;border:1px solid var(--line);border-radius:26px;background:linear-gradient(150deg,#142b47,#0c1728 70%);padding:20px 18px 16px;position:relative;overflow:hidden;text-align:center;box-shadow:0 18px 55px #0005}
+.orbit{width:164px;height:164px;border-radius:50%;margin:2px auto 14px;display:grid;place-items:center;position:relative;background:radial-gradient(circle,#294d70 0%,#142d4c 52%,#0a1729 72%);border:1px solid #4d7395;box-shadow:0 0 0 9px #62e5f20a,0 0 42px #62e5f22a;transition:box-shadow .25s ease;cursor:pointer}
+.orbit:before,.orbit:after{content:"";position:absolute;border:1px solid #62e5f24c;border-radius:50%;inset:-10px;transform:rotate(-25deg) scaleY(.42);pointer-events:none}
+.orbit:after{inset:-19px;transform:rotate(35deg) scaleY(.38);border-color:#9a83ff66}
+.avatar{width:120px;height:140px;position:relative;display:flex;align-items:center;justify-content:center}
+.hair{position:absolute;top:6px;width:94px;height:114px;border-radius:52% 52% 42% 42%;background:linear-gradient(110deg,#171323,#483047 50%,#171323);box-shadow:inset -9px 0 #080e19}
+.face{position:absolute;top:18px;width:74px;height:92px;border-radius:46% 46% 48% 48%;background:linear-gradient(100deg,#b96f57,#f0bd9c 48%,#b66c56);box-shadow:inset -7px -2px 0 #9c594e}
+.face:before{content:"";position:absolute;top:41px;left:14px;width:9px;height:4px;border-radius:50%;background:#34202a;box-shadow:35px 0 #34202a}
+.face:after{content:"";position:absolute;top:66px;left:28px;width:18px;height:7px;border-bottom:2px solid #8c3545;border-radius:50%}
+.neck{position:absolute;bottom:0;width:36px;height:34px;background:#c98770;border-radius:10px}
+.shoulders{position:absolute;bottom:-18px;width:108px;height:50px;border-radius:55% 55% 15% 15%;background:linear-gradient(90deg,#1d4567,#347b91,#182d50)}
+.avatar .hairfront{position:absolute;top:7px;width:85px;height:40px;border-radius:60% 60% 35% 35%;background:linear-gradient(90deg,#21182b,#56394a,#21182b);z-index:2;clip-path:polygon(0 0,100% 0,88% 78%,68% 55%,51% 92%,31% 54%,10% 85%)}
+.hero h2{font-size:18px;margin:8px 0 4px}
+.hero .hint{color:var(--muted);font-size:12px;margin:0}
+.pulse{animation:pulse 1.3s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 14px #62e5f226,0 0 58px #62e5f266}}
+.speaking .orbit{animation:speakPulse 1.1s infinite;border-color:var(--violet)}
+@keyframes speakPulse{50%{box-shadow:0 0 0 14px #9a83ff2b,0 0 58px #9a83ff77}}
+.sectiontitle{font-size:14px;font-weight:750;margin:16px 2px 9px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.tile{background:#0e1c2e;border:1px solid var(--line);border-radius:16px;padding:13px;text-align:left;min-height:84px;color:var(--text);transition:border-color .2s,transform .12s,background .2s}
+.tile:hover,.tile:active{border-color:var(--cyan);background:#132740;transform:translateY(-1px)}
+.tile b{display:block;font-size:13px;margin-bottom:4px}
+.tile small{color:var(--muted);font-size:11px;line-height:1.38;display:block}
+.icon{font-size:19px;margin-bottom:6px}
+.chat{background:#0d1a2b;border:1px solid var(--line);border-radius:20px;padding:14px;margin-top:10px}
+.chathead{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:13px;margin-bottom:10px;gap:8px}
+.clear-btn{background:transparent;border:1px solid #314963;color:var(--muted);font-size:11px;padding:4px 9px;border-radius:20px}
+.clear-btn:hover{border-color:var(--cyan);color:var(--text)}
+.messages{height:200px;overflow:auto;display:flex;flex-direction:column;gap:9px;padding:3px 2px 10px;overscroll-behavior:contain}
+.msg{max-width:88%;padding:10px 12px;border-radius:14px;font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.bot{align-self:flex-start;background:#172b43;border:1px solid #29445f}
+.user{align-self:flex-end;background:#16485a;border:1px solid #287187}
+.controls{display:flex;gap:8px;margin-top:8px}
+.input{flex:1;min-width:0;background:#071321;border:1px solid #314963;color:var(--text);border-radius:13px;padding:12px;font-size:14px;outline:none}
+.send,.mic{border:0;border-radius:13px;background:linear-gradient(135deg,#35bccc,#5a8df2);color:#061321;font-weight:800;padding:0 15px;min-width:48px}
+.mic{width:50px;font-size:19px;padding:0}
+.mic.listening{background:var(--danger);color:#26070b}
+.note{font-size:11px;line-height:1.5;color:var(--muted);margin:12px 2px}
+.footer{font-size:10px;color:#758ba5;text-align:center;margin:16px 0 4px}
+button:focus-visible,input:focus-visible,.orbit:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media(min-width:520px){.wrap{padding-top:24px}}
+@media(max-width:360px){.wrap{padding-left:12px;padding-right:12px}.brand{font-size:12px}.status{font-size:10px;padding:5px 7px}.controls{gap:6px}.send{padding:0 11px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="wrap" id="appRoot">
+  <header>
+    <div class="head-left">
+      <button class="back-btn" id="backBtn" type="button" aria-label="Back" title="वापस जाएँ">←</button>
+      <div class="brand">2FRIEND <span>• FRIEND AI</span></div>
+    </div>
+    <div class="head-right">
+      <button class="lang-toggle" id="langToggle" type="button" title="भाषा बदलें">HI</button>
+      <div class="status" id="statusBadge" role="status" aria-live="polite">● Ready</div>
+    </div>
+  </header>
+
+  <h1 id="pageTitle">Your digital companion.</h1>
+  <p class="sub" id="pageSub">2friend कंट्रोल असिस्टेंट — लोकल प्रोटोटाइप (बिना सर्वर कनेक्शन)।</p>
+
+  <section class="hero">
+    <div class="orbit" id="orbit" role="button" tabindex="0" aria-label="FRIEND AI से अभिवादन सुनें" title="अभिवादन सुनने के लिए टैप करें">
+      <div class="avatar" aria-hidden="true">
+        <div class="shoulders"></div><div class="neck"></div><div class="hair"></div>
+        <div class="face"></div><div class="hairfront"></div>
+      </div>
+    </div>
+    <h2 id="greeting">नमस्ते! मैं FRIEND AI हूँ।</h2>
+    <p class="hint" id="heroHint">नीचे किसी कार्ड पर टैप करें या हिंदी / English में बात करें।</p>
+  </section>
+
+  <div class="sectiontitle" id="centerTitle">आपका कंट्रोल सेंटर</div>
+  <section class="grid" aria-label="Control center">
+    <button class="tile" type="button" data-action="overview"><div class="icon">📊</div><b>App overview</b><small>यूजर और ग्रोथ रिपोर्ट की झलक</small></button>
+    <button class="tile" type="button" data-action="security"><div class="icon">🛡️</div><b>Security</b><small>सुरक्षा और शिकायत जाँच</small></button>
+    <button class="tile" type="button" data-action="health"><div class="icon">🧰</div><b>Technical health</b><small>ऐप और बैकएंड स्थिति</small></button>
+    <button class="tile" type="button" data-action="studio"><div class="icon">🎨</div><b>AI Studio</b><small>पोस्टर और कंटेंट आइडिया</small></button>
+  </section>
+
+  <section class="chat">
+    <div class="chathead">
+      <span id="chatTitle">💬 FRIEND AI से बात करें</span>
+      <button class="clear-btn" id="clearChat" type="button">साफ़ करें</button>
+    </div>
+    <div class="messages" id="messages" aria-live="polite" aria-relevant="additions text"></div>
+    <div class="controls">
+      <input class="input" id="prompt" type="text" placeholder="अपना संदेश लिखें..." autocomplete="off" enterkeyhint="send" aria-label="अपना संदेश लिखें">
+      <button class="mic" id="mic" type="button" aria-label="Speak" title="बोलकर संदेश दें">🎙️</button>
+      <button class="send" id="send" type="button">भेजें</button>
+    </div>
+  </section>
+
+  <p class="note" id="noteText">यह अभी लोकल इंटरफेस और वॉइस डेमो है। कोई भी पासवर्ड, API key या निजी जानकारी यहाँ दर्ज न करें।</p>
+  <div class="footer">FRIEND AI • Built for 2friend</div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const root = document.getElementById('appRoot');
+  const messagesEl = document.getElementById('messages');
+  const input = document.getElementById('prompt');
+  const mic = document.getElementById('mic');
+  const orbit = document.getElementById('orbit');
+  const langToggle = document.getElementById('langToggle');
+  const statusBadge = document.getElementById('statusBadge');
+  const clearChatBtn = document.getElementById('clearChat');
+  const backBtn = document.getElementById('backBtn');
+  const sendBtn = document.getElementById('send');
+
+  const STORAGE_KEY = '2friend_ai_chat_v1';
+  // यदि बाद में मुख्य ऐप का URL बदले, तो केवल इस URL को बदलें।
+  const HOME_URL = 'https://2friend.app/';
+  let currentLang = 'hi-IN';
+  let recognition = null;
+  let isListening = false;
+  let replyTimer = null;
+  let history = loadHistory();
+
+  const DEFAULT_WELCOME = {
+    hi: 'नमस्ते! मैं FRIEND AI हूँ। आप ऊपर के चारों कार्ड पर टैप कर सकते हैं, या नीचे लिखकर / बोलकर बात कर सकते हैं।',
+    en: 'Hello! I am FRIEND AI. You can tap any card above, or type/speak below to chat with me.'
+  };
+
+  const uiText = {
+    hi: {
+      title: 'Your digital companion.',
+      sub: '2friend कंट्रोल असिस्टेंट — लोकल प्रोटोटाइप (बिना सर्वर कनेक्शन)।',
+      greeting: 'नमस्ते! मैं FRIEND AI हूँ।',
+      hint: 'नीचे किसी कार्ड पर टैप करें या हिंदी / English में बात करें।',
+      center: 'आपका कंट्रोल सेंटर',
+      chat: '💬 FRIEND AI से बात करें',
+      clear: 'साफ़ करें',
+      placeholder: 'अपना संदेश लिखें...',
+      send: 'भेजें',
+      note: 'यह अभी लोकल इंटरफेस और वॉइस डेमो है। कोई भी पासवर्ड, API key या निजी जानकारी यहाँ दर्ज न करें।',
+      ready: '● Ready',
+      listening: '● Listening',
+      speaking: '● Speaking',
+      micError: 'माइक उपलब्ध नहीं हुआ। Microphone permission जाँचें या टाइप करें।',
+      noSpeech: 'आपकी आवाज़ सुनाई नहीं दी। कृपया दोबारा बोलें या टाइप करें।'
+    },
+    en: {
+      title: 'Your digital companion.',
+      sub: '2friend control assistant — local prototype (not connected to a server).',
+      greeting: 'Hello! I am FRIEND AI.',
+      hint: 'Tap a card below or speak / type in Hindi or English.',
+      center: 'Your Control Center',
+      chat: '💬 Talk to FRIEND AI',
+      clear: 'Clear',
+      placeholder: 'Type your message...',
+      send: 'Send',
+      note: 'This is currently a local interface and voice demo. Do not enter passwords, API keys, or private information here.',
+      ready: '● Ready',
+      listening: '● Listening',
+      speaking: '● Speaking',
+      micError: 'Microphone unavailable. Check microphone permission or type your message.',
+      noSpeech: 'No speech was detected. Please try again or type your message.'
+    }
+  };
+
+  function isHindi() { return currentLang === 'hi-IN'; }
+  function setStatus(key) { statusBadge.textContent = uiText[isHindi() ? 'hi' : 'en'][key] || uiText[isHindi() ? 'hi' : 'en'].ready; }
+
+  function saveHistory() {
+    try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-30))); }
+    catch (error) { /* Storage may be unavailable in private browsing. */ }
+  }
+
+  function loadHistory() {
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(item =>
+        item && typeof item.text === 'string' &&
+        (item.who === 'bot' || item.who === 'user')
+      ).slice(-30);
+    } catch (error) { return []; }
+  }
+
+  function renderMessage(messageText, who) {
+    const item = document.createElement('div');
+    item.className = 'msg ' + who;
+    item.textContent = messageText;
+    messagesEl.appendChild(item);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function add(messageText, who) {
+    renderMessage(messageText, who);
+    history.push({ text: messageText, who });
+    history = history.slice(-30);
+    saveHistory();
+  }
+
+  function initChat() {
+    messagesEl.replaceChildren();
+    if (history.length === 0) {
+      add(isHindi() ? DEFAULT_WELCOME.hi : DEFAULT_WELCOME.en, 'bot');
+    } else {
+      history.forEach(item => renderMessage(item.text, item.who));
+    }
+  }
+
+  function replyTo(message) {
+    const t = message.toLowerCase();
+    const hi = isHindi();
+
+    if (/hello|hi|नमस्ते|नमस्कार|हैलो/.test(t)) {
+      return hi ? 'नमस्ते! 😊 बताइए, आज 2friend के लिए क्या मदद करूँ?' : 'Hello! 😊 How can I help you with 2friend today?';
+    }
+    if (/overview|यूजर|user|growth|ग्रोथ|ऑनलाइन|रिपोर्ट/.test(t)) {
+      return hi
+        ? '📊 App Overview (डेमो):\nअभी यह लाइव डेटाबेस से जुड़ा नहीं है। Worker से सुरक्षित रूप से जुड़ने के बाद यहाँ कुल यूजर, नए वीडियो और रोज़ की ग्रोथ दिखाई जा सकती है।'
+        : '📊 App Overview (Demo):\nThis is not connected to the live database. After a secure Worker connection, total users, new videos, and daily growth can be displayed here.';
+    }
+    if (/security|सुरक्षा|शिकायत|report|spam|मॉडरेशन/.test(t)) {
+      return hi
+        ? '🛡️ Security (डेमो):\nअभी कोई लाइव शिकायत डेटा जुड़ा नहीं है। सुरक्षित कनेक्शन के बाद यहाँ स्पैम और रिपोर्ट की सूची दिखाई जा सकती है।'
+        : '🛡️ Security (Demo):\nNo live complaint data is connected. A secure connection can later display spam and user reports here.';
+    }
+    if (/health|technical|server|सर्वर|worker|firebase|github|बिल्ड|error|त्रुटि/.test(t)) {
+      return hi
+        ? '🧰 Technical Health (डेमो):\nलोकल इंटरफेस चल रहा है। बैकएंड अभी डिस्कनेक्ट है, इसलिए कोई लाइव जाँच या बाहरी बदलाव नहीं किया जा रहा।'
+        : '🧰 Technical Health (Demo):\nThe local interface is running. The backend is disconnected, so no live checks or external changes are being made.';
+    }
+    if (/studio|पोस्टर|poster|छवि|image|design|आइडिया|content/.test(t)) {
+      return hi
+        ? '🎨 AI Studio (डेमो):\nमैं पोस्टर के लिए टेक्स्ट और कैप्शन के आइडिया दे सकती हूँ। उदाहरण: “2friend पर जुड़ें, छोटे वीडियो देखें और शेयर करें!”'
+        : '🎨 AI Studio (Demo):\nI can suggest poster text and captions. Example: “Join 2friend — watch and share short videos!”';
+    }
+    return hi
+      ? 'मैंने आपकी बात समझ ली। अभी यह लोकल डेमो मोड है, इसलिए मेरे जवाब सीमित हैं। आप ऊपर दिए गए किसी कार्ड पर टैप करके उसका डेमो देख सकते हैं।'
+      : 'I got your message. This is currently local demo mode, so my replies are limited. Tap one of the cards above to explore its demo.';
+  }
+
+  function stopSpeaking() {
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (error) {}
+    }
+    root.classList.remove('speaking');
+    if (!isListening) setStatus('ready');
+  }
+
+  function speak(text) {
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+    stopSpeaking();
+    const cleanText = text.replace(/[\u{1F300}-\u{1FAFF}]/gu, '');
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = /[\u0900-\u097F]/.test(cleanText) ? 'hi-IN' : 'en-IN';
+    utterance.rate = 1;
+    utterance.onstart = () => { root.classList.add('speaking'); setStatus('speaking'); };
+    utterance.onend = () => { root.classList.remove('speaking'); if (!isListening) setStatus('ready'); };
+    utterance.onerror = () => { root.classList.remove('speaking'); if (!isListening) setStatus('ready'); };
+    try { window.speechSynthesis.speak(utterance); }
+    catch (error) { root.classList.remove('speaking'); setStatus('ready'); }
+  }
+
+  function handleSend(customText) {
+    const message = (typeof customText === 'string' ? customText : input.value).trim();
+    if (!message) return;
+
+    stopSpeaking();
+    if (replyTimer) window.clearTimeout(replyTimer);
+    add(message, 'user');
+    if (typeof customText !== 'string') input.value = '';
+
+    const answer = replyTo(message);
+    replyTimer = window.setTimeout(() => {
+      add(answer, 'bot');
+      speak(answer);
+      replyTimer = null;
+    }, 180);
+  }
+
+  function stopRecognition() {
+    if (recognition && isListening) {
+      try { recognition.stop(); } catch (error) {}
+    }
+    isListening = false;
+    mic.classList.remove('listening');
+    mic.textContent = '🎙️';
+    orbit.classList.remove('pulse');
+    setStatus('ready');
+  }
+
+  sendBtn.addEventListener('click', () => handleSend());
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      handleSend();
+    }
+  });
+
+  clearChatBtn.addEventListener('click', () => {
+    stopSpeaking();
+    stopRecognition();
+    if (replyTimer) { window.clearTimeout(replyTimer); replyTimer = null; }
+    history = [];
+    saveHistory();
+    initChat();
+  });
+
+  backBtn.addEventListener('click', () => {
+    stopSpeaking();
+    stopRecognition();
+    // Always return to the 2friend home page, not this folder's index.html.
+    window.location.href = HOME_URL;
+  });
+
+  const tilePrompts = {
+    overview: { hi: 'App overview दिखाओ', en: 'Show App overview' },
+    security: { hi: 'Security स्थिति बताओ', en: 'Check Security status' },
+    health: { hi: 'Technical health जाँचो', en: 'Check Technical health' },
+    studio: { hi: 'AI Studio के लिए आइडिया दो', en: 'Give AI Studio ideas' }
+  };
+
+  document.querySelectorAll('.tile').forEach(button => {
+    button.addEventListener('click', () => {
+      const prompt = tilePrompts[button.dataset.action];
+      if (prompt) handleSend(isHindi() ? prompt.hi : prompt.en);
+    });
+  });
+
+  function updateLanguage() {
+    const copy = uiText[isHindi() ? 'hi' : 'en'];
+    document.documentElement.lang = isHindi() ? 'hi' : 'en';
+    langToggle.textContent = isHindi() ? 'HI' : 'EN';
+    document.getElementById('pageTitle').textContent = copy.title;
+    document.getElementById('pageSub').textContent = copy.sub;
+    document.getElementById('greeting').textContent = copy.greeting;
+    document.getElementById('heroHint').textContent = copy.hint;
+    document.getElementById('centerTitle').textContent = copy.center;
+    document.getElementById('chatTitle').textContent = copy.chat;
+    clearChatBtn.textContent = copy.clear;
+    input.placeholder = copy.placeholder;
+    input.setAttribute('aria-label', copy.placeholder);
+    sendBtn.textContent = copy.send;
+    document.getElementById('noteText').textContent = copy.note;
+    if (recognition) recognition.lang = currentLang;
+    if (!isListening && !root.classList.contains('speaking')) setStatus('ready');
+  }
+
+  langToggle.addEventListener('click', () => {
+    currentLang = isHindi() ? 'en-IN' : 'hi-IN';
+    updateLanguage();
+  });
+
+  const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognitionAPI) {
+    mic.disabled = true;
+    mic.title = 'Speech recognition is not supported by this browser';
+    mic.setAttribute('aria-label', 'Speech recognition unavailable');
+  } else {
+    recognition = new SpeechRecognitionAPI();
+    recognition.lang = currentLang;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.continuous = false;
+
+    recognition.onstart = () => {
+      isListening = true;
+      mic.classList.add('listening');
+      mic.textContent = '⏺';
+      orbit.classList.add('pulse');
+      setStatus('listening');
+    };
+    recognition.onend = () => {
+      isListening = false;
+      mic.classList.remove('listening');
+      mic.textContent = '🎙️';
+      orbit.classList.remove('pulse');
+      setStatus('ready');
+    };
+    recognition.onerror = event => {
+      isListening = false;
+      mic.classList.remove('listening');
+      mic.textContent = '🎙️';
+      orbit.classList.remove('pulse');
+      setStatus('ready');
+      const errorMessage = event && event.error === 'no-speech'
+        ? uiText[isHindi() ? 'hi' : 'en'].noSpeech
+        : uiText[isHindi() ? 'hi' : 'en'].micError;
+      add(errorMessage, 'bot');
+    };
+    recognition.onresult = event => {
+      const transcript = event && event.results && event.results[0] && event.results[0][0]
+        ? event.results[0][0].transcript
+        : '';
+      if (transcript) handleSend(transcript);
+    };
+
+    mic.addEventListener('click', () => {
+      if (isListening) {
+        stopRecognition();
+        return;
+      }
+      stopSpeaking();
+      try { recognition.start(); }
+      catch (error) {
+        add(uiText[isHindi() ? 'hi' : 'en'].micError, 'bot');
+        stopRecognition();
+      }
+    });
+  }
+
+  function greetAloud() {
+    speak(isHindi() ? 'नमस्ते! मैं फ्रेंड ए आई हूँ।' : 'Hello! I am Friend AI.');
+  }
+  orbit.addEventListener('click', greetAloud);
+  orbit.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      greetAloud();
+    }
+  });
+  document.getElementById('greeting').addEventListener('click', greetAloud);
+
+  updateLanguage();
+  initChat();
+})();
+</script>
+</body>
+</html>
