@@ -6,131 +6,48 @@
   <title>2FRIEND · FRIEND AI</title>
   <style>
     :root {
-      --bg: #07121e;
-      --card: #0e1e30;
-      --line: #1d354d;
-      --text: #eef6ff;
-      --muted: #93acc4;
-      --accent: #3b82f6;
-      --ok: #22c55e;
+      --bg: #07121e; --card: #0e1e30; --line: #1d354d;
+      --text: #eef6ff; --muted: #93acc4; --accent: #3b82f6;
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 14px;
-    }
+    body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 14px; }
     .wrap { max-width: 560px; margin: 0 auto; display: grid; gap: 12px; }
-    .top {
-      display: flex; align-items: center; justify-content: space-between;
-      background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 14px;
-    }
-    .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #13293d; color: #9fd3ff; }
-    .hero {
-      background: var(--card); border: 1px solid var(--line); border-radius: 18px;
-      padding: 18px; text-align: center;
-    }
-    .avatar {
-      width: 112px; height: 112px; border-radius: 50%; object-fit: cover;
-      border: 2px solid var(--accent); background: #12263a; margin: 8px auto; display: block;
-    }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .tile {
-      background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-      padding: 14px; text-align: left; color: var(--text); cursor: pointer;
-    }
-    .tile small { display: block; color: var(--muted); margin-top: 4px; }
-    .chat-box {
-      background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px;
-      display: grid; gap: 10px;
-    }
-    .msgs { max-height: 260px; overflow-y: auto; display: grid; gap: 8px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+    .msgs { max-height: 280px; overflow-y: auto; display: grid; gap: 8px; }
     .msg { padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; }
     .msg.ai { background: #13263a; }
     .msg.user { background: #1b4b72; justify-self: end; }
     .row { display: flex; gap: 8px; }
-    input {
-      flex: 1; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line);
-      background: #081523; color: var(--text);
-    }
-    button.btn {
-      padding: 11px 14px; border-radius: 12px; border: 0; cursor: pointer;
-      background: var(--accent); color: #fff; font-weight: 600;
-    }
-    button.mic { background: #2563eb; }
-    .fix-box {
-      display: none; background: #1b2818; border: 1px solid var(--ok);
-      border-radius: 14px; padding: 12px; gap: 8px;
-    }
-    .muted { color: var(--muted); font-size: 12px; text-align: center; }
+    input { flex: 1; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: #081523; color: var(--text); }
+    button { padding: 11px 14px; border-radius: 12px; border: 0; cursor: pointer; background: var(--accent); color: #fff; font-weight: 600; }
+    .muted { color: var(--muted); font-size: 12px; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="top">
-      <div><strong>2FRIEND · FRIEND AI</strong></div>
-      <span class="badge" id="statusBadge">● Ready</span>
+    <div class="card">
+      <strong>2FRIEND · FRIEND AI (Founder Control)</strong>
+      <div class="row">
+        <input id="tokenInput" type="password" placeholder="Firebase ID Token (या sessionStorage में रखें)" />
+        <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" />
+      </div>
+      <div class="muted">सुरक्षा: Worker को Firebase Token + 6-digit FOUNDER_PIN चाहिए।</div>
     </div>
 
-    <div class="hero">
-      <div class="muted">2friend founder control assistant</div>
-      <img id="friendAvatarImg" class="avatar" src="./assets/friend-ai-avatar.png" alt="FRIEND AI" />
-      <div><strong>नमस्ते! मैं FRIEND AI हूँ।</strong></div>
-      <div class="muted">कार्ड टैप करें या हिंदी / English में बोलकर पूछें।</div>
-    </div>
-
-    <div class="grid">
-      <button class="tile" onclick="sendPrompt('आज कितने यूज़र आए, कितने जुड़े और कितनों ने छोड़ा?')">
-        <strong>App overview</strong>
-        <small>यूज़र और ग्रोथ रिपोर्ट</small>
-      </button>
-      <button class="tile" onclick="sendPrompt('आज किसकी कंप्लेंट या सुरक्षा अलर्ट है?')">
-        <strong>Security</strong>
-        <small>सुरक्षा और शिकायत जाँच</small>
-      </button>
-      <button class="tile" onclick="sendPrompt('कोडिंग और बैकएंड में आज क्या गड़बड़ी है?')">
-        <strong>Technical health</strong>
-        <small>ऐप और बैकएंड स्थिति</small>
-      </button>
-      <button class="tile" onclick="sendPrompt('2friend के लिए पोस्टर और कंटेंट आइडिया दो।')">
-        <strong>AI Studio</strong>
-        <small>पोस्टर और कंटेंट आइडिया</small>
-      </button>
-    </div>
-
-    <div class="fix-box" id="fixBox">
-      <div id="fixText"></div>
-      <button class="btn" style="background: var(--ok);" onclick="confirmFix()">हाँ, ai-fix ब्रांच में ठीक करो</button>
-    </div>
-
-    <div class="chat-box">
+    <div class="card">
       <div class="msgs" id="msgs">
         <div class="msg ai">नमस्ते! बताइए, आज 2friend के लिए क्या जाँचूँ?</div>
       </div>
       <div class="row">
         <input id="msgInput" placeholder="अपना संदेश लिखें..." />
-        <button class="btn mic" onclick="listenVoice()">🎤</button>
-        <button class="btn" onclick="sendInput()">भेजें</button>
+        <button onclick="sendPrompt()">भेजें</button>
       </div>
     </div>
-
-    <div class="muted">FRIEND AI · Built for 2friend founder</div>
   </div>
 
   <script>
-    const FRIEND_AI_CONFIG = {
-      workerUrl: "https://YOUR-FRIEND-AI-BRAIN.workers.dev",
-      avatarUrl: "./assets/friend-ai-avatar.png",
-      lang: "hi-IN"
-    };
-
-    let pendingFix = null;
-
-    function getFounderToken() {
-      return sessionStorage.getItem("friend_founder_token") || "";
-    }
+    const WORKER_BASE = "https://YOUR-FRIEND-AI-BRAIN.workers.dev";
+    const history = [];
 
     function appendMessage(role, text) {
       const box = document.getElementById("msgs");
@@ -141,101 +58,47 @@
       box.scrollTop = box.scrollHeight;
     }
 
-    function speakReply(text) {
-      if (!("speechSynthesis" in window) || !text) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = /^[a-zA-Z0-9\s.,!?'"()-]+$/.test(text) ? "en-IN" : "hi-IN";
-      window.speechSynthesis.speak(u);
-    }
-
-    function listenVoice() {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) {
-        appendMessage("ai", "इस ब्राउज़र में माइक सपोर्ट नहीं है, लिखकर पूछें।");
-        return;
-      }
-      const rec = new SR();
-      rec.lang = FRIEND_AI_CONFIG.lang;
-      rec.onresult = (e) => {
-        const text = e.results[0][0].transcript;
-        sendPrompt(text);
-      };
-      rec.onerror = () => appendMessage("ai", "माइक परमिशन या नेटवर्क चेक करें।");
-      rec.start();
-    }
-
-    function sendInput() {
+    async function sendPrompt() {
       const input = document.getElementById("msgInput");
       const text = input.value.trim();
       if (!text) return;
-      input.value = "";
-      sendPrompt(text);
-    }
 
-    async function sendPrompt(text) {
-      appendMessage("user", text);
-      const token = getFounderToken();
+      const token = (document.getElementById("tokenInput").value || sessionStorage.getItem("friend_founder_token") || "").trim();
+      const pin = (document.getElementById("pinInput").value || "").trim();
 
-      if (FRIEND_AI_CONFIG.workerUrl.includes("YOUR-FRIEND-AI-BRAIN")) {
-        const demo = "Worker URL अभी सेट नहीं है। Cloudflare Worker जोड़ते ही लाइव यूज़र, कंप्लेंट और डॉक्टर रिपोर्ट यहाँ आएगी।";
-        appendMessage("ai", demo);
-        speakReply(demo);
+      if (!token || !/^\d{6}$/.test(pin)) {
+        appendMessage("ai", "कृपया Firebase ID Token और 6-अंकों का Founder PIN डालें।");
         return;
       }
 
+      sessionStorage.setItem("friend_founder_token", token);
+      input.value = "";
+      appendMessage("user", text);
+
       try {
-        const res = await fetch(`${FRIEND_AI_CONFIG.workerUrl}/chat`, {
+        const res = await fetch(`${WORKER_BASE}/api/chat`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
+            "Authorization": `Bearer ${token}`
           },
-          body: JSON.stringify({ message: text })
+          body: JSON.stringify({
+            message: text,
+            history,
+            founderMode: true,
+            founderPin: pin
+          })
         });
         const data = await res.json();
-        const reply = data.reply || "कोई जवाब नहीं मिला।";
+        const reply = data.reply || data.error || "कोई जवाब नहीं मिला।";
         appendMessage("ai", reply);
-        speakReply(reply);
-
-        if (data.proposedFix) {
-          pendingFix = data.proposedFix;
-          document.getElementById("fixText").textContent =
-            `सुझाया गया फिक्स: ${data.proposedFix.target_file || "repo"} — ${data.proposedFix.reason || ""}`;
-          document.getElementById("fixBox").style.display = "grid";
+        if (data.ok && data.reply) {
+          history.push({ role: "user", content: text }, { role: "assistant", content: data.reply });
         }
       } catch {
-        appendMessage("ai", "सर्वर से कनेक्ट नहीं हो पाया।");
+        appendMessage("ai", "सर्वर या CORS से कनेक्ट नहीं हो पाया।");
       }
     }
-
-    async function confirmFix() {
-      if (!pendingFix) return;
-      const token = getFounderToken();
-      const res = await fetch(`${FRIEND_AI_CONFIG.workerUrl}/trigger-fix`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          mode: "fix",
-          target_file: pendingFix.target_file || "",
-          reason: pendingFix.reason || "Approved by founder"
-        })
-      });
-      const out = await res.json();
-      pendingFix = null;
-      document.getElementById("fixBox").style.display = "none";
-      const msg = out.message || "ai-fix ब्रांच के लिए वर्कफ़्लो ट्रिगर हो गया है।";
-      appendMessage("ai", msg);
-      speakReply(msg);
-    }
-
-    const avatar = document.getElementById("friendAvatarImg");
-    avatar.src = FRIEND_AI_CONFIG.avatarUrl;
-    avatar.onerror = () => { avatar.style.display = "none"; };
   </script>
 </body>
 </html>
-
