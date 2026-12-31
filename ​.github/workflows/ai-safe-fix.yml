@@ -1,4 +1,4 @@
-name: AI Safe Backup & Fix Branch
+name: 2friend AI Backup & Brief
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  backup-and-branch:
+  backup-and-brief:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
@@ -22,18 +22,30 @@ jobs:
           git config user.name "2friend-bot"
           git config user.email "bot@2friend.app"
 
-      - name: Create backup tag
+      - name: Create 2friend backup tag & branch
         run: |
           TS=$(date -u +"%Y%m%d-%H%M%S")
-          TAG="backup/pre-ai-${TS}"
+          TAG="backup/2friend-${TS}"
+          BRANCH="ai-backup/2friend-${TS}"
           git tag "$TAG"
           git push origin "$TAG"
-          echo "Created backup tag: $TAG"
-
-      - name: Create snapshot branch from main
-        run: |
-          TS=$(date -u +"%Y%m%d-%H%M%S")
-          BRANCH="ai-backup/auto-${TS}"
           git checkout -b "$BRANCH" main
           git push -u origin "$BRANCH"
-          echo "Created branch: $BRANCH"
+
+      - name: Save AI brief snapshot
+        run: |
+          mkdir -p backups/briefs
+          TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          HEAD_SHA=$(git rev-parse --short HEAD)
+          cat > "backups/briefs/latest.json" <<EOF
+          {
+            "app": "2friend",
+            "generated_at": "$TS",
+            "commit": "$HEAD_SHA",
+            "status": "backed_up"
+          }
+          EOF
+          git checkout main
+          git add backups/briefs/latest.json
+          git commit -m "chore: update 2friend AI brief snapshot" || true
+          git push origin main || true
