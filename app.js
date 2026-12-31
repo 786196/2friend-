@@ -188,19 +188,63 @@ async function shareReel(reelId, videoId) {
   showAppToast("🔗 लिंक: " + shareUrl);
 }
 
+function getEffectiveLikeActorKey() {
+  const fbUid = window.firebaseAuth?.currentUser?.uid;
+  if (fbUid) return `uid:${fbUid}`;
+  return `name:${resolvePublicDisplayName(loggedInUser || "User").toLowerCase()}`;
+}
+
+function syncFeedFollowButtonsForCurrentUser() {
+  const me = resolvePublicDisplayName(loggedInUser || "User");
+  const meIsFounder = typeof isFounderAccount === "function" && isFounderAccount(me);
+
+  document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach((slide) => {
+    const author = resolvePublicDisplayName(slide.dataset.author || "");
+    const followBtn = slide.querySelector(".follow-chip");
+    if (!followBtn) return;
+
+    const isSelf = author === me;
+    const isFounderSelf = meIsFounder && typeof isFounderAccount === "function" && isFounderAccount(author);
+
+    if (isSelf || isFounderSelf) {
+      followBtn.style.display = "none";
+      followBtn.onclick = null;
+    } else {
+      followBtn.style.display = "";
+      if (typeof applyFollowButtonUI === "function" && typeof isFollowingUser === "function") {
+        applyFollowButtonUI(followBtn, isFollowingUser(author));
+      }
+      followBtn.onclick = (e) => {
+        e.stopPropagation();
+        toggleFollow(followBtn, author);
+      };
+    }
+  });
+}
+
 function enforceFounderDisplayLock() {
   try {
     const fbUser = window.firebaseAuth && window.firebaseAuth.currentUser;
-    const isFounder = (typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(fbUser)) || (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser));
-    if (!isFounder) return false;
+    const isFounder =
+      (typeof isFounderFirebaseUser === "function" && isFounderFirebaseUser(fbUser)) ||
+      (typeof isFounderAccount === "function" && isFounderAccount(loggedInUser));
+
+    if (!isFounder) {
+      syncFeedFollowButtonsForCurrentUser();
+      return false;
+    }
+
     loggedInUser = "2friend founder";
-    if (viewingProfileUser && String(viewingProfileUser).toLowerCase() === "2friend founder") viewingProfileUser = null;
+    if (viewingProfileUser && String(viewingProfileUser).toLowerCase() === "2friend founder") {
+      viewingProfileUser = null;
+    }
     const profileEl = document.getElementById("profileUsername");
     const headerEl = document.getElementById("displayUser");
     const badgeEl = document.getElementById("founderBadgePill");
     if (profileEl) profileEl.textContent = "2friend founder";
     if (headerEl) headerEl.textContent = "2friend founder";
     if (badgeEl) badgeEl.style.display = "inline-flex";
+    syncFeedFollowButtonsForCurrentUser();
     return true;
   } catch (e) { return false; }
 }
@@ -591,8 +635,13 @@ async function syncFeedFromD1AndR2() {
     let addedAny = false;
     eligibleReels.forEach(({ item, videoUrl, reelId, author }) => {
       loadedRemoteReelIds.add(reelId);
+      const serverLiked = typeof item.viewer_liked === "boolean"
+        ? item.viewer_liked
+        : (typeof item.liked === "boolean" ? item.liked : undefined);
       appendVideoSlideToFeed(videoUrl, item.caption || item.description || item.title || "2friend Reel #2friend", author, false, {
-        reelId, likes: Number(item.likes_count ?? item.likes ?? item.likeCount ?? item.like_count ?? 0),
+        reelId,
+        likes: Number(item.likes_count ?? item.likes ?? item.likeCount ?? item.like_count ?? 0),
+        liked: serverLiked,
         comments: Number(item.comments_count ?? item.commentsCount ?? item.commentCount ?? item.comment_count ?? 0),
         audioTrack: item.audioTrack || item.audio_track || "none", audioMode: item.audioMode || item.audio_mode || "both"
       });
@@ -601,6 +650,7 @@ async function syncFeedFromD1AndR2() {
 
     if (addedAny && starterSlide && feedContainer.children.length > 1) feedContainer.appendChild(starterSlide);
     insertSixReelAdSlides(); enforceMaxTwoVideoPreload(); renderBookmarkedVideos();
+    syncFeedFollowButtonsForCurrentUser();
     renderProfileScreenForUser(viewingProfileUser || loggedInUser);
     if (document.getElementById("view-search")?.classList.contains("active")) renderSearchScreen();
     if (addedAny || serverFeedLastFetchAuthoritative) feedContainer.scrollTop = 0;
@@ -618,7 +668,14 @@ async function saveReelComment(reelId, author, text) {
   const res = await safeWorkerFetch("/api/comments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reelId, author, text }) });
   if (!res.ok) throw new Error(`Comment save error: ${res.status}`); return res.data || {};
 }
-async function syncLikeToServer(reelId, liked, totalCount) { await safeWorkerFetch("/api/like", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reelId, user: loggedInUser, liked, likes: totalCount }) }); }
+async function syncLikeToServer(reelId, liked, totalCount) {
+  const actorKey = getEffectiveLikeActorKey();
+  return safeWorkerFetch("/api/like", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reelId, user: resolvePublicDisplayName(loggedInUser), actorKey, liked, likes: totalCount })
+  });
+}
 async function syncFollowToServer(targetUser, following) { return safeWorkerFetch("/api/follow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ follower: loggedInUser, targetUser, targetUid: targetUser, following }) }); }
 
 let loggedInUser = "User";
@@ -841,16 +898,18 @@ async function publishVideoToFeed() {
   const caption = document.getElementById("videoCaptionInput").value.trim() || "2friend Reel #2friend", trackSelect = document.getElementById("royaltyFreeTrackSelect"), selectedTrack = trackSelect ? trackSelect.value : "none", feedback = document.getElementById("uploadFeedback"), publishBtn = document.getElementById("publishBtn");
   publishBtn.disabled = true; feedback.style.color = "#4ade80"; feedback.innerText = "⏳ Cloudflare R2 पर वीडियो अपलोड हो रहा है...";
   const publicAuthor = resolvePublicDisplayName(loggedInUser), previewEl = document.getElementById("uploadPreviewVideo"), measuredDuration = (previewEl && isFinite(previewEl.duration) && previewEl.duration > 0) ? Math.min(Math.round(previewEl.duration), MAX_VIDEO_DURATION_SEC) : MAX_VIDEO_DURATION_SEC;
-  let finalVideoSrc = pendingVideoURL, uploadedReelId = "";
+  let finalVideoSrc = pendingVideoURL, uploadedReelId = "", uploadedToServer = false;
   try {
     const uploadRes = await uploadVideo(pendingVideoFile, { caption, duration_sec: measuredDuration, resolution: "auto", audioTrack: selectedTrack, audioMode: selectedUploadAudioMixMode });
     const serverUrl = resolvePlayableVideoUrl(uploadRes.url || uploadRes.videoUrl || uploadRes.r2Url || "");
     if (serverUrl) finalVideoSrc = serverUrl;
     uploadedReelId = String(uploadRes.id || uploadRes.reelId || uploadRes.videoId || "");
-    if (uploadedReelId) loadedRemoteReelIds.add(uploadedReelId);
+    if (uploadedReelId) { loadedRemoteReelIds.add(uploadedReelId); uploadedToServer = true; }
     invalidateServerFeedCache(); feedback.innerText = "✅ Cloudflare R2 और D1 में सेव हो गया!";
   } catch (err) { feedback.style.color = "#facc15"; feedback.innerText = `⚠️ वीडियो क्लाउड पर अपलोड नहीं हुआ। यह केवल इस डिवाइस में सेव है। कारण: ${String(err?.message || "अज्ञात त्रुटि").slice(0, 180)}`; }
-  await saveVideoToLocalDB(pendingVideoFile, caption, publicAuthor, selectedTrack, selectedUploadAudioMixMode);
+  if (!uploadedToServer) {
+    await saveVideoToLocalDB(pendingVideoFile, caption, publicAuthor, selectedTrack, selectedUploadAudioMixMode);
+  }
   appendVideoSlideToFeed(finalVideoSrc, caption, publicAuthor, true, { reelId: uploadedReelId || ("local-" + Date.now()), audioTrack: selectedTrack, audioMode: selectedUploadAudioMixMode });
   renderProfileScreenForUser(viewingProfileUser || loggedInUser);
   pendingVideoFile = null; pendingVideoURL = null; document.getElementById("videoCaptionInput").value = ""; document.getElementById("selectedFileName").innerText = "मोबाइल से वीडियो चुनें";
@@ -867,7 +926,14 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   document.getElementById("reelsFeedEmptyState")?.remove();
   videoCounter++;
   const vidId = "vid-" + videoCounter, ctrlId = "ctrl-" + videoCounter, spkId = "spk-" + videoCounter, reelId = options.reelId || ("reel-" + videoCounter);
-  const persistedLike = getPersistedLikeState(reelId, loggedInUser), effectiveLiked = persistedLike ? Boolean(persistedLike.liked) : false, effectiveLikes = persistedLike ? Number(persistedLike.count || 0) : Number(options.likes || 0);
+  const actorKey = getEffectiveLikeActorKey();
+  const persistedLike =
+    (typeof getPersistedLikeState === "function" && (getPersistedLikeState(reelId, actorKey) || getPersistedLikeState(reelId, resolvePublicDisplayName(loggedInUser)))) || null;
+  const serverLiked = typeof options.liked === "boolean" ? options.liked : undefined;
+  const effectiveLiked = serverLiked !== undefined ? serverLiked : Boolean(persistedLike && persistedLike.liked);
+  const effectiveLikes = typeof options.likes === "number" && !Number.isNaN(options.likes)
+    ? Math.max(Number(options.likes), persistedLike ? Number(persistedLike.count || 0) : 0)
+    : Number(persistedLike?.count || 0);
   const effectiveComments = Math.max(Number(options.comments || 0), getLocalReelComments(reelId).length), publicAuthor = resolvePublicDisplayName(author || loggedInUser);
   const audioTrack = options.audioTrack || "none", audioMode = options.audioMode || "both", playableSrc = resolvePlayableVideoUrl(videoSrc);
 
@@ -875,11 +941,11 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   slide.dataset.reelId = reelId; slide.dataset.author = publicAuthor; slide.dataset.audioTrack = audioTrack; slide.dataset.audioMode = audioMode;
 
   const video = document.createElement("video"); video.id = vidId; video.playsInline = true; video.setAttribute("webkit-playsinline", ""); video.setAttribute("playsinline", "");
-  video.loop = true; video.muted = false; video.preload = prepend ? "auto" : "metadata"; video.setAttribute("controlsList", "nodownload"); video.disablePictureInPicture = true;
+  video.loop = true; video.muted = true; video.preload = prepend ? "auto" : "metadata"; video.setAttribute("controlsList", "nodownload"); video.disablePictureInPicture = true;
   video.dataset.videoSrc = playableSrc; video.src = playableSrc; video.addEventListener("click", (e) => handleSingleTapFullscreen(e, vidId, ctrlId, spkId));
 
   const overlay = document.createElement("div"); overlay.className = "center-controls-overlay"; overlay.id = ctrlId; overlay.style.display = "none";
-  const spkBtn = document.createElement("button"); spkBtn.className = "center-speaker-btn"; spkBtn.id = spkId; spkBtn.innerText = "🔊"; spkBtn.onclick = (e) => { e.stopPropagation(); toggleMuteOnly(vidId, spkId); };
+  const spkBtn = document.createElement("button"); spkBtn.className = "center-speaker-btn"; spkBtn.id = spkId; spkBtn.innerText = "🔇"; spkBtn.onclick = (e) => { e.stopPropagation(); toggleMuteOnly(vidId, spkId); };
   const playBtn = document.createElement("button"); playBtn.className = "center-play-btn"; playBtn.innerText = "▶"; playBtn.onclick = (e) => { e.stopPropagation(); togglePlayPauseOnly(vidId, ctrlId, spkId); };
   overlay.appendChild(spkBtn); overlay.appendChild(playBtn);
 
@@ -887,7 +953,9 @@ function appendVideoSlideToFeed(videoSrc, caption, author, prepend = false, opti
   const userDiv = document.createElement("div"); userDiv.className = "reel-user"; userDiv.appendChild(makeReelAvatar(publicAuthor));
   const authorSpan = document.createElement("span"); authorSpan.className = "reel-author-link"; authorSpan.textContent = publicAuthor; authorSpan.onclick = (e) => { e.stopPropagation(); openPublicUserProfile(publicAuthor); };
   const followBtn = document.createElement("button"); followBtn.className = "follow-chip";
-  if (publicAuthor === resolvePublicDisplayName(loggedInUser)) followBtn.style.display = "none";
+  const me = resolvePublicDisplayName(loggedInUser);
+  const isSelfOrFounder = publicAuthor === me || (isFounderAccount(me) && isFounderAccount(publicAuthor));
+  if (isSelfOrFounder) followBtn.style.display = "none";
   else { applyFollowButtonUI(followBtn, isFollowingUser(publicAuthor)); followBtn.onclick = (e) => { e.stopPropagation(); toggleFollow(followBtn, publicAuthor); }; }
   userDiv.appendChild(authorSpan); userDiv.appendChild(followBtn);
   const descDiv = document.createElement("div"); descDiv.className = "reel-desc"; descDiv.textContent = caption;
@@ -963,9 +1031,28 @@ const reelsFeedElSafe = document.getElementById("reelsFeedContainer");
 if (reelsFeedElSafe) reelsFeedElSafe.addEventListener("scroll", () => { if (feedScrollDebounce) clearTimeout(feedScrollDebounce); feedScrollDebounce = setTimeout(syncFeedPlaybackOnScroll, 80); }, { passive: true });
 
 function toggleLike(btn, cntEl, reelId) {
-  const liked = !btn.classList.contains("liked"); btn.classList.toggle("liked", liked);
-  const updated = Math.max(0, liked ? (parseInt(cntEl.innerText, 10) || 0) + 1 : (parseInt(cntEl.innerText, 10) || 0) - 1);
-  cntEl.innerText = String(updated); savePersistedLikeState(reelId, loggedInUser, liked, updated); syncLikeToServer(reelId, liked, updated);
+  const actorKey = getEffectiveLikeActorKey();
+  const liked = !btn.classList.contains("liked");
+  btn.classList.toggle("liked", liked);
+  const currentNum = parseInt(cntEl.innerText, 10) || 0;
+  const updated = Math.max(0, liked ? currentNum + 1 : currentNum - 1);
+  cntEl.innerText = String(updated);
+  if (typeof savePersistedLikeState === "function") {
+    savePersistedLikeState(reelId, actorKey, liked, updated);
+    savePersistedLikeState(reelId, resolvePublicDisplayName(loggedInUser), liked, updated);
+  }
+  syncLikeToServer(reelId, liked, updated)
+    .then((res) => {
+      const serverCount = res?.data?.likes ?? res?.data?.likes_count;
+      const serverLiked = res?.data?.liked;
+      if (typeof serverCount === "number" && !Number.isNaN(serverCount)) {
+        const finalLiked = typeof serverLiked === "boolean" ? serverLiked : liked;
+        cntEl.innerText = String(Math.max(0, serverCount));
+        btn.classList.toggle("liked", finalLiked);
+        if (typeof savePersistedLikeState === "function") savePersistedLikeState(reelId, actorKey, finalLiked, serverCount);
+      }
+    })
+    .catch(() => {});
 }
 
 async function openComments(cntEl, reelId) {
@@ -1269,8 +1356,11 @@ function bindAppFirebaseSessionSync() {
   if (!auth || typeof auth.onAuthStateChanged !== "function") return; appAuthListenerBound = true;
   auth.onAuthStateChanged(async (firebaseUser) => {
     const authScreen = document.getElementById("auth-screen");
-    if (firebaseUser) { const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(firebaseUser.displayName || firebaseUser.email || "User", firebaseUser) : (firebaseUser.displayName || firebaseUser.email || "User"); if (authScreen && authScreen.style.display !== "none") await completeLoginSession(publicName); }
-    else if (authScreen) authScreen.style.display = "flex";
+    if (firebaseUser) {
+      const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(firebaseUser.displayName || firebaseUser.email || "User", firebaseUser) : (firebaseUser.displayName || firebaseUser.email || "User");
+      if (authScreen && authScreen.style.display !== "none") await completeLoginSession(publicName);
+      else { enforceFounderDisplayLock(); syncFeedFollowButtonsForCurrentUser(); }
+    } else if (authScreen) authScreen.style.display = "flex";
   });
 }
 
@@ -1287,9 +1377,14 @@ function bindAppFirebaseSessionSync() {
   try { bindAppFirebaseSessionSync(); } catch (e) {}
 
   const authScreen = document.getElementById("auth-screen"), currentUser = window.firebaseAuth?.currentUser;
-  if (currentUser) { try { const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(currentUser.displayName || currentUser.email || "User", currentUser) : (currentUser.displayName || currentUser.email || "User"); await completeLoginSession(publicName); } catch (e) {} }
-  else if (authScreen) authScreen.style.display = "flex";
+  if (currentUser) {
+    try {
+      const publicName = typeof resolvePublicDisplayName === "function" ? resolvePublicDisplayName(currentUser.displayName || currentUser.email || "User", currentUser) : (currentUser.displayName || currentUser.email || "User");
+      await completeLoginSession(publicName);
+    } catch (e) {}
+  } else if (authScreen) authScreen.style.display = "flex";
 
+  try { enforceFounderDisplayLock(); } catch (e) {}
   try { const displayUserEl = document.getElementById("displayUser"); if (displayUserEl) displayUserEl.innerText = loggedInUser; renderProfileScreenForUser(loggedInUser); if (typeof renderStoriesBar === "function") renderStoriesBar(); } catch (e) {}
 
   try {
