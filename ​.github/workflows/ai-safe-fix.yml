@@ -44,3 +44,4 @@ jobs:
           echo "Prepared branch $BRANCH for note: ${{ inputs.issue_note }}"
           git push -u origin "$BRANCH"
 
+# test
