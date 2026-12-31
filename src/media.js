@@ -344,18 +344,38 @@ export async function handleMediaRoutes(ctxData) {
       ).bind(limit, offset).all();
     }
 
-    const videos = (r.results || []).map(v => {
+    const rawVideos = r.results || [];
+    const likedVideoIds = new Set();
+
+    if (uid && rawVideos.length > 0) {
+      const ids = rawVideos.map(v => String(v.id || "")).filter(Boolean);
+      for (let i = 0; i < ids.length; i += 50) {
+        const chunk = ids.slice(i, i + 50);
+        const placeholders = chunk.map((_, idx) => `?${idx + 2}`).join(",");
+        const likesRes = await env.DB.prepare(
+          `SELECT video_id FROM video_likes WHERE user_id=?1 AND video_id IN (${placeholders})`
+        ).bind(uid, ...chunk).all().catch(() => ({ results: [] }));
+        for (const row of (likesRes.results || [])) {
+          if (row?.video_id) likedVideoIds.add(String(row.video_id));
+        }
+      }
+    }
+
+    const videos = rawVideos.map(v => {
       const media = v.r2_key
         ? `${url.origin}/media/${encodeMediaPath(v.r2_key)}`
         : v.video_url;
       const a = normalizeDisplayName(v.display_name || v.username || FOUNDER_NAME) || FOUNDER_NAME;
+      const viewerLiked = likedVideoIds.has(String(v.id || ""));
       return {
         ...v,
         username: a,
         display_name: a,
         author: a,
         video_url: media,
-        url: media
+        url: media,
+        viewer_liked: viewerLiked,
+        liked: viewerLiked
       };
     }).filter(v => v.url);
 
@@ -413,4 +433,3 @@ export async function cleanupExpiredStories(env, ensureSchema) {
 
   return { deleted, failed };
 }
-
