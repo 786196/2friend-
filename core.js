@@ -165,6 +165,47 @@ function write2FriendStorage(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
 }
 
+if (typeof window.getPersistedLikeState !== "function") {
+  window.getPersistedLikeState = function getPersistedLikeState(reelId, actorKey = "User") {
+    try {
+      const store = read2FriendStorage(LIKES_STORAGE_KEY, {});
+      const rKey = String(reelId || "");
+      const entry = store[rKey];
+      if (!entry || typeof entry !== "object") return null;
+      const aKey = String(actorKey || "User").toLowerCase();
+      const users = entry.users && typeof entry.users === "object" ? entry.users : {};
+      const liked = Object.prototype.hasOwnProperty.call(users, aKey)
+        ? Boolean(users[aKey])
+        : Boolean(entry.liked);
+      const count = Number(entry.count ?? 0);
+      return { liked, count: Number.isFinite(count) ? count : 0 };
+    } catch (e) {
+      return null;
+    }
+  };
+}
+
+if (typeof window.savePersistedLikeState !== "function") {
+  window.savePersistedLikeState = function savePersistedLikeState(reelId, actorKey, liked, count) {
+    try {
+      const store = read2FriendStorage(LIKES_STORAGE_KEY, {});
+      const rKey = String(reelId || "");
+      if (!rKey) return;
+      const prev = store[rKey] && typeof store[rKey] === "object" ? store[rKey] : {};
+      const users = prev.users && typeof prev.users === "object" ? { ...prev.users } : {};
+      const aKey = String(actorKey || "User").toLowerCase();
+      users[aKey] = Boolean(liked);
+      store[rKey] = {
+        liked: Boolean(liked),
+        count: Math.max(0, Number(count || 0)),
+        users,
+        updatedAt: Date.now()
+      };
+      write2FriendStorage(LIKES_STORAGE_KEY, store);
+    } catch (e) {}
+  };
+}
+
 function isFourDaysAdEligible() {
   try {
     let firstUsed = Number(localStorage.getItem(FIRST_USED_AT_KEY) || 0);
@@ -274,6 +315,7 @@ async function completeLoginSession(publicName) {
   if (authScreen) authScreen.style.display = "none";
 
   if (typeof syncAccountActions === "function") syncAccountActions(currentUser, true);
+  if (typeof enforceFounderDisplayLock === "function") enforceFounderDisplayLock();
   if (typeof renderProfileScreenForUser === "function") renderProfileScreenForUser(loggedInUser);
   if (typeof renderStoriesBar === "function") renderStoriesBar();
 
@@ -288,6 +330,7 @@ async function completeLoginSession(publicName) {
   if (typeof syncFeedFromD1AndR2 === "function") {
     syncFeedFromD1AndR2().then(() => {
       if (typeof applyBlockedAndReportedFilters === "function") applyBlockedAndReportedFilters();
+      if (typeof enforceFounderDisplayLock === "function") enforceFounderDisplayLock();
       const feedEl = document.getElementById("reelsFeedContainer");
       if (feedEl) feedEl.scrollTop = 0;
       if (typeof syncFeedPlaybackOnScroll === "function") syncFeedPlaybackOnScroll();
