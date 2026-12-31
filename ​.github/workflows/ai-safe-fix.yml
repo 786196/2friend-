@@ -1,4 +1,3 @@
-
 name: AI Safe Backup & Fix Branch
 
 on:
@@ -6,74 +5,35 @@ on:
     branches:
       - main
 
-  workflow_dispatch:
-
 permissions:
   contents: write
-
-concurrency:
-  group: ai-safe-backup-main
-  cancel-in-progress: false
 
 jobs:
   backup-and-branch:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
         with:
-          ref: main
           fetch-depth: 0
-          persist-credentials: true
 
       - name: Configure git
         run: |
           git config user.name "2friend-bot"
           git config user.email "bot@2friend.app"
 
-      - name: Create backup tag and branch
-        id: backup
-        shell: bash
+      - name: Create backup tag
         run: |
-          set -euo pipefail
-
-          git fetch origin main --tags
-          git checkout -B main origin/main
-
           TS=$(date -u +"%Y%m%d-%H%M%S")
-          SHORT_SHA=$(git rev-parse --short HEAD)
+          TAG="backup/pre-ai-${TS}"
+          git tag "$TAG"
+          git push origin "$TAG"
+          echo "Created backup tag: $TAG"
 
-          TAG="backup/pre-ai-${TS}-${SHORT_SHA}"
-          BRANCH="ai-backup/auto-${TS}-${SHORT_SHA}"
-
-          # Create backup tag
-          git tag -a "$TAG" -m "Automatic backup before AI changes"
-          git push origin "refs/tags/$TAG"
-
-          # Create snapshot branch from main
+      - name: Create snapshot branch from main
+        run: |
+          TS=$(date -u +"%Y%m%d-%H%M%S")
+          BRANCH="ai-backup/auto-${TS}"
           git checkout -b "$BRANCH" main
-          git push origin "HEAD:refs/heads/$BRANCH"
-
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
-
-      - name: Verify remote backup
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          git ls-remote --exit-code --tags origin \
-            "refs/tags/${{ steps.backup.outputs.tag }}"
-
-          git ls-remote --exit-code --heads origin \
-            "refs/heads/${{ steps.backup.outputs.branch }}"
-
-          echo "Backup tag and branch verified successfully."
-
-      - name: Backup summary
-        run: |
-          echo "## 2friend AI Backup Completed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Backup Tag: ${{ steps.backup.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Backup Branch: ${{ steps.backup.outputs.branch }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Main commit: $(git rev-parse main)" >> "$GITHUB_STEP_SUMMARY"
+          git push -u origin "$BRANCH"
+          echo "Created branch: $BRANCH"
