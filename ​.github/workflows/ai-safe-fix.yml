@@ -1,1 +1,46 @@
+name: AI Safe Backup & Fix Branch
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_note:
+        description: "Reason / note for backup & fix branch"
+        required: true
+        default: "ai-fix"
+      target_branch:
+        description: "Branch name to create from main"
+        required: true
+        default: "ai-fix/update"
+
+permissions:
+  contents: write
+
+jobs:
+  backup-and-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name "2friend-bot"
+          git config user.email "bot@2friend.app"
+
+      - name: Create backup tag & snapshot
+        run: |
+          TS=$(date -u +"%Y%m%d-%H%M%S")
+          TAG="backup/pre-ai-${TS}"
+          git tag "$TAG"
+          git push origin "$TAG"
+          echo "Created backup tag: $TAG"
+
+      - name: Create fix branch from main
+        run: |
+          BRANCH="${{ inputs.target_branch }}"
+          git checkout -b "$BRANCH" main
+          echo "Prepared branch $BRANCH for note: ${{ inputs.issue_note }}"
+          git push -u origin "$BRANCH"
 
