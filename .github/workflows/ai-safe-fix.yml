@@ -1,1 +1,98 @@
+name: 2friend AI Backup & Brief
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: 2friend-ai-backup
+  cancel-in-progress: false
+
+jobs:
+  backup-and-brief:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Configure git
+        run: |
+          git config user.name "2friend-bot"
+          git config user.email "bot@2friend.app"
+
+      - name: Create backup tag and branch
+        id: backup
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git fetch origin main --tags
+          git checkout -B main origin/main
+
+          TS=$(date -u +"%Y%m%d-%H%M%S")
+          ISO_TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          SHORT_SHA=$(git rev-parse --short HEAD)
+
+          TAG="backup/2friend-${TS}-${SHORT_SHA}"
+          BRANCH="ai-backup/2friend-${TS}-${SHORT_SHA}"
+
+          git tag -a "$TAG" -m "2friend backup before AI changes"
+          git push origin "refs/tags/$TAG"
+
+          git switch -c "$BRANCH" main
+
+          mkdir -p backups/briefs
+
+          cat > "backups/briefs/${TS}.json" <<EOF
+          {
+            "app": "2friend",
+            "generated_at": "${ISO_TS}",
+            "commit": "${SHORT_SHA}",
+            "backup_tag": "${TAG}",
+            "backup_branch": "${BRANCH}",
+            "status": "backed_up"
+          }
+          EOF
+
+          git add "backups/briefs/${TS}.json"
+          git commit -m "chore: save 2friend AI backup brief"
+
+          git push -u origin "$BRANCH"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Verify backup
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git ls-remote --exit-code --tags origin \
+            "refs/tags/${{ steps.backup.outputs.tag }}"
+
+          git ls-remote --exit-code --heads origin \
+            "refs/heads/${{ steps.backup.outputs.branch }}"
+
+          echo "Backup tag and branch verified successfully."
+
+      - name: Backup summary
+        shell: bash
+        run: |
+          {
+            echo "## 2friend AI Backup & Brief"
+            echo "- Backup Tag: ${{ steps.backup.outputs.tag }}"
+            echo "- Backup Branch: ${{ steps.backup.outputs.branch }}"
+            echo "- Status: Verified"
+          } >> "$GITHUB_STEP_SUMMARY"
 
