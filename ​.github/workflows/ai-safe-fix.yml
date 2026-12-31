@@ -1,16 +1,9 @@
 name: AI Safe Backup & Fix Branch
 
 on:
-  workflow_dispatch:
-    inputs:
-      issue_note:
-        description: "Reason for backup and fix branch"
-        required: true
-        default: "ai-fix"
-      target_branch:
-        description: "Branch name to create from main"
-        required: true
-        default: "ai-fix/update"
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write
@@ -37,9 +30,10 @@ jobs:
           git push origin "$TAG"
           echo "Created backup tag: $TAG"
 
-      - name: Create fix branch from main
+      - name: Create snapshot branch from main
         run: |
-          BRANCH="${{ inputs.target_branch }}"
+          TS=$(date -u +"%Y%m%d-%H%M%S")
+          BRANCH="ai-backup/auto-${TS}"
           git checkout -b "$BRANCH" main
-          echo "Prepared branch $BRANCH for note: ${{ inputs.issue_note }}"
           git push -u origin "$BRANCH"
+          echo "Created branch: $BRANCH"
