@@ -1,403 +1,1090 @@
-/**
- * 2friend - Production Story System (story.js)
- * Features:
- * - Universal Image Normalization (Canvas -> JPEG)
- * - Universal Video Support (50MB, 60s max, inline playback + fallback)
- * - 24-Hour Auto-Expiry & Cleanup
- * - Firebase Auth Bearer Token Integration
- * - Circular Story Bar + Fullscreen Viewer
- * - Clear, non-disappearing error feedback
- */
-
+/* 2friend story.js — complete production-ready story module */
 (function () {
-  "use strict";
+  'use strict';
 
-  const STORY_CONFIG = {
-    MAX_BYTES: 50 * 1024 * 1024, // 50 MB
-    MAX_VIDEO_SECONDS: 60,       // 60 seconds
-    EXPIRE_MS: 24 * 60 * 60 * 1000, // 24 hours
-    IMAGE_MAX_SIDE: 1440,
-    IMAGE_QUALITY: 0.85,
-    STORAGE_KEY: "2friend_stories_cache_v1",
-    WORKER_BASE: window.WORKER_BASE_URL || "https://still-star-01fc.sanchirawat786.workers.dev"
+  const DEFAULT_WORKER_URL = 'https://still-star-01fc.sanchirawat786.workers.dev';
+  const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+  const MAX_STORY_BYTES = 50 * 1024 * 1024;
+  const LOCAL_STORIES_KEY = 'twofriend_local_stories_v1';
+  const LOCAL_STORY_LIKES_KEY = 'twofriend_story_likes_v1';
+  const LOCAL_STORY_VIEWS_KEY = 'twofriend_story_views_v1';
+
+  const state = {
+    groups: [],
+    activeGroupIndex: 0,
+    activeStoryIndex: 0,
+    timerId: null,
+    rafId: null,
+    startedAt: 0,
+    durationMs: 6500,
+    isPaused: false,
+    isUploading: false,
+    isPickingFile: false,
+    viewerOpen: false,
+    menuOpen: false,
+    pendingStoryInput: null,
+    likesMap: loadJsonMap(LOCAL_STORY_LIKES_KEY),
+    viewsMap: loadJsonMap(LOCAL_STORY_VIEWS_KEY)
   };
 
-  let activeStories = [];
-  let viewerIndex = 0;
-  let viewerTimer = null;
-
-  // ---------- 1. UI Helpers (Error / Status) ----------
-  function showStoryStatus(msg, isError = false) {
-    let el = document.getElementById("storyUploadStatus");
-    if (!el) {
-      el = document.createElement("div");
-      el.id = "storyUploadStatus";
-      el.style.cssText =
-        "position:fixed;bottom:76px;left:50%;transform:translateX(-50%);" +
-        "z-index:99999;max-width:92%;padding:10px 14px;border-radius:10px;" +
-        "font-size:12.5px;font-weight:700;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.45);";
-      document.body.appendChild(el);
-    }
-    el.style.background = isError ? "#7f1d1d" : "#14532d";
-    el.style.color = "#ffffff";
-    el.style.border = isError ? "1px solid #ef4444" : "1px solid #4ade80";
-    el.textContent = msg;
-    el.style.display = "block";
-
-    // Error होने पर अपने-आप न हटाएं (user tap करके बंद कर सकता है)
-    el.onclick = () => { el.style.display = "none"; };
-    if (!isError) {
-      setTimeout(() => { if (el.textContent === msg) el.style.display = "none"; }, 3500);
+  function loadJsonMap(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
     }
   }
 
-  // ---------- 2. Firebase Auth Token Helper ----------
+  function saveJsonMap(key, map) {
+    try {
+      localStorage.setItem(key, JSON.stringify(map || {}));
+    } catch (_) {}
+  }
+
+  function getWorkerBase() {
+    const base =
+      window.WORKER_BASE_URL ||
+      window.API_BASE ||
+      DEFAULT_WORKER_URL;
+    return String(base).replace(/\/+$/, '');
+  }
+
+  function formatCompactCount(value) {
+    const num = Math.max(0, Number(value) || 0);
+    if (num < 1000) return String(Math.floor(num));
+    if (num < 1000000) {
+      const k = num / 1000;
+      const rounded = Math.floor(k * 10) / 10;
+      return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace(/\.0$/, '')) + 'K';
+    }
+    const m = num / 1000000;
+    const roundedM = Math.floor(m * 10) / 10;
+    return (Number.isInteger(roundedM) ? String(roundedM) : roundedM.toFixed(1).replace(/\.0$/, '')) + 'M';
+  }
+
+  function getAuthUser() {
+    try {
+      if (window.firebaseAuth && window.firebaseAuth.currentUser) {
+        return window.firebaseAuth.currentUser;
+      }
+    } catch (_) {}
+    try {
+      if (window.auth && window.auth.currentUser) {
+        return window.auth.currentUser;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function waitForAuthUser(timeoutMs = 1500) {
+    const existing = getAuthUser();
+    if (existing) return existing;
+
+    const authObj = window.firebaseAuth || window.auth;
+    if (!authObj || typeof authObj.onAuthStateChanged !== 'function') {
+      return null;
+    }
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (u) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(t);
+        try { unsub(); } catch (_) {}
+        resolve(u || null);
+      };
+      const t = setTimeout(() => finish(getAuthUser()), timeoutMs);
+      let unsub = () => {};
+      try {
+        unsub = authObj.onAuthStateChanged((u) => {
+          if (u) finish(u);
+        });
+      } catch (_) {
+        finish(getAuthUser());
+      }
+    });
+  }
+
   async function getAuthHeaders() {
-    const auth =
-      window.firebaseAuth ||
-      (typeof firebase !== "undefined" && firebase.apps && firebase.apps.length
-        ? firebase.auth()
-        : null);
-    const user = auth && auth.currentUser;
-    if (!user) throw new Error("कृपया पहले लॉगिन करें।");
-    const token = await user.getIdToken(true);
+    const headers = {};
+    const user = getAuthUser();
+    if (user && typeof user.getIdToken === 'function') {
+      try {
+        const token = await user.getIdToken();
+        if (token) headers.Authorization = 'Bearer ' + token;
+      } catch (_) {}
+    }
+    const actorId = getCurrentActorId();
+    if (actorId) headers['X-Actor-Id'] = actorId;
+    return headers;
+  }
+
+  function getCurrentActorId() {
+    const user = getAuthUser();
+    if (user && user.uid) return String(user.uid);
+    try {
+      const saved = localStorage.getItem('twofriend_actor_id');
+      if (saved) return saved;
+      const generated = 'guest_' + Math.random().toString(36).slice(2, 12);
+      localStorage.setItem('twofriend_actor_id', generated);
+      return generated;
+    } catch (_) {
+      return 'guest_user';
+    }
+  }
+
+  function getCurrentDisplayName() {
+    if (typeof window.resolvePublicDisplayName === 'function') {
+      try {
+        const n = window.resolvePublicDisplayName();
+        if (n && String(n).trim()) return String(n).trim();
+      } catch (_) {}
+    }
+    const user = getAuthUser();
+    if (user && user.displayName) return String(user.displayName).trim();
+    return '2friend founder';
+  }
+
+  function isOwnStory(story) {
+    if (!story) return false;
+    const actorId = getCurrentActorId();
+    const ownerIds = [
+      story.ownerId,
+      story.owner_id,
+      story.authorUid,
+      story.author_uid,
+      story.userId,
+      story.user_id,
+      story.uid
+    ]
+      .filter(Boolean)
+      .map(String);
+    if (ownerIds.includes(String(actorId))) return true;
+    const user = getAuthUser();
+    if (user && user.uid && ownerIds.includes(String(user.uid))) return true;
+    return false;
+  }
+
+  /* ================= HOME FEED VIDEO & AUDIO LOCK ================= */
+
+  function lockHomeFeedPlayback(reason) {
+    window.__twoFriendStoryLock = true;
+    window.__twoFriendStoryLockReason = reason || 'story';
+
+    const container = document.getElementById('reelsFeedContainer') || document.body;
+    const videos = container.querySelectorAll('video');
+    videos.forEach((video) => {
+      try {
+        video.dataset.prevMuted = video.muted ? '1' : '0';
+        video.muted = true;
+        video.volume = 0;
+        if (!video.paused) video.pause();
+      } catch (_) {}
+    });
+
+    const audios = document.querySelectorAll('audio');
+    audios.forEach((audio) => {
+      try {
+        audio.muted = true;
+        if (!audio.paused) audio.pause();
+      } catch (_) {}
+    });
+  }
+
+  function unlockHomeFeedPlayback() {
+    if (state.viewerOpen || state.isUploading || state.isPickingFile) return;
+    window.__twoFriendStoryLock = false;
+    window.__twoFriendStoryLockReason = '';
+
+    if (typeof window.syncFeedPlaybackOnScroll === 'function') {
+      try {
+        window.syncFeedPlaybackOnScroll();
+      } catch (_) {}
+    }
+  }
+
+  function showToast(msg) {
+    if (typeof window.showToast === 'function' && window.showToast !== showToast) {
+      try {
+        window.showToast(msg);
+        return;
+      } catch (_) {}
+    }
+    let toast = document.getElementById('storyToastBox');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'storyToastBox';
+      toast.style.cssText = [
+        'position:fixed',
+        'bottom:84px',
+        'left:50%',
+        'transform:translateX(-50%)',
+        'background:rgba(15,23,42,0.92)',
+        'color:#fff',
+        'padding:10px 16px',
+        'border-radius:999px',
+        'font-size:13px',
+        'z-index:100000',
+        'pointer-events:none',
+        'max-width:88vw',
+        'text-align:center',
+        'box-shadow:0 8px 24px rgba(0,0,0,0.35)'
+      ].join(';');
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.opacity = '1';
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => {
+      toast.style.opacity = '0';
+    }, 2400);
+  }
+
+  /* ================= STORY STORAGE & NORMALIZATION ================= */
+
+  function readLocalStories() {
+    const now = Date.now();
+    const list = loadJsonMap(LOCAL_STORIES_KEY);
+    const items = Array.isArray(list.items) ? list.items : [];
+    const valid = items.filter((s) => {
+      const created = Number(s.createdAt || s.created_at || 0);
+      return created > 0 && now - created < STORY_TTL_MS;
+    });
+    if (valid.length !== items.length) {
+      saveJsonMap(LOCAL_STORIES_KEY, { items: valid });
+    }
+    return valid;
+  }
+
+  function writeLocalStory(story) {
+    const current = readLocalStories();
+    const filtered = current.filter((x) => x.id !== story.id);
+    filtered.unshift(story);
+    saveJsonMap(LOCAL_STORIES_KEY, { items: filtered.slice(0, 60) });
+  }
+
+  function removeLocalStory(storyId) {
+    const current = readLocalStories().filter((x) => x.id !== storyId);
+    saveJsonMap(LOCAL_STORIES_KEY, { items: current });
+  }
+
+  function normalizeStoryItem(raw) {
+    const id = String(raw.id || raw.story_id || raw.key || ('st_' + Math.random().toString(36).slice(2, 10)));
+    const createdAt = Number(raw.createdAt || raw.created_at || Date.now());
+    const mediaUrl = raw.mediaUrl || raw.media_url || raw.videoUrl || raw.video_url || raw.url || '';
+    const isVideo = Boolean(
+      raw.isVideo ||
+      raw.mediaType === 'video' ||
+      raw.media_type === 'video' ||
+      /\.(mp4|webm|mov|m4v)(\?|$)/i.test(mediaUrl)
+    );
+    const ownerId = String(
+      raw.ownerId || raw.owner_id || raw.authorUid || raw.author_uid || raw.userId || raw.user_id || raw.uid || ''
+    );
+    const authorName = String(
+      raw.authorName || raw.author_name || raw.displayName || raw.userName || '2friend founder'
+    );
+    const avatarUrl = raw.avatarUrl || raw.avatar_url || raw.userAvatar || '';
+
+    const serverLikes = Number(raw.likesCount ?? raw.likes_count ?? raw.likes ?? 0) || 0;
+    const localLikeEntry = state.likesMap[id];
+    const liked = typeof raw.viewerLiked === 'boolean'
+      ? raw.viewerLiked
+      : Boolean(localLikeEntry && localLikeEntry.liked);
+    const likesCount = Math.max(serverLikes, Number(localLikeEntry && localLikeEntry.count) || 0);
+
+    const serverViews = Number(raw.viewsCount ?? raw.views_count ?? raw.views ?? 0) || 0;
+    const localViewEntry = state.viewsMap[id];
+    const viewerList = Array.isArray(raw.viewers) && raw.viewers.length
+      ? raw.viewers
+      : (localViewEntry && Array.isArray(localViewEntry.viewers) ? localViewEntry.viewers : []);
+    const viewsCount = Math.max(serverViews, viewerList.length, Number(localViewEntry && localViewEntry.count) || 0);
+
     return {
-      Authorization: `Bearer ${token}`,
-      uid: user.uid,
-      displayName:
-        typeof window.resolvePublicDisplayName === "function"
-          ? window.resolvePublicDisplayName(user.displayName || user.email || "User", user)
-          : user.displayName || "User"
+      id,
+      ownerId,
+      authorName,
+      avatarUrl,
+      mediaUrl,
+      isVideo,
+      createdAt,
+      likesCount,
+      liked,
+      viewsCount,
+      viewers: viewerList
     };
   }
 
-  // ---------- 3. Media Normalization (Big-App Style) ----------
-  function isImageFile(file) {
-    return (
-      (file.type && file.type.startsWith("image/")) ||
-      /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(file.name || "")
-    );
-  }
+  function groupStories(stories) {
+    const now = Date.now();
+    const active = stories.filter((s) => s.mediaUrl && now - s.createdAt < STORY_TTL_MS);
+    const map = new Map();
 
-  function isVideoFile(file) {
-    return (
-      (file.type && file.type.startsWith("video/")) ||
-      /\.(mp4|mov|m4v|webm|mkv|3gp|avi)$/i.test(file.name || "")
-    );
-  }
-
-  async function normalizeImageToJpeg(file) {
-    try {
-      let source;
-      if (typeof createImageBitmap === "function") {
-        source = await createImageBitmap(file);
-      } else {
-        source = await new Promise((resolve, reject) => {
-          const img = new Image();
-          const u = URL.createObjectURL(file);
-          img.onload = () => { URL.revokeObjectURL(u); resolve(img); };
-          img.onerror = (e) => { URL.revokeObjectURL(u); reject(e); };
-          img.src = u;
+    for (const st of active) {
+      const key = st.ownerId || st.authorName;
+      if (!map.has(key)) {
+        map.set(key, {
+          ownerId: st.ownerId,
+          authorName: st.authorName,
+          avatarUrl: st.avatarUrl,
+          isOwn: isOwnStory(st),
+          items: []
         });
       }
-
-      const w = source.width || source.naturalWidth;
-      const h = source.height || source.naturalHeight;
-      if (!w || !h) return file;
-
-      const scale = Math.min(1, STORY_CONFIG.IMAGE_MAX_SIDE / Math.max(w, h));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(w * scale));
-      canvas.height = Math.max(1, Math.round(h * scale));
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#000000";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-      if (source.close) source.close();
-
-      const blob = await new Promise((resolve) =>
-        canvas.toBlob((b) => resolve(b), "image/jpeg", STORY_CONFIG.IMAGE_QUALITY)
-      );
-      if (!blob) return file;
-
-      const baseName = (file.name || "story").replace(/\.[^.]+$/, "");
-      return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
-    } catch {
-      // कुछ विशेष HEIC फ़ाइलें ब्राउज़र में decode नहीं होतीं -> मूल फ़ाइल भेजें
-      return file;
+      const g = map.get(key);
+      if (isOwnStory(st)) g.isOwn = true;
+      g.items.push(st);
     }
-  }
 
-  function getVideoDuration(file) {
-    return new Promise((resolve) => {
-      const url = URL.createObjectURL(file);
-      const v = document.createElement("video");
-      v.preload = "metadata";
-      v.muted = true;
-      v.playsInline = true;
-      const done = (sec) => {
-        URL.revokeObjectURL(url);
-        resolve(sec);
-      };
-      v.onloadedmetadata = () => done(Number.isFinite(v.duration) ? v.duration : 0);
-      v.onerror = () => done(0);
-      setTimeout(() => done(0), 5000);
-      v.src = url;
+    const groups = Array.from(map.values()).map((g) => {
+      g.items.sort((a, b) => a.createdAt - b.createdAt);
+      return g;
     });
+
+    groups.sort((a, b) => {
+      if (a.isOwn && !b.isOwn) return -1;
+      if (!a.isOwn && b.isOwn) return 1;
+      const aLatest = a.items[a.items.length - 1]?.createdAt || 0;
+      const bLatest = b.items[b.items.length - 1]?.createdAt || 0;
+      return bLatest - aLatest;
+    });
+
+    return groups;
   }
 
-  async function prepareStoryFile(file) {
-    if (!file) throw new Error("कोई फ़ाइल नहीं चुनी गई।");
-    if (file.size > STORY_CONFIG.MAX_BYTES) {
-      throw new Error("फ़ाइल 50 MB से बड़ी है। कृपया छोटी फ़ाइल चुनें।");
-    }
+  /* ================= NETWORK SYNC ================= */
 
-    if (isImageFile(file)) {
-      const normalized = await normalizeImageToJpeg(file);
-      return { kind: "image", file: normalized, duration: 5 };
-    }
+  async function loadStories() {
+    const localItems = readLocalStories().map(normalizeStoryItem);
+    let remoteItems = [];
 
-    if (isVideoFile(file)) {
-      const duration = await getVideoDuration(file);
-      if (duration > STORY_CONFIG.MAX_VIDEO_SECONDS) {
-        throw new Error("स्टोरी वीडियो 60 सेकंड से लंबा नहीं हो सकता।");
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(getWorkerBase() + '/api/stories', { headers });
+      if (res.ok) {
+        const data = await res.json();
+        const rawList = Array.isArray(data) ? data : (data.stories || data.items || []);
+        remoteItems = rawList.map(normalizeStoryItem);
       }
-      return { kind: "video", file, duration: Math.min(duration || 15, STORY_CONFIG.MAX_VIDEO_SECONDS) };
+    } catch (_) {}
+
+    const mergedMap = new Map();
+    for (const item of remoteItems) mergedMap.set(item.id, item);
+    for (const item of localItems) {
+      if (!mergedMap.has(item.id)) {
+        mergedMap.set(item.id, item);
+      } else {
+        const existing = mergedMap.get(item.id);
+        existing.likesCount = Math.max(existing.likesCount, item.likesCount);
+        existing.viewsCount = Math.max(existing.viewsCount, item.viewsCount);
+      }
     }
 
-    throw new Error("कृपया फ़ोटो या वीडियो फ़ाइल चुनें।");
+    state.groups = groupStories(Array.from(mergedMap.values()));
+    renderStoriesBar();
+    return state.groups;
   }
 
-  // ---------- 4. 24-Hour Auto-Expiry & Local Cache ----------
-  function pruneExpiredStories(list) {
-    const now = Date.now();
-    return (Array.isArray(list) ? list : []).filter((s) => {
-      const exp = s.expiresAt ? Number(s.expiresAt) : Number(s.createdAt || now) + STORY_CONFIG.EXPIRE_MS;
-      return exp > now;
-    });
-  }
+  async function recordStoryView(story) {
+    if (!story || !story.id) return;
+    const actorId = getCurrentActorId();
+    const actorName = getCurrentDisplayName();
 
-  function saveLocalStories(list) {
+    const entry = state.viewsMap[story.id] || { count: story.viewsCount || 0, viewers: [], viewerIds: [] };
+    entry.viewerIds = Array.isArray(entry.viewerIds) ? entry.viewerIds : [];
+    entry.viewers = Array.isArray(entry.viewers) ? entry.viewers : [];
+
+    if (!entry.viewerIds.includes(actorId)) {
+      entry.viewerIds.push(actorId);
+      entry.viewers.unshift({ id: actorId, name: actorName, viewedAt: Date.now() });
+      entry.count = Math.max(Number(story.viewsCount) || 0, entry.viewerIds.length);
+      state.viewsMap[story.id] = entry;
+      saveJsonMap(LOCAL_STORY_VIEWS_KEY, state.viewsMap);
+    }
+
+    story.viewsCount = Math.max(story.viewsCount || 0, entry.count);
+    story.viewers = entry.viewers;
+
     try {
-      localStorage.setItem(STORY_CONFIG.STORAGE_KEY, JSON.stringify(pruneExpiredStories(list)));
-    } catch {}
+      const headers = await getAuthHeaders();
+      headers['Content-Type'] = 'application/json';
+      const res = await fetch(getWorkerBase() + '/api/stories/' + encodeURIComponent(story.id) + '/view', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ viewerId: actorId, viewerName: actorName })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.viewsCount === 'number') {
+          story.viewsCount = Math.max(story.viewsCount, data.viewsCount);
+          entry.count = story.viewsCount;
+          state.viewsMap[story.id] = entry;
+          saveJsonMap(LOCAL_STORY_VIEWS_KEY, state.viewsMap);
+        }
+      }
+    } catch (_) {}
   }
 
-  function readLocalStories() {
+  async function toggleStoryLike(story) {
+    if (!story || !story.id) return;
+    const nextLiked = !story.liked;
+    const delta = nextLiked ? 1 : -1;
+    story.liked = nextLiked;
+    story.likesCount = Math.max(0, (Number(story.likesCount) || 0) + delta);
+
+    state.likesMap[story.id] = { liked: story.liked, count: story.likesCount };
+    saveJsonMap(LOCAL_STORY_LIKES_KEY, state.likesMap);
+    updateViewerMeta(story);
+
     try {
-      const raw = localStorage.getItem(STORY_CONFIG.STORAGE_KEY);
-      return raw ? pruneExpiredStories(JSON.parse(raw)) : [];
-    } catch {
-      return [];
+      const headers = await getAuthHeaders();
+      headers['Content-Type'] = 'application/json';
+      const res = await fetch(getWorkerBase() + '/api/stories/' + encodeURIComponent(story.id) + '/like', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ liked: story.liked, actorId: getCurrentActorId() })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.likesCount === 'number') {
+          story.likesCount = Math.max(0, data.likesCount);
+          state.likesMap[story.id] = { liked: story.liked, count: story.likesCount };
+          saveJsonMap(LOCAL_STORY_LIKES_KEY, state.likesMap);
+          updateViewerMeta(story);
+        }
+      }
+    } catch (_) {}
+  }
+
+  /* ================= STORY UPLOAD (ALL USERS) ================= */
+
+  function openStoryPicker() {
+    if (state.isUploading) {
+      showToast('स्टोरी अपलोड हो रही है...');
+      return;
+    }
+    lockHomeFeedPlayback('story_pick');
+    state.isPickingFile = true;
+
+    let input = state.pendingStoryInput;
+    if (!input) {
+      input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*,video/mp4,video/webm,video/quicktime';
+      input.style.display = 'none';
+      document.body.appendChild(input);
+      state.pendingStoryInput = input;
+    }
+
+    input.value = '';
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      state.isPickingFile = false;
+      if (!file) {
+        unlockHomeFeedPlayback();
+        return;
+      }
+      await uploadStoryFile(file);
+    };
+
+    try {
+      input.click();
+    } catch (_) {
+      state.isPickingFile = false;
+      unlockHomeFeedPlayback();
+      showToast('फ़ाइल सेलेक्टर नहीं खुल सका।');
     }
   }
 
-  // ---------- 5. Upload Story to Cloudflare Worker + R2 + D1 ----------
   async function uploadStoryFile(file) {
+    if (!file) return;
+    if (file.size > MAX_STORY_BYTES) {
+      unlockHomeFeedPlayback();
+      showToast('स्टोरी 50 MB से बड़ी नहीं होनी चाहिए।');
+      return;
+    }
+
+    state.isUploading = true;
+    lockHomeFeedPlayback('story_upload');
+    showToast('स्टोरी अपलोड हो रही है...');
+
+    await waitForAuthUser(1200);
+    const user = getAuthUser();
+    const actorId = getCurrentActorId();
+    const authorName = getCurrentDisplayName();
+    const isVideo = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+
+    const localStory = normalizeStoryItem({
+      id: 'st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      ownerId: actorId,
+      authorUid: (user && user.uid) || actorId,
+      authorName,
+      avatarUrl: (user && user.photoURL) || '',
+      mediaUrl: URL.createObjectURL(file),
+      isVideo,
+      createdAt: Date.now(),
+      likesCount: 0,
+      liked: false,
+      viewsCount: 0,
+      viewers: []
+    });
+
     try {
-      showStoryStatus("स्टोरी तैयार की जा रही है...");
-      const auth = await getAuthHeaders();
-      const prepared = await prepareStoryFile(file);
-
       const formData = new FormData();
-      formData.append("file", prepared.file);
-      formData.append("mediaType", prepared.kind);
-      formData.append("duration", String(prepared.duration));
-      formData.append("authorName", auth.displayName);
-      formData.append("expiresAt", String(Date.now() + STORY_CONFIG.EXPIRE_MS));
+      formData.append('file', file);
+      formData.append('is_story', '1');
+      formData.append('ownerId', actorId);
+      formData.append('authorName', authorName);
+      formData.append('mediaType', isVideo ? 'video' : 'image');
 
-      showStoryStatus("स्टोरी अपलोड हो रही है...");
-      const res = await fetch(`${STORY_CONFIG.WORKER_BASE}/api/stories`, {
-        method: "POST",
-        headers: { Authorization: auth.Authorization },
+      const headers = await getAuthHeaders();
+      const res = await fetch(getWorkerBase() + '/api/stories', {
+        method: 'POST',
+        headers,
         body: formData
       });
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (res.status === 401) throw new Error("लॉगिन सेशन समाप्त हो गया (401)। कृपया दोबारा लॉगिन करें।");
-        if (res.status === 413) throw new Error("फ़ाइल 50 MB से बड़ी है (413)।");
-        throw new Error(data.error || `अपलोड फेल हुआ (${res.status})।`);
-      }
-
-      const newStory = data.story || {
-        id: data.id || `st_${Date.now()}`,
-        authorName: auth.displayName,
-        mediaUrl: data.mediaUrl || data.url,
-        mediaType: prepared.kind,
-        duration: prepared.duration,
-        createdAt: Date.now(),
-        expiresAt: Date.now() + STORY_CONFIG.EXPIRE_MS
-      };
-
-      activeStories = pruneExpiredStories([newStory, ...activeStories]);
-      saveLocalStories(activeStories);
-      renderStoriesBar();
-      showStoryStatus("✅ स्टोरी अपलोड हो गई (24 घंटे के लिए लाइव)!");
-    } catch (err) {
-      showStoryStatus(err && err.message ? err.message : "स्टोरी अपलोड में समस्या आई।", true);
-    }
-  }
-
-  // ---------- 6. Load Stories from Server ----------
-  async function loadStories() {
-    try {
-      const res = await fetch(`${STORY_CONFIG.WORKER_BASE}/api/stories`, { cache: "no-store" });
       if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const serverStories = Array.isArray(data) ? data : data.stories || [];
-        activeStories = pruneExpiredStories(serverStories);
-        saveLocalStories(activeStories);
+        const data = await res.json();
+        const saved = normalizeStoryItem({
+          ...localStory,
+          ...data,
+          id: data.id || data.story_id || localStory.id,
+          mediaUrl: data.mediaUrl || data.media_url || data.url || localStory.mediaUrl,
+          ownerId: data.ownerId || data.owner_id || actorId
+        });
+        writeLocalStory(saved);
+        showToast('स्टोरी डल गई।');
       } else {
-        activeStories = readLocalStories();
+        writeLocalStory(localStory);
+        showToast('स्टोरी लोकल में सेव हुई; सर्वर सिंक बाद में होगा।');
       }
-    } catch {
-      activeStories = readLocalStories();
+    } catch (_) {
+      writeLocalStory(localStory);
+      showToast('ऑफ़लाइन/नेटवर्क कारण से स्टोरी लोकल में सेव हुई।');
+    } finally {
+      state.isUploading = false;
+      await loadStories();
+      unlockHomeFeedPlayback();
     }
-    renderStoriesBar();
   }
 
-  // ---------- 7. Circular Stories Bar ----------
-  function ensureHiddenFileInput() {
-    let input = document.getElementById("storyHiddenFileInput");
-    if (!input) {
-      input = document.createElement("input");
-      input.id = "storyHiddenFileInput";
-      input.type = "file";
-      input.accept = "image/*,video/*";
-      input.style.display = "none";
-      input.onchange = (e) => {
-        const f = e.target.files && e.target.files[0];
-        if (f) uploadStoryFile(f);
-        e.target.value = "";
-      };
-      document.body.appendChild(input);
-    }
-    return input;
+  /* ================= STORIES BAR RENDER ================= */
+
+  function formatHoursAgo(createdAt) {
+    const hrs = Math.max(1, Math.floor((Date.now() - createdAt) / 3600000));
+    return hrs >= 24 ? '24h' : hrs + 'h';
   }
 
   function renderStoriesBar() {
-    const bar = document.getElementById("storiesBarContainer");
+    const bar =
+      document.getElementById('storiesBar') ||
+      document.getElementById('storyStrip') ||
+      document.querySelector('[data-stories-bar]');
     if (!bar) return;
-    activeStories = pruneExpiredStories(activeStories);
 
-    bar.innerHTML = "";
+    const displayName = getCurrentDisplayName();
+    const ownGroup = state.groups.find((g) => g.isOwn);
 
-    // "Your Story" (+ Button)
-    const addItem = document.createElement("div");
-    addItem.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;flex:0 0 auto;";
-    addItem.innerHTML = `
-      <div style="position:relative;width:62px;height:62px;border-radius:50%;border:2px dashed #4ade80;display:flex;align-items:center;justify-content:center;background:#181b24;color:#fff;font-size:24px;">+</div>
-      <span style="font-size:11px;color:#e5e7eb;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Your story</span>
-    `;
-    addItem.onclick = () => ensureHiddenFileInput().click();
-    bar.appendChild(addItem);
+    const parts = [];
+    parts.push(`
+      <button type="button" class="story-tile story-create-tile" data-action="create-story" style="display:inline-flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;color:inherit;cursor:pointer;flex:0 0 auto;width:76px;">
+        <span style="width:64px;height:64px;border-radius:999px;border:2px dashed #38bdf8;display:flex;align-items:center;justify-content:center;font-size:26px;background:rgba(56,189,248,0.12);">+</span>
+        <span style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74px;">Your story</span>
+      </button>
+    `);
 
-    // Other circular stories
-    activeStories.forEach((story, idx) => {
-      const item = document.createElement("div");
-      item.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;flex:0 0 auto;";
+    state.groups.forEach((group, gIdx) => {
+      const latest = group.items[group.items.length - 1];
+      const ringColor = group.isOwn ? '#22c55e' : '#ec4899';
+      const label = group.isOwn ? 'Your story' : (group.authorName || 'User');
+      const thumb = group.avatarUrl || (latest && !latest.isVideo ? latest.mediaUrl : '');
 
-      const thumb =
-        story.mediaType === "video"
-          ? `<video src="${story.mediaUrl}#t=0.5" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;border-radius:50%;"></video>`
-          : `<img src="${story.mediaUrl}" alt="story" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.style.opacity='0.3'">`;
+      parts.push(`
+        <button type="button" class="story-tile" data-group-index="${gIdx}" style="display:inline-flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;color:inherit;cursor:pointer;flex:0 0 auto;width:76px;">
+          <span style="width:64px;height:64px;border-radius:999px;padding:2px;background:${ringColor};display:flex;align-items:center;justify-content:center;overflow:hidden;">
+            ${
+              thumb
+                ? `<img src="${escapeAttr(thumb)}" alt="" style="width:100%;height:100%;border-radius:999px;object-fit:cover;background:#111;">`
+                : `<span style="width:100%;height:100%;border-radius:999px;background:#1e293b;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;">${escapeHtml(label.slice(0, 1).toUpperCase())}</span>`
+            }
+          </span>
+          <span style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74px;">${escapeHtml(label)}</span>
+        </button>
+      `);
+    });
 
-      item.innerHTML = `
-        <div style="width:62px;height:62px;border-radius:50%;padding:2px;background:linear-gradient(45deg,#1877f2,#4ade80);">
-          <div style="width:100%;height:100%;border-radius:50%;overflow:hidden;background:#000;">${thumb}</div>
-        </div>
-        <span style="font-size:11px;color:#e5e7eb;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${story.authorName || "User"}</span>
-      `;
-      item.onclick = () => openStoryViewer(idx);
-      bar.appendChild(item);
+    if (!ownGroup && displayName) {
+      // Keep create tile clean at front
+    }
+
+    bar.innerHTML = parts.join('');
+    bar.querySelectorAll('[data-action="create-story"]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        openStoryPicker();
+      });
+    });
+    bar.querySelectorAll('.story-tile[data-group-index]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        const idx = Number(el.getAttribute('data-group-index')) || 0;
+        openStoryViewer(idx, 0);
+      });
     });
   }
 
-  // ---------- 8. Fullscreen Story Viewer ----------
-  function closeStoryViewer() {
-    if (viewerTimer) clearTimeout(viewerTimer);
-    const modal = document.getElementById("storyViewerOverlay");
-    if (modal) modal.remove();
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
-  function openStoryViewer(index) {
-    activeStories = pruneExpiredStories(activeStories);
-    if (!activeStories.length || !activeStories[index]) return;
-    viewerIndex = index;
-    const story = activeStories[viewerIndex];
+  function escapeAttr(str) {
+    return escapeHtml(str).replace(/'/g, '&#39;');
+  }
 
-    closeStoryViewer();
+  /* ================= STORY VIEWER & 3-DOT MENU ================= */
 
-    const overlay = document.createElement("div");
-    overlay.id = "storyViewerOverlay";
-    overlay.style.cssText =
-      "position:fixed;inset:0;background:#000;z-index:99998;display:flex;flex-direction:column;justify-content:center;align-items:center;";
+  function ensureViewerDom() {
+    let overlay = document.getElementById('storyViewerOverlay');
+    if (overlay) return overlay;
 
-    const header = document.createElement("div");
-    header.style.cssText =
-      "position:absolute;top:0;left:0;right:0;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(to bottom,rgba(0,0,0,.75),transparent);z-index:2;";
-    header.innerHTML = `
-      <div style="color:#fff;font-size:13.5px;font-weight:700;">${story.authorName || "User"} • <span style="font-weight:400;color:#d1d5db;">24h</span></div>
-      <button id="closeStoryViewerBtn" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">✕</button>
+    overlay = document.createElement('div');
+    overlay.id = 'storyViewerOverlay';
+    overlay.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'background:#000',
+      'color:#fff',
+      'z-index:99990',
+      'display:none',
+      'flex-direction:column',
+      'justify-content:space-between',
+      'user-select:none'
+    ].join(';');
+
+    overlay.innerHTML = `
+      <div id="storyProgressRow" style="display:flex;gap:4px;padding:10px 10px 6px;position:relative;z-index:4;"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 12px;position:relative;z-index:4;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <img id="storyAuthorAvatar" src="" alt="" style="width:36px;height:36px;border-radius:999px;object-fit:cover;background:#222;">
+          <div style="display:flex;flex-direction:column;line-height:1.2;">
+            <span id="storyAuthorName" style="font-weight:600;font-size:14px;"></span>
+            <span id="storyTimeAgo" style="font-size:11px;opacity:0.8;"></span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="storyMenuBtn" type="button" aria-label="More options" style="width:34px;height:34px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:18px;cursor:pointer;">•••</button>
+          <button id="storyCloseBtn" type="button" aria-label="Close" style="width:34px;height:34px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:18px;cursor:pointer;">✕</button>
+        </div>
+      </div>
+
+      <div id="storyMediaStage" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;z-index:1;"></div>
+
+      <div style="position:relative;z-index:4;padding:14px 14px 22px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(to top,rgba(0,0,0,0.72),transparent);">
+        <div id="storyViewsBox" style="font-size:13px;font-weight:600;display:none;cursor:pointer;"></div>
+        <button id="storyLikeBtn" type="button" style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:14px;font-weight:600;cursor:pointer;">
+          <span id="storyLikeIcon">♡</span>
+          <span id="storyLikeCount">0</span>
+        </button>
+      </div>
+
+      <div id="storyMenuSheet" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:99999;align-items:flex-end;">
+        <div style="width:100%;background:#18181b;color:#fff;border-radius:18px 18px 0 0;padding:14px 12px 24px;display:flex;flex-direction:column;gap:6px;">
+          <button type="button" data-menu="create" style="text-align:left;padding:12px;border:0;background:rgba(255,255,255,0.06);color:#fff;border-radius:10px;font-size:14px;cursor:pointer;">Create a story</button>
+          <button type="button" data-menu="share" style="text-align:left;padding:12px;border:0;background:rgba(255,255,255,0.06);color:#fff;border-radius:10px;font-size:14px;cursor:pointer;">Share this story</button>
+          <button type="button" data-menu="copy" style="text-align:left;padding:12px;border:0;background:rgba(255,255,255,0.06);color:#fff;border-radius:10px;font-size:14px;cursor:pointer;">Copy link</button>
+          <button type="button" data-menu="delete" style="display:none;text-align:left;padding:12px;border:0;background:rgba(239,68,68,0.18);color:#fca5a5;border-radius:10px;font-size:14px;cursor:pointer;">Delete story</button>
+          <button type="button" data-menu="report" style="text-align:left;padding:12px;border:0;background:rgba(255,255,255,0.06);color:#fff;border-radius:10px;font-size:14px;cursor:pointer;">Report story</button>
+          <button type="button" data-menu="close" style="text-align:center;padding:12px;border:0;background:transparent;color:#94a3b8;font-size:14px;cursor:pointer;">Cancel</button>
+        </div>
+      </div>
     `;
-    overlay.appendChild(header);
 
-    const mediaBox = document.createElement("div");
-    mediaBox.style.cssText = "width:100%;height:100%;display:flex;align-items:center;justify-content:center;position:relative;";
+    document.body.appendChild(overlay);
 
-    if (story.mediaType === "video") {
-      const video = document.createElement("video");
-      video.src = story.mediaUrl;
-      video.autoplay = true;
-      video.playsInline = true;
-      video.setAttribute("webkit-playsinline", "");
-      video.controls = true;
-      video.preload = "metadata";
-      video.style.cssText = "max-width:100%;max-height:100%;object-fit:contain;background:#000;";
-      video.onerror = () => {
-        showStoryStatus("यह वीडियो फ़ॉर्मेट आपके फ़ोन/ब्राउज़र में सपोर्ट नहीं है।", true);
-      };
-      video.onended = () => {
-        if (viewerIndex + 1 < activeStories.length) openStoryViewer(viewerIndex + 1);
-        else closeStoryViewer();
-      };
-      mediaBox.appendChild(video);
+    overlay.querySelector('#storyCloseBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeStoryViewer();
+    });
+
+    overlay.querySelector('#storyMenuBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openStoryMenu();
+    });
+
+    overlay.querySelector('#storyLikeBtn').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const story = getCurrentStory();
+      if (story) await toggleStoryLike(story);
+    });
+
+    overlay.querySelector('#storyViewsBox').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const story = getCurrentStory();
+      if (!story || !isOwnStory(story)) return;
+      const names = (story.viewers || []).map((v) => v.name || v.id).filter(Boolean);
+      const text = names.length ? 'देखा: ' + names.slice(0, 15).join(', ') : 'कुल व्यूज़: ' + formatCompactCount(story.viewsCount || 0);
+      showToast(text);
+    });
+
+    overlay.querySelector('#storyMediaStage').addEventListener('click', (e) => {
+      if (state.menuOpen) return;
+      const rect = overlay.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      if (x < rect.width * 0.3) prevStory();
+      else nextStory();
+    });
+
+    const sheet = overlay.querySelector('#storyMenuSheet');
+    sheet.addEventListener('click', (e) => {
+      if (e.target === sheet) {
+        closeStoryMenu();
+        return;
+      }
+      const btn = e.target.closest('[data-menu]');
+      if (!btn) return;
+      handleMenuAction(btn.getAttribute('data-menu'));
+    });
+
+    return overlay;
+  }
+
+  function getCurrentStory() {
+    const group = state.groups[state.activeGroupIndex];
+    if (!group) return null;
+    return group.items[state.activeStoryIndex] || null;
+  }
+
+  function openStoryMenu() {
+    const overlay = ensureViewerDom();
+    const story = getCurrentStory();
+    const sheet = overlay.querySelector('#storyMenuSheet');
+    const delBtn = sheet.querySelector('[data-menu="delete"]');
+    delBtn.style.display = story && isOwnStory(story) ? 'block' : 'none';
+    state.menuOpen = true;
+    pauseStoryTimer();
+    sheet.style.display = 'flex';
+  }
+
+  function closeStoryMenu() {
+    const overlay = document.getElementById('storyViewerOverlay');
+    if (!overlay) return;
+    const sheet = overlay.querySelector('#storyMenuSheet');
+    if (sheet) sheet.style.display = 'none';
+    state.menuOpen = false;
+    if (state.viewerOpen) resumeStoryTimer();
+  }
+
+  async function handleMenuAction(action) {
+    const story = getCurrentStory();
+    closeStoryMenu();
+
+    if (action === 'create') {
+      closeStoryViewer();
+      openStoryPicker();
+      return;
+    }
+    if (action === 'share') {
+      const url = window.location.href;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: '2friend Story', url });
+          return;
+        } catch (_) {}
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('लिंक कॉपी हो गया।');
+      } catch (_) {
+        showToast(url);
+      }
+      return;
+    }
+    if (action === 'copy') {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        showToast('लिंक कॉपी हो गया।');
+      } catch (_) {
+        showToast('लिंक कॉपी नहीं हो सका।');
+      }
+      return;
+    }
+    if (action === 'delete' && story && isOwnStory(story)) {
+      removeLocalStory(story.id);
+      try {
+        const headers = await getAuthHeaders();
+        await fetch(getWorkerBase() + '/api/stories/' + encodeURIComponent(story.id), {
+          method: 'DELETE',
+          headers
+        });
+      } catch (_) {}
+      showToast('स्टोरी हटा दी गई।');
+      closeStoryViewer();
+      await loadStories();
+      return;
+    }
+    if (action === 'report' && story) {
+      try {
+        const headers = await getAuthHeaders();
+        headers['Content-Type'] = 'application/json';
+        await fetch(getWorkerBase() + '/api/stories/' + encodeURIComponent(story.id) + '/report', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ actorId: getCurrentActorId() })
+        });
+      } catch (_) {}
+      showToast('रिपोर्ट दर्ज हो गई।');
+    }
+  }
+
+  function updateViewerMeta(story) {
+    const overlay = document.getElementById('storyViewerOverlay');
+    if (!overlay || !story) return;
+
+    const group = state.groups[state.activeGroupIndex];
+    const avatar = overlay.querySelector('#storyAuthorAvatar');
+    const nameEl = overlay.querySelector('#storyAuthorName');
+    const timeEl = overlay.querySelector('#storyTimeAgo');
+    const viewsBox = overlay.querySelector('#storyViewsBox');
+    const likeIcon = overlay.querySelector('#storyLikeIcon');
+    const likeCount = overlay.querySelector('#storyLikeCount');
+
+    const displayName = (group && group.isOwn) ? 'Your story' : (story.authorName || '2friend founder');
+    nameEl.textContent = displayName;
+    timeEl.textContent = formatHoursAgo(story.createdAt);
+
+    if (story.avatarUrl) {
+      avatar.src = story.avatarUrl;
+      avatar.style.display = 'block';
     } else {
-      const img = document.createElement("img");
-      img.src = story.mediaUrl;
-      img.alt = "2friend story";
-      img.style.cssText = "max-width:100%;max-height:100%;object-fit:contain;background:#000;";
-      img.onerror = () => {
-        showStoryStatus("फ़ोटो लोड नहीं हो सकी।", true);
-      };
-      mediaBox.appendChild(img);
-
-      viewerTimer = setTimeout(() => {
-        if (viewerIndex + 1 < activeStories.length) openStoryViewer(viewerIndex + 1);
-        else closeStoryViewer();
-      }, (Number(story.duration) || 5) * 1000);
+      avatar.removeAttribute('src');
+      avatar.style.display = 'none';
     }
 
-    overlay.appendChild(mediaBox);
-    document.body.appendChild(overlay);
-    document.getElementById("closeStoryViewerBtn").onclick = closeStoryViewer;
+    // Strict privacy: show views ONLY to story owner
+    if (isOwnStory(story)) {
+      viewsBox.style.display = 'inline-flex';
+      viewsBox.textContent = '👁 ' + formatCompactCount(story.viewsCount || 0) + ' views';
+    } else {
+      viewsBox.style.display = 'none';
+      viewsBox.textContent = '';
+    }
+
+    likeIcon.textContent = story.liked ? '♥' : '♡';
+    likeIcon.style.color = story.liked ? '#f43f5e' : '#fff';
+    likeCount.textContent = formatCompactCount(story.likesCount || 0);
   }
 
-  // ---------- 9. Auto-Init & Periodic 24h Cleanup ----------
-  window.loadStories = loadStories;
-  window.uploadStoryFile = uploadStoryFile;
+  function renderProgressBars(group, activeIdx) {
+    const overlay = document.getElementById('storyViewerOverlay');
+    if (!overlay) return;
+    const row = overlay.querySelector('#storyProgressRow');
+    row.innerHTML = group.items
+      .map((_, i) => {
+        const fill = i < activeIdx ? '100%' : '0%';
+        return `
+          <div style="flex:1;height:3px;background:rgba(255,255,255,0.32);border-radius:999px;overflow:hidden;">
+            <div data-prog="${i}" style="width:${fill};height:100%;background:#fff;"></div>
+          </div>
+        `;
+      })
+      .join('');
+  }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    loadStories();
-    // हर 5 मिनट में 24 घंटे से पुरानी स्टोरीज़ हटाएँ
-    setInterval(() => {
-      const before = activeStories.length;
-      activeStories = pruneExpiredStories(activeStories);
-      if (activeStories.length !== before) {
-        saveLocalStories(activeStories);
-        renderStoriesBar();
+  function clearTimers() {
+    clearTimeout(state.timerId);
+    cancelAnimationFrame(state.rafId);
+    state.timerId = null;
+    state.rafId = null;
+  }
+
+  function pauseStoryTimer() {
+    state.isPaused = true;
+    clearTimers();
+    const stage = document.getElementById('storyMediaStage');
+    const vid = stage && stage.querySelector('video');
+    if (vid) {
+      try { vid.pause(); } catch (_) {}
+    }
+  }
+
+  function resumeStoryTimer() {
+    if (!state.viewerOpen || state.menuOpen) return;
+    state.isPaused = false;
+    const stage = document.getElementById('storyMediaStage');
+    const vid = stage && stage.querySelector('video');
+    if (vid) {
+      try { vid.play().catch(() => {}); } catch (_) {}
+    }
+    startProgressLoop(state.durationMs);
+  }
+
+  function startProgressLoop(durationMs) {
+    clearTimers();
+    state.durationMs = durationMs;
+    state.startedAt = performance.now();
+
+    const tick = (now) => {
+      if (!state.viewerOpen || state.isPaused || state.menuOpen) return;
+      const elapsed = now - state.startedAt;
+      const pct = Math.min(100, (elapsed / state.durationMs) * 100);
+      const bar = document.querySelector('#storyProgressRow [data-prog="' + state.activeStoryIndex + '"]');
+      if (bar) bar.style.width = pct.toFixed(1) + '%';
+
+      if (elapsed >= state.durationMs) {
+        nextStory();
+        return;
       }
-    }, 5 * 60 * 1000);
-  });
+      state.rafId = requestAnimationFrame(tick);
+    };
+    state.rafId = requestAnimationFrame(tick);
+  }
+
+  async function showActiveStory() {
+    const overlay = ensureViewerDom();
+    const group = state.groups[state.activeGroupIndex];
+    if (!group || !group.items.length) {
+      closeStoryViewer();
+      return;
+    }
+
+    const story = group.items[state.activeStoryIndex];
+    if (!story) {
+      closeStoryViewer();
+      return;
+    }
+
+    lockHomeFeedPlayback('story_view');
+    renderProgressBars(group, state.activeStoryIndex);
+    updateViewerMeta(story);
+
+    const stage = overlay.querySelector('#storyMediaStage');
+    stage.innerHTML = '';
+
+    if (story.isVideo) {
+      const vid = document.createElement('video');
+      vid.src = story.mediaUrl;
+      vid.playsInline = true;
+      vid.autoplay = true;
+      vid.controls = false;
+      vid.muted = false;
+      vid.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000;';
+      vid.addEventListener('loadedmetadata', () => {
+        const dur = Number.isFinite(vid.duration) && vid.duration > 0
+          ? Math.min(30000, vid.duration * 1000)
+          : 12000;
+        startProgressLoop(dur);
+      });
+      vid.addEventListener('ended', () => nextStory());
+      stage.appendChild(vid);
+      vid.play().catch(() => {
+        vid.muted = true;
+        vid.play().catch(() => {});
+      });
+      startProgressLoop(12000);
+    } else {
+      const img = document.createElement('img');
+      img.src = story.mediaUrl;
+      img.alt = '';
+      img.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000;';
+      stage.appendChild(img);
+      startProgressLoop(6500);
+    }
+
+    await recordStoryView(story);
+    updateViewerMeta(story);
+  }
+
+  function openStoryViewer(groupIndex = 0, storyIndex = 0) {
+    if (!state.groups.length) return;
+    state.activeGroupIndex = Math.max(0, Math.min(groupIndex, state.groups.length - 1));
+    const group = state.groups[state.activeGroupIndex];
+    state.activeStoryIndex = Math.max(0, Math.min(storyIndex, group.items.length - 1));
+    state.viewerOpen = true;
+    state.menuOpen = false;
+    state.isPaused = false;
+
+    lockHomeFeedPlayback('story_open');
+    const overlay = ensureViewerDom();
+    overlay.style.display = 'flex';
+    showActiveStory();
+  }
+
+  function nextStory() {
+    const group = state.groups[state.activeGroupIndex];
+    if (!group) return closeStoryViewer();
+
+    if (state.activeStoryIndex + 1 < group.items.length) {
+      state.activeStoryIndex += 1;
+      showActiveStory();
+      return;
+    }
+    if (state.activeGroupIndex + 1 < state.groups.length) {
+      state.activeGroupIndex += 1;
+      state.activeStoryIndex = 0;
+      showActiveStory();
+      return;
+    }
+    closeStoryViewer();
+  }
+
+  function prevStory() {
+    if (state.activeStoryIndex > 0) {
+      state.activeStoryIndex -= 1;
+      showActiveStory();
+      return;
+    }
+    if (state.activeGroupIndex > 0) {
+      state.activeGroupIndex -= 1;
+      const prevGroup = state.groups[state.activeGroupIndex];
+      state.activeStoryIndex = Math.max(0, prevGroup.items.length - 1);
+      showActiveStory();
+      return;
+    }
+    closeStoryViewer();
+  }
+
+  function closeStoryViewer() {
+    clearTimers();
+    state.viewerOpen = false;
+    state.menuOpen = false;
+    state.isPaused = false;
+
+    const overlay = document.getElementById('storyViewerOverlay');
+    if (overlay) {
+      const sheet = overlay.querySelector('#storyMenuSheet');
+      if (sheet) sheet.style.display = 'none';
+      const stage = overlay.querySelector('#storyMediaStage');
+      if (stage) stage.innerHTML = '';
+      overlay.style.display = 'none';
+    }
+
+    unlockHomeFeedPlayback();
+  }
+
+  /* ================= GLOBAL EXPORTS ================= */
+
+  window.loadStories = loadStories;
+  window.renderStoriesBar = renderStoriesBar;
+  window.openStoryPicker = openStoryPicker;
+  window.openStoryViewer = openStoryViewer;
+  window.closeStoryViewer = closeStoryViewer;
+  window.lockHomeFeedPlayback = lockHomeFeedPlayback;
+  window.unlockHomeFeedPlayback = unlockHomeFeedPlayback;
+  window.formatCompactCount = formatCompactCount;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      loadStories();
+    });
+  } else {
+    loadStories();
+  }
 })();
