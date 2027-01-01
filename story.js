@@ -1,4 +1,4 @@
-/* 2friend story.js — complete production-ready story module */
+/* 2friend story.js — complete story module with auto-mounted stories bar */
 (function () {
   'use strict';
 
@@ -44,10 +44,7 @@
   }
 
   function getWorkerBase() {
-    const base =
-      window.WORKER_BASE_URL ||
-      window.API_BASE ||
-      DEFAULT_WORKER_URL;
+    const base = window.WORKER_BASE_URL || window.API_BASE || DEFAULT_WORKER_URL;
     return String(base).replace(/\/+$/, '');
   }
 
@@ -66,14 +63,10 @@
 
   function getAuthUser() {
     try {
-      if (window.firebaseAuth && window.firebaseAuth.currentUser) {
-        return window.firebaseAuth.currentUser;
-      }
+      if (window.firebaseAuth && window.firebaseAuth.currentUser) return window.firebaseAuth.currentUser;
     } catch (_) {}
     try {
-      if (window.auth && window.auth.currentUser) {
-        return window.auth.currentUser;
-      }
+      if (window.auth && window.auth.currentUser) return window.auth.currentUser;
     } catch (_) {}
     return null;
   }
@@ -83,9 +76,7 @@
     if (existing) return existing;
 
     const authObj = window.firebaseAuth || window.auth;
-    if (!authObj || typeof authObj.onAuthStateChanged !== 'function') {
-      return null;
-    }
+    if (!authObj || typeof authObj.onAuthStateChanged !== 'function') return null;
 
     return new Promise((resolve) => {
       let settled = false;
@@ -108,20 +99,6 @@
     });
   }
 
-  async function getAuthHeaders() {
-    const headers = {};
-    const user = getAuthUser();
-    if (user && typeof user.getIdToken === 'function') {
-      try {
-        const token = await user.getIdToken();
-        if (token) headers.Authorization = 'Bearer ' + token;
-      } catch (_) {}
-    }
-    const actorId = getCurrentActorId();
-    if (actorId) headers['X-Actor-Id'] = actorId;
-    return headers;
-  }
-
   function getCurrentActorId() {
     const user = getAuthUser();
     if (user && user.uid) return String(user.uid);
@@ -134,6 +111,20 @@
     } catch (_) {
       return 'guest_user';
     }
+  }
+
+  async function getAuthHeaders() {
+    const headers = {};
+    const user = getAuthUser();
+    if (user && typeof user.getIdToken === 'function') {
+      try {
+        const token = await user.getIdToken();
+        if (token) headers.Authorization = 'Bearer ' + token;
+      } catch (_) {}
+    }
+    const actorId = getCurrentActorId();
+    if (actorId) headers['X-Actor-Id'] = actorId;
+    return headers;
   }
 
   function getCurrentDisplayName() {
@@ -159,9 +150,7 @@
       story.userId,
       story.user_id,
       story.uid
-    ]
-      .filter(Boolean)
-      .map(String);
+    ].filter(Boolean).map(String);
     if (ownerIds.includes(String(actorId))) return true;
     const user = getAuthUser();
     if (user && user.uid && ownerIds.includes(String(user.uid))) return true;
@@ -175,18 +164,15 @@
     window.__twoFriendStoryLockReason = reason || 'story';
 
     const container = document.getElementById('reelsFeedContainer') || document.body;
-    const videos = container.querySelectorAll('video');
-    videos.forEach((video) => {
+    container.querySelectorAll('video').forEach((video) => {
       try {
-        video.dataset.prevMuted = video.muted ? '1' : '0';
         video.muted = true;
         video.volume = 0;
         if (!video.paused) video.pause();
       } catch (_) {}
     });
 
-    const audios = document.querySelectorAll('audio');
-    audios.forEach((audio) => {
+    document.querySelectorAll('audio').forEach((audio) => {
       try {
         audio.muted = true;
         if (!audio.paused) audio.pause();
@@ -198,11 +184,8 @@
     if (state.viewerOpen || state.isUploading || state.isPickingFile) return;
     window.__twoFriendStoryLock = false;
     window.__twoFriendStoryLockReason = '';
-
     if (typeof window.syncFeedPlaybackOnScroll === 'function') {
-      try {
-        window.syncFeedPlaybackOnScroll();
-      } catch (_) {}
+      try { window.syncFeedPlaybackOnScroll(); } catch (_) {}
     }
   }
 
@@ -222,7 +205,7 @@
         'bottom:84px',
         'left:50%',
         'transform:translateX(-50%)',
-        'background:rgba(15,23,42,0.92)',
+        'background:rgba(15,23,42,0.94)',
         'color:#fff',
         'padding:10px 16px',
         'border-radius:999px',
@@ -260,10 +243,9 @@
   }
 
   function writeLocalStory(story) {
-    const current = readLocalStories();
-    const filtered = current.filter((x) => x.id !== story.id);
-    filtered.unshift(story);
-    saveJsonMap(LOCAL_STORIES_KEY, { items: filtered.slice(0, 60) });
+    const current = readLocalStories().filter((x) => x.id !== story.id);
+    current.unshift(story);
+    saveJsonMap(LOCAL_STORIES_KEY, { items: current.slice(0, 60) });
   }
 
   function removeLocalStory(storyId) {
@@ -284,9 +266,7 @@
     const ownerId = String(
       raw.ownerId || raw.owner_id || raw.authorUid || raw.author_uid || raw.userId || raw.user_id || raw.uid || ''
     );
-    const authorName = String(
-      raw.authorName || raw.author_name || raw.displayName || raw.userName || '2friend founder'
-    );
+    const authorName = String(raw.authorName || raw.author_name || raw.displayName || raw.userName || '2friend founder');
     const avatarUrl = raw.avatarUrl || raw.avatar_url || raw.userAvatar || '';
 
     const serverLikes = Number(raw.likesCount ?? raw.likes_count ?? raw.likes ?? 0) || 0;
@@ -358,6 +338,7 @@
   /* ================= NETWORK SYNC ================= */
 
   async function loadStories() {
+    ensureStoriesBar();
     const localItems = readLocalStories().map(normalizeStoryItem);
     let remoteItems = [];
 
@@ -431,9 +412,8 @@
   async function toggleStoryLike(story) {
     if (!story || !story.id) return;
     const nextLiked = !story.liked;
-    const delta = nextLiked ? 1 : -1;
     story.liked = nextLiked;
-    story.likesCount = Math.max(0, (Number(story.likesCount) || 0) + delta);
+    story.likesCount = Math.max(0, (Number(story.likesCount) || 0) + (nextLiked ? 1 : -1));
 
     state.likesMap[story.id] = { liked: story.liked, count: story.likesCount };
     saveJsonMap(LOCAL_STORY_LIKES_KEY, state.likesMap);
@@ -572,7 +552,45 @@
     }
   }
 
-  /* ================= STORIES BAR RENDER ================= */
+  /* ================= AUTO-MOUNTED STORIES BAR ================= */
+
+  function ensureStoriesBar() {
+    let bar =
+      document.getElementById('storiesBar') ||
+      document.getElementById('storyStrip') ||
+      document.querySelector('[data-stories-bar]');
+
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'storiesBar';
+      bar.setAttribute('data-stories-bar', '1');
+      bar.style.cssText = [
+        'position:fixed',
+        'top:106px',
+        'left:0',
+        'right:0',
+        'display:flex',
+        'align-items:center',
+        'gap:10px',
+        'padding:6px 12px',
+        'overflow-x:auto',
+        'background:rgba(10,12,18,0.72)',
+        'backdrop-filter:blur(8px)',
+        'z-index:45',
+        'scrollbar-width:none'
+      ].join(';');
+
+      const feed = document.getElementById('reelsFeedContainer');
+      if (feed && feed.parentNode) {
+        feed.parentNode.insertBefore(bar, feed);
+      } else {
+        document.body.appendChild(bar);
+      }
+    }
+
+    bar.style.display = 'flex';
+    return bar;
+  }
 
   function formatHoursAgo(createdAt) {
     const hrs = Math.max(1, Math.floor((Date.now() - createdAt) / 3600000));
@@ -580,20 +598,13 @@
   }
 
   function renderStoriesBar() {
-    const bar =
-      document.getElementById('storiesBar') ||
-      document.getElementById('storyStrip') ||
-      document.querySelector('[data-stories-bar]');
-    if (!bar) return;
-
-    const displayName = getCurrentDisplayName();
-    const ownGroup = state.groups.find((g) => g.isOwn);
-
+    const bar = ensureStoriesBar();
     const parts = [];
+
     parts.push(`
-      <button type="button" class="story-tile story-create-tile" data-action="create-story" style="display:inline-flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;color:inherit;cursor:pointer;flex:0 0 auto;width:76px;">
-        <span style="width:64px;height:64px;border-radius:999px;border:2px dashed #38bdf8;display:flex;align-items:center;justify-content:center;font-size:26px;background:rgba(56,189,248,0.12);">+</span>
-        <span style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74px;">Your story</span>
+      <button type="button" class="story-tile story-create-tile" data-action="create-story" style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:#fff;cursor:pointer;flex:0 0 auto;width:64px;">
+        <span style="width:52px;height:52px;border-radius:999px;border:2px dashed #38bdf8;display:flex;align-items:center;justify-content:center;font-size:24px;background:rgba(56,189,248,0.16);">+</span>
+        <span style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62px;">Your story</span>
       </button>
     `);
 
@@ -604,22 +615,18 @@
       const thumb = group.avatarUrl || (latest && !latest.isVideo ? latest.mediaUrl : '');
 
       parts.push(`
-        <button type="button" class="story-tile" data-group-index="${gIdx}" style="display:inline-flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;color:inherit;cursor:pointer;flex:0 0 auto;width:76px;">
-          <span style="width:64px;height:64px;border-radius:999px;padding:2px;background:${ringColor};display:flex;align-items:center;justify-content:center;overflow:hidden;">
+        <button type="button" class="story-tile" data-group-index="${gIdx}" style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:#fff;cursor:pointer;flex:0 0 auto;width:64px;">
+          <span style="width:52px;height:52px;border-radius:999px;padding:2px;background:${ringColor};display:flex;align-items:center;justify-content:center;overflow:hidden;">
             ${
               thumb
                 ? `<img src="${escapeAttr(thumb)}" alt="" style="width:100%;height:100%;border-radius:999px;object-fit:cover;background:#111;">`
-                : `<span style="width:100%;height:100%;border-radius:999px;background:#1e293b;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;">${escapeHtml(label.slice(0, 1).toUpperCase())}</span>`
+                : `<span style="width:100%;height:100%;border-radius:999px;background:#1e293b;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;">${escapeHtml(label.slice(0, 1).toUpperCase())}</span>`
             }
           </span>
-          <span style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74px;">${escapeHtml(label)}</span>
+          <span style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62px;">${escapeHtml(label)}</span>
         </button>
       `);
     });
-
-    if (!ownGroup && displayName) {
-      // Keep create tile clean at front
-    }
 
     bar.innerHTML = parts.join('');
     bar.querySelectorAll('[data-action="create-story"]').forEach((el) => {
@@ -856,8 +863,7 @@
     const likeIcon = overlay.querySelector('#storyLikeIcon');
     const likeCount = overlay.querySelector('#storyLikeCount');
 
-    const displayName = (group && group.isOwn) ? 'Your story' : (story.authorName || '2friend founder');
-    nameEl.textContent = displayName;
+    nameEl.textContent = (group && group.isOwn) ? 'Your story' : (story.authorName || '2friend founder');
     timeEl.textContent = formatHoursAgo(story.createdAt);
 
     if (story.avatarUrl) {
@@ -868,7 +874,6 @@
       avatar.style.display = 'none';
     }
 
-    // Strict privacy: show views ONLY to story owner
     if (isOwnStory(story)) {
       viewsBox.style.display = 'inline-flex';
       viewsBox.textContent = '👁 ' + formatCompactCount(story.viewsCount || 0) + ' views';
@@ -1082,9 +1087,13 @@
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
+      ensureStoriesBar();
+      renderStoriesBar();
       loadStories();
     });
   } else {
+    ensureStoriesBar();
+    renderStoriesBar();
     loadStories();
   }
 })();
