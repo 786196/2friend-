@@ -65,6 +65,11 @@
     return String(base).replace(/\/+$/, '');
   }
 
+  function getFounderAvatarUrl() {
+    const custom = window.FOUNDER_STORY_AVATAR || window.FOUNDER_AVATAR_URL || '';
+    return typeof custom === 'string' ? custom.trim() : '';
+  }
+
   function formatCompactCount(value) {
     const num = Math.max(0, Number(value) || 0);
     if (num < 1000) return String(Math.floor(num));
@@ -153,31 +158,63 @@
     return headers;
   }
 
-  function normalizeFounderIdentity(name) {
+  function isFounderIdentity(name, ownerId) {
     const clean = String(name || '').trim().toLowerCase();
+    const uid = String(ownerId || '').trim().toLowerCase();
     if (
-      !clean ||
-      clean === 'user' ||
-      clean === 'sanchi rawat' ||
-      clean === 'verender rawat' ||
-      clean === 'verender singh rawat' ||
-      clean === 'to friend founder' ||
       clean === '2friend founder' ||
-      clean === '2friend' ||
-      clean === '@2friend_founder' ||
-      clean === 'टू फ्रेंड फाउंडर'
+      clean === 'to friend founder' ||
+      clean === 'टू फ्रेंड फाउंडर' ||
+      clean === 'founder' ||
+      uid === 'founder' ||
+      uid === '2friend_founder'
     ) {
-      return FOUNDER_NAME;
+      return true;
     }
-    return FOUNDER_NAME;
+    const user = getAuthUser();
+    const authUid = String((user && user.uid) || '').trim().toLowerCase();
+    const founderUid = String(window.FOUNDER_UID || '').trim().toLowerCase();
+    if (founderUid && (uid === founderUid || authUid === founderUid)) {
+      return true;
+    }
+    return false;
+  }
+
+  function normalizeUserName(rawName, ownerId) {
+    if (isFounderIdentity(rawName, ownerId)) return FOUNDER_NAME;
+    const clean = String(rawName || '').trim();
+    if (!clean || clean.toLowerCase() === 'user' || clean.toLowerCase() === 'guest') {
+      return '2friend user';
+    }
+    return clean;
   }
 
   function getCurrentDisplayName() {
-    return FOUNDER_NAME;
+    const user = getAuthUser();
+    const uid = user && user.uid ? String(user.uid) : '';
+    const founderUid = String(window.FOUNDER_UID || '').trim();
+    if (!uid || (founderUid && uid === founderUid)) {
+      return FOUNDER_NAME;
+    }
+    if (typeof window.resolvePublicDisplayName === 'function') {
+      try {
+        const resolved = String(window.resolvePublicDisplayName() || '').trim();
+        if (resolved && resolved.toLowerCase() !== 'user') {
+          return normalizeUserName(resolved, uid);
+        }
+      } catch (_) {}
+    }
+    if (user && user.displayName && String(user.displayName).trim()) {
+      return normalizeUserName(user.displayName, uid);
+    }
+    if (user && user.email) {
+      return String(user.email).split('@')[0];
+    }
+    return '2friend user';
   }
 
   function isCurrentUserFounder() {
-    return true;
+    return getCurrentDisplayName() === FOUNDER_NAME;
   }
 
   function isOwnStory(story) {
@@ -195,7 +232,17 @@
     if (ownerIds.includes(String(actorId))) return true;
     const user = getAuthUser();
     if (user && user.uid && ownerIds.includes(String(user.uid))) return true;
-    return normalizeFounderIdentity(story.authorName) === FOUNDER_NAME;
+    return isFounderIdentity(story.authorName, story.ownerId) && isCurrentUserFounder();
+  }
+
+  function resolveAvatarForStory(story, isFounder) {
+    if (isFounder) {
+      const founderImg = getFounderAvatarUrl();
+      if (founderImg && !founderImg.startsWith('blob:')) return founderImg;
+    }
+    const raw = String(story && story.avatarUrl || '').trim();
+    if (raw && !raw.startsWith('blob:')) return raw;
+    return '';
   }
 
   /* ================= HOME FEED VIDEO & AUDIO LOCK ================= */
@@ -322,9 +369,11 @@
       raw.ownerId || raw.owner_id || raw.authorUid || raw.author_uid || raw.userId || raw.user_id || raw.uid || ''
     );
     const rawAuthor = String(raw.authorName || raw.author_name || raw.displayName || raw.userName || '').trim();
-    const authorName = normalizeFounderIdentity(rawAuthor);
+    const isFounder = isFounderIdentity(rawAuthor, ownerId);
+    const authorName = isFounder ? FOUNDER_NAME : normalizeUserName(rawAuthor, ownerId);
     const caption = String(raw.caption || raw.description || raw.title || '').trim();
-    const avatarUrl = raw.avatarUrl || raw.avatar_url || raw.userAvatar || '';
+    const rawAvatar = String(raw.avatarUrl || raw.avatar_url || raw.userAvatar || '').trim();
+    const avatarUrl = isFounder ? (getFounderAvatarUrl() || rawAvatar) : rawAvatar;
 
     const serverLikes = Number(raw.likesCount ?? raw.likes_count ?? raw.likes ?? 0) || 0;
     const localLikeEntry = state.likesMap[id];
@@ -345,6 +394,7 @@
       id,
       ownerId,
       authorName,
+      isFounder,
       caption,
       avatarUrl,
       mediaUrl,
@@ -363,22 +413,20 @@
     const map = new Map();
 
     for (const st of active) {
-      const own = isOwnStory(st);
-      const key = own ? 'founder_own' : (st.ownerId || st.authorName);
+      const key = st.isFounder ? 'founder_group' : (st.ownerId || st.authorName);
       if (!map.has(key)) {
         map.set(key, {
           ownerId: st.ownerId,
-          authorName: own ? FOUNDER_NAME : st.authorName,
+          authorName: st.isFounder ? FOUNDER_NAME : st.authorName,
+          isFounder: Boolean(st.isFounder),
           avatarUrl: st.avatarUrl,
-          isOwn: own,
+          isOwn: isOwnStory(st),
           items: []
         });
       }
       const g = map.get(key);
-      if (own) {
-        g.isOwn = true;
-        g.authorName = FOUNDER_NAME;
-      }
+      if (isOwnStory(st)) g.isOwn = true;
+      if (!g.avatarUrl && st.avatarUrl) g.avatarUrl = st.avatarUrl;
       g.items.push(st);
     }
 
@@ -388,6 +436,8 @@
     });
 
     groups.sort((a, b) => {
+      if (a.isFounder && !b.isFounder) return -1;
+      if (!a.isFounder && b.isFounder) return 1;
       if (a.isOwn && !b.isOwn) return -1;
       if (!a.isOwn && b.isOwn) return 1;
       const aLatest = a.items[a.items.length - 1]?.createdAt || 0;
@@ -579,7 +629,7 @@
         <button id="storyDraftCancelBtn" type="button" style="border:0;background:rgba(255,255,255,0.14);color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;">✕ रद्द करें</button>
         <div style="display:flex;flex-direction:column;align-items:center;line-height:1.2;">
           <span style="font-size:14px;font-weight:700;">स्टोरी बनाएं</span>
-          <span style="font-size:11px;color:#94a3b8;">${FOUNDER_NAME}</span>
+          <span id="storyDraftAuthorLabel" style="font-size:11px;color:#94a3b8;">${escapeHtml(getCurrentDisplayName())}</span>
         </div>
         <button id="storyDraftPostBtn" type="button" style="border:0;background:#1877f2;color:#fff;padding:8px 18px;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer;">Share</button>
       </div>
@@ -650,6 +700,8 @@
     lockHomeFeedPlayback('story_draft');
 
     const modal = ensureDraftModalDom();
+    const label = modal.querySelector('#storyDraftAuthorLabel');
+    if (label) label.textContent = getCurrentDisplayName();
     const stage = modal.querySelector('#storyDraftStage');
     const input = modal.querySelector('#storyDraftCaption');
     if (input) input.value = '';
@@ -742,9 +794,11 @@
     await waitForAuthUser(1200);
     const user = getAuthUser();
     const actorId = getCurrentActorId();
-    const authorName = FOUNDER_NAME;
+    const authorName = getCurrentDisplayName();
+    const founderUpload = authorName === FOUNDER_NAME;
     const caption = String(captionText || '').trim();
     const isVideo = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+    const avatarUrl = founderUpload ? getFounderAvatarUrl() : String((user && user.photoURL) || '');
 
     const localStory = normalizeStoryItem({
       id: 'st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
@@ -752,7 +806,7 @@
       authorUid: (user && user.uid) || actorId,
       authorName,
       caption,
-      avatarUrl: '',
+      avatarUrl,
       mediaUrl: URL.createObjectURL(file),
       isVideo,
       createdAt: Date.now(),
@@ -784,8 +838,9 @@
           ...localStory,
           ...data,
           id: data.id || data.story_id || localStory.id,
-          authorName: FOUNDER_NAME,
+          authorName: founderUpload ? FOUNDER_NAME : (data.authorName || authorName),
           caption: data.caption || caption,
+          avatarUrl: founderUpload ? (getFounderAvatarUrl() || avatarUrl) : (data.avatarUrl || avatarUrl),
           mediaUrl: data.mediaUrl || data.media_url || data.url || localStory.mediaUrl,
           ownerId: data.ownerId || data.owner_id || actorId
         });
@@ -847,6 +902,36 @@
     return bar;
   }
 
+  function renderAvatarCircle(group, latest, ringColor, label) {
+    const founderAvatar = group.isFounder ? getFounderAvatarUrl() : '';
+    const customAvatar = (!String(group.avatarUrl || '').startsWith('blob:') ? group.avatarUrl : '');
+    const mediaThumb = (latest && !latest.isVideo && !String(latest.mediaUrl || '').startsWith('blob:') ? latest.mediaUrl : '');
+    const avatarSrc = founderAvatar || customAvatar || mediaThumb;
+
+    if (avatarSrc) {
+      return `
+        <span style="width:52px;height:52px;border-radius:999px;padding:2px;background:${ringColor};display:flex;align-items:center;justify-content:center;overflow:hidden;">
+          <img src="${escapeAttr(avatarSrc)}" alt="" style="width:100%;height:100%;border-radius:999px;object-fit:cover;background:#111;">
+        </span>
+      `;
+    }
+
+    if (group.isFounder) {
+      return `
+        <span style="width:52px;height:52px;border-radius:999px;padding:2px;background:${ringColor};display:flex;align-items:center;justify-content:center;overflow:hidden;">
+          <span style="width:100%;height:100%;border-radius:999px;background:linear-gradient(135deg,#0284c7,#2563eb);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;letter-spacing:0.3px;">2F</span>
+        </span>
+      `;
+    }
+
+    const initial = String(label || 'U').slice(0, 1).toUpperCase();
+    return `
+      <span style="width:52px;height:52px;border-radius:999px;padding:2px;background:${ringColor};display:flex;align-items:center;justify-content:center;overflow:hidden;">
+        <span style="width:100%;height:100%;border-radius:999px;background:#1e293b;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;">${escapeHtml(initial)}</span>
+      </span>
+    `;
+  }
+
   function renderStoriesBar() {
     const bar = ensureStoriesBar();
     const parts = [];
@@ -860,19 +945,12 @@
 
     state.groups.forEach((group, gIdx) => {
       const latest = group.items[group.items.length - 1];
-      const ringColor = group.isOwn ? '#22c55e' : '#ec4899';
-      const label = group.isOwn ? FOUNDER_NAME : (group.authorName || FOUNDER_NAME);
-      const thumb = (latest && !latest.isVideo && !String(latest.mediaUrl || '').startsWith('blob:') ? latest.mediaUrl : '');
+      const ringColor = group.isFounder ? '#22c55e' : (group.isOwn ? '#38bdf8' : '#ec4899');
+      const label = group.isFounder ? FOUNDER_NAME : (group.authorName || '2friend user');
 
       parts.push(`
         <button type="button" class="story-tile" data-group-index="${gIdx}" style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:#fff;cursor:pointer;flex:0 0 auto;width:64px;box-sizing:border-box;">
-          <span style="width:52px;height:52px;border-radius:999px;padding:2px;background:${ringColor};display:flex;align-items:center;justify-content:center;overflow:hidden;">
-            ${
-              thumb
-                ? `<img src="${escapeAttr(thumb)}" alt="" style="width:100%;height:100%;border-radius:999px;object-fit:cover;background:#111;">`
-                : `<span style="width:100%;height:100%;border-radius:999px;background:#1e293b;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;">2</span>`
-            }
-          </span>
+          ${renderAvatarCircle(group, latest, ringColor, label)}
           <span style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62px;">${escapeHtml(label)}</span>
         </button>
       `);
@@ -1312,7 +1390,7 @@
     const likeCount = overlay.querySelector('#storyLikeCount');
 
     const own = isOwnStory(story);
-    nameEl.textContent = own ? FOUNDER_NAME : normalizeFounderIdentity(story.authorName);
+    nameEl.textContent = story.isFounder ? FOUNDER_NAME : normalizeUserName(story.authorName, story.ownerId);
     timeEl.textContent = formatRelativeTime(story.createdAt);
 
     if (captionEl) {
@@ -1325,8 +1403,14 @@
       }
     }
 
-    avatar.removeAttribute('src');
-    avatar.style.display = 'none';
+    const avatarSrc = resolveAvatarForStory(story, story.isFounder);
+    if (avatarSrc) {
+      avatar.src = avatarSrc;
+      avatar.style.display = 'block';
+    } else {
+      avatar.removeAttribute('src');
+      avatar.style.display = 'none';
+    }
 
     if (own) {
       viewsBtn.style.display = 'inline-flex';
