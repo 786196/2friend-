@@ -327,13 +327,19 @@
 
   /* ================= STORY STORAGE & NORMALIZATION ================= */
 
+  function isValidRemoteMediaUrl(url) {
+    const clean = String(url || '').trim();
+    return /^https?:\/\//i.test(clean) && !clean.startsWith('blob:');
+  }
+
   function readLocalStories() {
     const now = Date.now();
     const list = loadJsonMap(LOCAL_STORIES_KEY);
     const items = Array.isArray(list.items) ? list.items : [];
     const valid = items.filter((s) => {
       const created = Number(s.createdAt || s.created_at || 0);
-      return created > 0 && now - created < STORY_TTL_MS;
+      const url = s.mediaUrl || s.media_url || s.videoUrl || s.video_url || s.url || '';
+      return created > 0 && now - created < STORY_TTL_MS && isValidRemoteMediaUrl(url);
     });
     if (valid.length !== items.length) {
       saveJsonMap(LOCAL_STORIES_KEY, { items: valid });
@@ -342,6 +348,7 @@
   }
 
   function writeLocalStory(story) {
+    if (!story || !isValidRemoteMediaUrl(story.mediaUrl)) return;
     const current = readLocalStories().filter((x) => x.id !== story.id);
     current.unshift(story);
     saveJsonMap(LOCAL_STORIES_KEY, { items: current.slice(0, 60) });
@@ -369,7 +376,7 @@
   function normalizeStoryItem(raw) {
     const id = String(raw.id || raw.story_id || raw.key || ('st_' + Math.random().toString(36).slice(2, 10)));
     const createdAt = Number(raw.createdAt || raw.created_at || Date.now());
-    const mediaUrl = raw.mediaUrl || raw.media_url || raw.videoUrl || raw.video_url || raw.url || '';
+    const mediaUrl = String(raw.mediaUrl || raw.media_url || raw.videoUrl || raw.video_url || raw.url || '').trim();
     const isVideo = Boolean(
       raw.isVideo ||
       raw.mediaType === 'video' ||
@@ -420,7 +427,7 @@
 
   function groupStories(stories) {
     const now = Date.now();
-    const active = stories.filter((s) => s.mediaUrl && now - s.createdAt < STORY_TTL_MS);
+    const active = stories.filter((s) => isValidRemoteMediaUrl(s.mediaUrl) && now - s.createdAt < STORY_TTL_MS);
     const map = new Map();
 
     for (const st of active) {
@@ -472,7 +479,7 @@
       if (res.ok) {
         const data = await res.json();
         const rawList = Array.isArray(data) ? data : (data.stories || data.items || []);
-        remoteItems = rawList.map(normalizeStoryItem);
+        remoteItems = rawList.map(normalizeStoryItem).filter((s) => isValidRemoteMediaUrl(s.mediaUrl));
       }
     } catch (_) {}
 
@@ -811,22 +818,6 @@
     const isVideo = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
     const avatarUrl = founderUpload ? getFounderAvatarUrl() : String((user && user.photoURL) || '');
 
-    const localStory = normalizeStoryItem({
-      id: 'st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-      ownerId: actorId,
-      authorUid: (user && user.uid) || actorId,
-      authorName,
-      caption,
-      avatarUrl,
-      mediaUrl: URL.createObjectURL(file),
-      isVideo,
-      createdAt: Date.now(),
-      likesCount: 0,
-      liked: false,
-      viewsCount: 0,
-      viewers: []
-    });
-
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -843,28 +834,40 @@
         body: formData
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        const saved = normalizeStoryItem({
-          ...localStory,
-          ...data,
-          id: data.id || data.story_id || localStory.id,
-          authorName: founderUpload ? FOUNDER_NAME : (data.authorName || authorName),
-          caption: data.caption || caption,
-          avatarUrl: founderUpload ? (getFounderAvatarUrl() || avatarUrl) : (data.avatarUrl || avatarUrl),
-          mediaUrl: data.mediaUrl || data.media_url || data.url || localStory.mediaUrl,
-          ownerId: data.ownerId || data.owner_id || actorId
-        });
-        writeLocalStory(saved);
-        showToast('स्टोरी शेयर हो गई।');
-      } else {
-        writeLocalStory(localStory);
-        showToast('अपलोड फेल (HTTP ' + res.status + ') — लोकल में सेव हुई।');
+      if (!res.ok) {
+        showToast('अपलोड फेल (HTTP ' + res.status + ')। कृपया दोबारा कोशिश करें।');
+        return;
       }
+
+      const data = await res.json().catch(() => ({}));
+      const rawUrl = String(data.mediaUrl || data.media_url || data.url || '').trim();
+      if (!isValidRemoteMediaUrl(rawUrl)) {
+        showToast('सर्वर से सही मीडिया URL नहीं मिला। स्टोरी सेव नहीं हुई।');
+        return;
+      }
+
+      const saved = normalizeStoryItem({
+        ...data,
+        id: data.id || data.story_id || ('st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+        ownerId: data.ownerId || data.owner_id || actorId,
+        authorUid: (user && user.uid) || actorId,
+        authorName: founderUpload ? FOUNDER_NAME : (data.authorName || authorName),
+        caption: data.caption || caption,
+        avatarUrl: founderUpload ? (getFounderAvatarUrl() || avatarUrl) : (data.avatarUrl || avatarUrl),
+        mediaUrl: rawUrl,
+        isVideo,
+        createdAt: Number(data.createdAt || data.created_at || Date.now()),
+        likesCount: 0,
+        liked: false,
+        viewsCount: 0,
+        viewers: []
+      });
+
+      writeLocalStory(saved);
+      showToast('स्टोरी शेयर हो गई।');
     } catch (err) {
-      writeLocalStory(localStory);
       const reason = (err && err.message) ? String(err.message).slice(0, 40) : 'नेटवर्क एरर';
-      showToast('लोकल में सेव हुई (' + reason + ')।');
+      showToast('अपलोड फेल (' + reason + ')। लोकल में सेव नहीं किया गया।');
     } finally {
       state.isUploading = false;
       await loadStories();
@@ -917,7 +920,7 @@
   function renderAvatarCircle(group, latest, ringColor, label) {
     const founderAvatar = group.isFounder ? getFounderAvatarUrl() : '';
     const customAvatar = (!String(group.avatarUrl || '').startsWith('blob:') ? group.avatarUrl : '');
-    const mediaThumb = (latest && !latest.isVideo && !String(latest.mediaUrl || '').startsWith('blob:') ? latest.mediaUrl : '');
+    const mediaThumb = (latest && !latest.isVideo && isValidRemoteMediaUrl(latest.mediaUrl) ? latest.mediaUrl : '');
     const avatarSrc = founderAvatar || customAvatar || mediaThumb;
 
     if (avatarSrc) {
@@ -1532,8 +1535,7 @@
     const stage = overlay.querySelector('#storyMediaStage');
     stage.innerHTML = '';
 
-    const isStaleBlob = typeof story.mediaUrl === 'string' && story.mediaUrl.startsWith('blob:') && !isOwnStory(story);
-    if (!story.mediaUrl || isStaleBlob) {
+    if (!isValidRemoteMediaUrl(story.mediaUrl)) {
       renderMediaFallback(stage, 'यह स्टोरी मीडिया उपलब्ध नहीं है।');
       startProgressLoop(4500);
     } else if (story.isVideo) {
