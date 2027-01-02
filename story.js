@@ -344,7 +344,7 @@
     const valid = items.filter((s) => {
       const created = Number(s.createdAt || s.created_at || 0);
       const url = s.mediaUrl || s.media_url || s.videoUrl || s.video_url || s.url || '';
-      return created > 0 && now - created < STORY_TTL_MS && isPlayableStoryMediaUrl(url);
+      return created > 0 && now - created < STORY_TTL_MS && isValidRemoteMediaUrl(url);
     });
     if (valid.length !== items.length) {
       saveJsonMap(LOCAL_STORIES_KEY, { items: valid });
@@ -353,7 +353,7 @@
   }
 
   function writeLocalStory(story) {
-    if (!story || !isPlayableStoryMediaUrl(story.mediaUrl)) return;
+    if (!story || !isValidRemoteMediaUrl(story.mediaUrl)) return;
     const current = readLocalStories().filter((x) => x.id !== story.id);
     current.unshift(story);
     saveJsonMap(LOCAL_STORIES_KEY, { items: current.slice(0, 60) });
@@ -475,7 +475,7 @@
 
   async function loadStories() {
     ensureStoriesBar();
-    const localItems = readLocalStories().map(normalizeStoryItem);
+    const localItems = readLocalStories().map(normalizeStoryItem).filter((s) => isValidRemoteMediaUrl(s.mediaUrl));
     let remoteItems = [];
 
     try {
@@ -691,8 +691,8 @@
       const caption = (modal.querySelector('#storyDraftCaption')?.value || '').trim();
       const file = state.draftFile;
       const previewUrl = state.draftPreviewUrl;
-      await uploadStoryFile(file, caption, previewUrl);
-      closeStoryDraft();
+      const ok = await uploadStoryFile(file, caption, previewUrl);
+      if (ok) closeStoryDraft();
     };
 
     modal.querySelector('#storyDraftPostBtn').addEventListener('click', submitDraft);
@@ -755,6 +755,9 @@
   function closeStoryDraft() {
     const modal = document.getElementById('storyDraftModal');
     if (modal) modal.style.display = 'none';
+    if (state.draftPreviewUrl) {
+      try { URL.revokeObjectURL(state.draftPreviewUrl); } catch (_) {}
+    }
     state.draftFile = null;
     state.draftPreviewUrl = '';
     state.draftIsVideo = false;
@@ -801,11 +804,11 @@
   }
 
   async function uploadStoryFile(file, captionText, fallbackPreviewUrl = '') {
-    if (!file) return;
+    if (!file) return false;
     if (file.size > MAX_STORY_BYTES) {
       unlockHomeFeedPlayback();
       showToast('स्टोरी 50 MB से बड़ी नहीं होनी चाहिए।');
-      return;
+      return false;
     }
 
     state.isUploading = true;
@@ -820,7 +823,6 @@
     const caption = String(captionText || '').trim();
     const isVideo = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
     const avatarUrl = founderUpload ? getFounderAvatarUrl() : String((user && user.photoURL) || '');
-    const localBlobUrl = isPlayableStoryMediaUrl(fallbackPreviewUrl) ? fallbackPreviewUrl : URL.createObjectURL(file);
 
     try {
       const formData = new FormData();
@@ -844,23 +846,15 @@
 
       if (!res.ok) {
         const errMsg = data.error || data.message || rawText.slice(0, 80) || ('HTTP ' + res.status);
-        showToast('अपलोड फेल (' + errMsg + ')। लोकल प्रीव्यू दिखाया जा रहा है।');
-        writeLocalStory(normalizeStoryItem({
-          id: 'local_st_' + Date.now(),
-          ownerId: actorId,
-          authorUid: (user && user.uid) || actorId,
-          authorName,
-          caption,
-          avatarUrl,
-          mediaUrl: localBlobUrl,
-          isVideo,
-          createdAt: Date.now()
-        }));
-        return;
+        showToast('फ़ोटो अपलोड नहीं हो सकी: ' + errMsg);
+        return false;
       }
 
       const rawUrl = String(data.mediaUrl || data.media_url || data.url || '').trim();
-      const finalUrl = isValidRemoteMediaUrl(rawUrl) ? rawUrl : localBlobUrl;
+      if (!isValidRemoteMediaUrl(rawUrl)) {
+        showToast('फ़ोटो अपलोड नहीं हो सकी (सर्वर से URL नहीं मिला)।');
+        return false;
+      }
 
       const saved = normalizeStoryItem({
         ...data,
@@ -870,7 +864,7 @@
         authorName: founderUpload ? FOUNDER_NAME : (data.authorName || authorName),
         caption: data.caption || caption,
         avatarUrl: founderUpload ? (getFounderAvatarUrl() || avatarUrl) : (data.avatarUrl || avatarUrl),
-        mediaUrl: finalUrl,
+        mediaUrl: rawUrl,
         isVideo,
         createdAt: Number(data.createdAt || data.created_at || Date.now()),
         likesCount: 0,
@@ -880,21 +874,12 @@
       });
 
       writeLocalStory(saved);
-      showToast(isValidRemoteMediaUrl(rawUrl) ? 'स्टोरी शेयर हो गई।' : 'स्टोरी लोकल में दिख रही है (सर्वर URL नहीं मिला)।');
+      showToast('स्टोरी शेयर हो गई।');
+      return true;
     } catch (err) {
       const reason = (err && err.message) ? String(err.message).slice(0, 45) : 'नेटवर्क एरर';
-      showToast('अपलोड फेल (' + reason + ')। लोकल प्रीव्यू सेव किया गया।');
-      writeLocalStory(normalizeStoryItem({
-        id: 'local_st_' + Date.now(),
-        ownerId: actorId,
-        authorUid: (user && user.uid) || actorId,
-        authorName,
-        caption,
-        avatarUrl,
-        mediaUrl: localBlobUrl,
-        isVideo,
-        createdAt: Date.now()
-      }));
+      showToast('फ़ोटो अपलोड नहीं हो सकी (' + reason + ')।');
+      return false;
     } finally {
       state.isUploading = false;
       await loadStories();
