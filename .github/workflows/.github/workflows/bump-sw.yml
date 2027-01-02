@@ -1,1 +1,46 @@
+name: Auto-bump sw.js cache
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "styles.css"
+      - "core.js"
+      - "app-social.js"
+      - "story.js"
+      - "app.js"
+      - "app-admin.js"
+      - "manifest.json"
+    paths-ignore:
+      - "sw.js"
+
+permissions:
+  contents: write
+
+jobs:
+  bump-sw:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Auto-bump sw.js cache version
+        run: |
+          BUILD_TAG="v4.377-${GITHUB_RUN_NUMBER}"
+          sed -i "s/const CACHE_NAME = \`\${CACHE_PREFIX}[^\`]*\`;/const CACHE_NAME = \`\${CACHE_PREFIX}${BUILD_TAG}\`;/" sw.js
+          git diff sw.js
+
+      - name: Commit updated sw.js
+        run: |
+          if ! git diff --quiet sw.js; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add sw.js
+            git commit -m "chore: bump sw.js cache to v4.377-${GITHUB_RUN_NUMBER} [skip ci]"
+            git push
+          fi
 
