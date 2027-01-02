@@ -1,4 +1,4 @@
-/* 2friend story.js — complete story module with auto-mounted stories bar */
+/* 2friend story.js — complete story module (slide-up viewers sheet, full emoji picker, lock & privacy) */
 (function () {
   'use strict';
 
@@ -8,6 +8,15 @@
   const LOCAL_STORIES_KEY = 'twofriend_local_stories_v1';
   const LOCAL_STORY_LIKES_KEY = 'twofriend_story_likes_v1';
   const LOCAL_STORY_VIEWS_KEY = 'twofriend_story_views_v1';
+
+  const QUICK_EMOJIS = ['😍', '😂', '🔥', '❤️', '👏', '😮', '😢', '🙏'];
+
+  const EMOJI_CATEGORIES = {
+    'रिएक्शन': ['😍', '🥰', '😘', '😂', '🤣', '😊', '😎', '🤩', '🥳', '😇', '🥲', '😅', '🤗', '🤭', '🤔', '🫡', '😮', '😲', '😢', '😭', '😡', '🤯', '😴', '🤤'],
+    'दिल व प्यार': ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💖', '💗', '💓', '💞', '💕', '💘', '💝', '♥️', '💔', '❤️‍🔥', '✨', '💫', '🌟', '⭐', '🔥'],
+    'हाथ व इशारे': ['👍', '👎', '👏', '🙌', '🫶', '🤝', '🙏', '✌️', '🤞', '🤟', '🤘', '👌', '🤌', '👈', '👉', '☝️', '👆', '👇', '💪', '✍️', '🤳', '👀', '🫂', '💐'],
+    'जश्न व चीज़ें': ['🎉', '🎊', '🎈', '🎁', '🏆', '🥇', '🎶', '🎵', '🎤', '📸', '🎬', '☕', '🍵', '🍰', '🍫', '🌹', '🌸', '🌺', '🌻', '☀️', '🌙', '🌈', '🇮🇳', '✅']
+  };
 
   const state = {
     groups: [],
@@ -22,6 +31,9 @@
     isPickingFile: false,
     viewerOpen: false,
     menuOpen: false,
+    viewersSheetOpen: false,
+    emojiPickerOpen: false,
+    activeEmojiCategory: 'रिएक्शन',
     pendingStoryInput: null,
     likesMap: loadJsonMap(LOCAL_STORY_LIKES_KEY),
     viewsMap: loadJsonMap(LOCAL_STORY_VIEWS_KEY)
@@ -61,6 +73,16 @@
     return (Number.isInteger(roundedM) ? String(roundedM) : roundedM.toFixed(1).replace(/\.0$/, '')) + 'M';
   }
 
+  function formatRelativeTime(ts) {
+    const diff = Math.max(0, Date.now() - Number(ts || Date.now()));
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'अभी';
+    if (mins < 60) return mins + 'm';
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + 'h';
+    return '24h';
+  }
+
   function getAuthUser() {
     try {
       if (window.firebaseAuth && window.firebaseAuth.currentUser) return window.firebaseAuth.currentUser;
@@ -74,7 +96,6 @@
   async function waitForAuthUser(timeoutMs = 1500) {
     const existing = getAuthUser();
     if (existing) return existing;
-
     const authObj = window.firebaseAuth || window.auth;
     if (!authObj || typeof authObj.onAuthStateChanged !== 'function') return null;
 
@@ -131,11 +152,18 @@
     if (typeof window.resolvePublicDisplayName === 'function') {
       try {
         const n = window.resolvePublicDisplayName();
-        if (n && String(n).trim()) return String(n).trim();
+        if (n && String(n).trim() && String(n).trim().toLowerCase() !== 'user') {
+          return String(n).trim();
+        }
       } catch (_) {}
     }
     const user = getAuthUser();
-    if (user && user.displayName) return String(user.displayName).trim();
+    if (user && user.displayName && String(user.displayName).trim()) {
+      return String(user.displayName).trim();
+    }
+    if (user && user.email) {
+      return String(user.email).split('@')[0];
+    }
     return '2friend founder';
   }
 
@@ -202,19 +230,19 @@
       toast.id = 'storyToastBox';
       toast.style.cssText = [
         'position:fixed',
-        'bottom:84px',
+        'bottom:96px',
         'left:50%',
         'transform:translateX(-50%)',
-        'background:rgba(15,23,42,0.94)',
+        'background:rgba(15,23,42,0.95)',
         'color:#fff',
         'padding:10px 16px',
         'border-radius:999px',
         'font-size:13px',
-        'z-index:100000',
+        'z-index:100005',
         'pointer-events:none',
         'max-width:88vw',
         'text-align:center',
-        'box-shadow:0 8px 24px rgba(0,0,0,0.35)'
+        'box-shadow:0 8px 24px rgba(0,0,0,0.4)'
       ].join(';');
       document.body.appendChild(toast);
     }
@@ -253,6 +281,20 @@
     saveJsonMap(LOCAL_STORIES_KEY, { items: current });
   }
 
+  function normalizeViewerEntry(v) {
+    if (!v || typeof v !== 'object') {
+      return { id: 'viewer', name: '2friend user', avatar: '', viewedAt: Date.now() };
+    }
+    const rawName = String(v.name || v.viewerName || v.displayName || v.userName || '').trim();
+    const cleanName = (!rawName || rawName.toLowerCase() === 'user') ? '2friend user' : rawName;
+    return {
+      id: String(v.id || v.viewerId || v.uid || cleanName),
+      name: cleanName,
+      avatar: String(v.avatar || v.avatarUrl || v.photoURL || ''),
+      viewedAt: Number(v.viewedAt || v.viewed_at || Date.now())
+    };
+  }
+
   function normalizeStoryItem(raw) {
     const id = String(raw.id || raw.story_id || raw.key || ('st_' + Math.random().toString(36).slice(2, 10)));
     const createdAt = Number(raw.createdAt || raw.created_at || Date.now());
@@ -266,7 +308,8 @@
     const ownerId = String(
       raw.ownerId || raw.owner_id || raw.authorUid || raw.author_uid || raw.userId || raw.user_id || raw.uid || ''
     );
-    const authorName = String(raw.authorName || raw.author_name || raw.displayName || raw.userName || '2friend founder');
+    const rawAuthor = String(raw.authorName || raw.author_name || raw.displayName || raw.userName || '').trim();
+    const authorName = (!rawAuthor || rawAuthor.toLowerCase() === 'user') ? '2friend founder' : rawAuthor;
     const avatarUrl = raw.avatarUrl || raw.avatar_url || raw.userAvatar || '';
 
     const serverLikes = Number(raw.likesCount ?? raw.likes_count ?? raw.likes ?? 0) || 0;
@@ -278,9 +321,10 @@
 
     const serverViews = Number(raw.viewsCount ?? raw.views_count ?? raw.views ?? 0) || 0;
     const localViewEntry = state.viewsMap[id];
-    const viewerList = Array.isArray(raw.viewers) && raw.viewers.length
+    const rawViewers = Array.isArray(raw.viewers) && raw.viewers.length
       ? raw.viewers
       : (localViewEntry && Array.isArray(localViewEntry.viewers) ? localViewEntry.viewers : []);
+    const viewerList = rawViewers.map(normalizeViewerEntry);
     const viewsCount = Math.max(serverViews, viewerList.length, Number(localViewEntry && localViewEntry.count) || 0);
 
     return {
@@ -361,6 +405,9 @@
         const existing = mergedMap.get(item.id);
         existing.likesCount = Math.max(existing.likesCount, item.likesCount);
         existing.viewsCount = Math.max(existing.viewsCount, item.viewsCount);
+        if ((!existing.viewers || !existing.viewers.length) && item.viewers && item.viewers.length) {
+          existing.viewers = item.viewers;
+        }
       }
     }
 
@@ -373,18 +420,24 @@
     if (!story || !story.id) return;
     const actorId = getCurrentActorId();
     const actorName = getCurrentDisplayName();
+    const user = getAuthUser();
+    const actorAvatar = (user && user.photoURL) || '';
 
     const entry = state.viewsMap[story.id] || { count: story.viewsCount || 0, viewers: [], viewerIds: [] };
     entry.viewerIds = Array.isArray(entry.viewerIds) ? entry.viewerIds : [];
-    entry.viewers = Array.isArray(entry.viewers) ? entry.viewers : [];
+    entry.viewers = Array.isArray(entry.viewers) ? entry.viewers.map(normalizeViewerEntry) : [];
 
-    if (!entry.viewerIds.includes(actorId)) {
-      entry.viewerIds.push(actorId);
-      entry.viewers.unshift({ id: actorId, name: actorName, viewedAt: Date.now() });
-      entry.count = Math.max(Number(story.viewsCount) || 0, entry.viewerIds.length);
-      state.viewsMap[story.id] = entry;
-      saveJsonMap(LOCAL_STORY_VIEWS_KEY, state.viewsMap);
+    const existingIdx = entry.viewers.findIndex((v) => String(v.id) === String(actorId));
+    const freshViewer = { id: actorId, name: actorName, avatar: actorAvatar, viewedAt: Date.now() };
+    if (existingIdx >= 0) {
+      entry.viewers[existingIdx] = freshViewer;
+    } else {
+      entry.viewers.unshift(freshViewer);
     }
+    if (!entry.viewerIds.includes(actorId)) entry.viewerIds.push(actorId);
+    entry.count = Math.max(Number(story.viewsCount) || 0, entry.viewerIds.length, entry.viewers.length);
+    state.viewsMap[story.id] = entry;
+    saveJsonMap(LOCAL_STORY_VIEWS_KEY, state.viewsMap);
 
     story.viewsCount = Math.max(story.viewsCount || 0, entry.count);
     story.viewers = entry.viewers;
@@ -395,16 +448,20 @@
       const res = await fetch(getWorkerBase() + '/api/stories/' + encodeURIComponent(story.id) + '/view', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ viewerId: actorId, viewerName: actorName })
+        body: JSON.stringify({ viewerId: actorId, viewerName: actorName, viewerAvatar: actorAvatar })
       });
       if (res.ok) {
         const data = await res.json();
-        if (typeof data.viewsCount === 'number') {
-          story.viewsCount = Math.max(story.viewsCount, data.viewsCount);
-          entry.count = story.viewsCount;
-          state.viewsMap[story.id] = entry;
-          saveJsonMap(LOCAL_STORY_VIEWS_KEY, state.viewsMap);
+        if (Array.isArray(data.viewers) && data.viewers.length) {
+          story.viewers = data.viewers.map(normalizeViewerEntry);
+          entry.viewers = story.viewers;
         }
+        if (typeof data.viewsCount === 'number') {
+          story.viewsCount = Math.max(story.viewsCount, data.viewsCount, story.viewers.length);
+          entry.count = story.viewsCount;
+        }
+        state.viewsMap[story.id] = entry;
+        saveJsonMap(LOCAL_STORY_VIEWS_KEY, state.viewsMap);
       }
     } catch (_) {}
   }
@@ -436,6 +493,37 @@
           updateViewerMeta(story);
         }
       }
+    } catch (_) {}
+  }
+
+  async function sendStoryReactionOrReply(story, payloadText, isEmojiReaction) {
+    if (!story || !story.id || !payloadText) return;
+    const actorId = getCurrentActorId();
+    const actorName = getCurrentDisplayName();
+
+    if (isEmojiReaction) {
+      story.likesCount = (Number(story.likesCount) || 0) + 1;
+      state.likesMap[story.id] = { liked: true, count: story.likesCount };
+      story.liked = true;
+      saveJsonMap(LOCAL_STORY_LIKES_KEY, state.likesMap);
+      updateViewerMeta(story);
+    }
+
+    showToast(isEmojiReaction ? (payloadText + ' रिएक्शन भेजा गया') : 'रिप्लाई भेजा गया');
+
+    try {
+      const headers = await getAuthHeaders();
+      headers['Content-Type'] = 'application/json';
+      await fetch(getWorkerBase() + '/api/stories/' + encodeURIComponent(story.id) + '/reply', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          senderId: actorId,
+          senderName: actorName,
+          message: payloadText,
+          isEmoji: Boolean(isEmojiReaction)
+        })
+      });
     } catch (_) {}
   }
 
@@ -569,12 +657,14 @@
         'top:106px',
         'left:0',
         'right:0',
+        'width:100vw',
+        'box-sizing:border-box',
         'display:flex',
         'align-items:center',
         'gap:10px',
         'padding:6px 12px',
         'overflow-x:auto',
-        'background:rgba(10,12,18,0.72)',
+        'background:rgba(10,12,18,0.78)',
         'backdrop-filter:blur(8px)',
         'z-index:45',
         'scrollbar-width:none'
@@ -592,17 +682,12 @@
     return bar;
   }
 
-  function formatHoursAgo(createdAt) {
-    const hrs = Math.max(1, Math.floor((Date.now() - createdAt) / 3600000));
-    return hrs >= 24 ? '24h' : hrs + 'h';
-  }
-
   function renderStoriesBar() {
     const bar = ensureStoriesBar();
     const parts = [];
 
     parts.push(`
-      <button type="button" class="story-tile story-create-tile" data-action="create-story" style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:#fff;cursor:pointer;flex:0 0 auto;width:64px;">
+      <button type="button" class="story-tile story-create-tile" data-action="create-story" style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:#fff;cursor:pointer;flex:0 0 auto;width:64px;box-sizing:border-box;">
         <span style="width:52px;height:52px;border-radius:999px;border:2px dashed #38bdf8;display:flex;align-items:center;justify-content:center;font-size:24px;background:rgba(56,189,248,0.16);">+</span>
         <span style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62px;">Your story</span>
       </button>
@@ -611,11 +696,11 @@
     state.groups.forEach((group, gIdx) => {
       const latest = group.items[group.items.length - 1];
       const ringColor = group.isOwn ? '#22c55e' : '#ec4899';
-      const label = group.isOwn ? 'Your story' : (group.authorName || 'User');
+      const label = group.isOwn ? 'Your story' : (group.authorName || '2friend founder');
       const thumb = group.avatarUrl || (latest && !latest.isVideo ? latest.mediaUrl : '');
 
       parts.push(`
-        <button type="button" class="story-tile" data-group-index="${gIdx}" style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:#fff;cursor:pointer;flex:0 0 auto;width:64px;">
+        <button type="button" class="story-tile" data-group-index="${gIdx}" style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:#fff;cursor:pointer;flex:0 0 auto;width:64px;box-sizing:border-box;">
           <span style="width:52px;height:52px;border-radius:999px;padding:2px;background:${ringColor};display:flex;align-items:center;justify-content:center;overflow:hidden;">
             ${
               thumb
@@ -656,7 +741,7 @@
     return escapeHtml(str).replace(/'/g, '&#39;');
   }
 
-  /* ================= STORY VIEWER & 3-DOT MENU ================= */
+  /* ================= VIEWER, SLIDE-UP VIEWERS SHEET & FULL EMOJI PICKER ================= */
 
   function ensureViewerDom() {
     let overlay = document.getElementById('storyViewerOverlay');
@@ -667,26 +752,34 @@
     overlay.style.cssText = [
       'position:fixed',
       'inset:0',
+      'width:100vw',
+      'height:100vh',
+      'box-sizing:border-box',
       'background:#000',
       'color:#fff',
       'z-index:99990',
       'display:none',
       'flex-direction:column',
       'justify-content:space-between',
+      'overflow:hidden',
       'user-select:none'
     ].join(';');
 
+    const quickButtons = QUICK_EMOJIS.map(
+      (em) => `<button type="button" data-quick-emoji="${em}" style="background:rgba(255,255,255,0.14);border:0;border-radius:999px;width:34px;height:34px;font-size:18px;cursor:pointer;flex:0 0 auto;">${em}</button>`
+    ).join('');
+
     overlay.innerHTML = `
-      <div id="storyProgressRow" style="display:flex;gap:4px;padding:10px 10px 6px;position:relative;z-index:4;"></div>
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 12px;position:relative;z-index:4;">
-        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-          <img id="storyAuthorAvatar" src="" alt="" style="width:36px;height:36px;border-radius:999px;object-fit:cover;background:#222;">
-          <div style="display:flex;flex-direction:column;line-height:1.2;">
-            <span id="storyAuthorName" style="font-weight:600;font-size:14px;"></span>
+      <div id="storyProgressRow" style="display:flex;gap:4px;padding:10px 10px 6px;position:relative;z-index:4;width:100%;box-sizing:border-box;"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 12px;position:relative;z-index:4;width:100%;box-sizing:border-box;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;max-width:70%;">
+          <img id="storyAuthorAvatar" src="" alt="" style="width:36px;height:36px;border-radius:999px;object-fit:cover;background:#222;flex:0 0 auto;">
+          <div style="display:flex;flex-direction:column;line-height:1.2;min-width:0;">
+            <span id="storyAuthorName" style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
             <span id="storyTimeAgo" style="font-size:11px;opacity:0.8;"></span>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto;">
           <button id="storyMenuBtn" type="button" aria-label="More options" style="width:34px;height:34px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:18px;cursor:pointer;">•••</button>
           <button id="storyCloseBtn" type="button" aria-label="Close" style="width:34px;height:34px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:18px;cursor:pointer;">✕</button>
         </div>
@@ -694,16 +787,48 @@
 
       <div id="storyMediaStage" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;z-index:1;"></div>
 
-      <div style="position:relative;z-index:4;padding:14px 14px 22px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(to top,rgba(0,0,0,0.72),transparent);">
-        <div id="storyViewsBox" style="font-size:13px;font-weight:600;display:none;cursor:pointer;"></div>
-        <button id="storyLikeBtn" type="button" style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:14px;font-weight:600;cursor:pointer;">
-          <span id="storyLikeIcon">♡</span>
-          <span id="storyLikeCount">0</span>
-        </button>
+      <div style="position:relative;z-index:4;padding:10px 12px 20px;display:flex;flex-direction:column;gap:8px;width:100%;box-sizing:border-box;background:linear-gradient(to top,rgba(0,0,0,0.82),transparent);">
+        <div id="storyQuickEmojis" style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;">${quickButtons}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <button id="storyViewsBtn" type="button" style="display:none;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:13px;font-weight:600;cursor:pointer;"></button>
+          <div id="storyReplyRow" style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;">
+            <button id="storyEmojiPickerBtn" type="button" aria-label="Emoji picker" style="width:36px;height:36px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:18px;cursor:pointer;flex:0 0 auto;">😊</button>
+            <input id="storyReplyInput" type="text" placeholder="रिप्लाई या इमोजी लिखें..." style="flex:1;min-width:0;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(0,0,0,0.45);color:#fff;padding:0 12px;font-size:13px;outline:none;box-sizing:border-box;">
+            <button id="storyReplySendBtn" type="button" style="height:36px;padding:0 12px;border-radius:999px;border:0;background:#38bdf8;color:#08121c;font-weight:700;font-size:12px;cursor:pointer;flex:0 0 auto;">भेजें</button>
+          </div>
+          <button id="storyLikeBtn" type="button" style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:13px;font-weight:600;cursor:pointer;flex:0 0 auto;">
+            <span id="storyLikeIcon">♡</span>
+            <span id="storyLikeCount">0</span>
+          </button>
+        </div>
       </div>
 
+      <!-- Slide-up Viewers Sheet (Owner only) -->
+      <div id="storyViewersSheet" style="position:fixed;inset:0;background:rgba(0,0,0,0.58);z-index:99998;display:none;align-items:flex-end;">
+        <div id="storyViewersPanel" style="width:100%;max-height:62vh;background:#18181b;color:#fff;border-radius:20px 20px 0 0;padding:12px 14px 24px;box-sizing:border-box;transform:translateY(100%);transition:transform 0.24s ease;display:flex;flex-direction:column;gap:10px;">
+          <div style="width:42px;height:4px;border-radius:999px;background:rgba(255,255,255,0.28);margin:0 auto;"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <span id="storyViewersTitle" style="font-weight:700;font-size:15px;">Viewed by</span>
+            <button id="storyViewersCloseBtn" type="button" style="background:rgba(255,255,255,0.12);border:0;color:#fff;border-radius:999px;width:30px;height:30px;cursor:pointer;">✕</button>
+          </div>
+          <div id="storyViewersList" style="overflow-y:auto;display:flex;flex-direction:column;gap:8px;max-height:46vh;"></div>
+        </div>
+      </div>
+
+      <!-- Full Emoji Picker Sheet -->
+      <div id="storyEmojiSheet" style="position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:99998;display:none;align-items:flex-end;">
+        <div style="width:100%;max-height:58vh;background:#18181b;color:#fff;border-radius:20px 20px 0 0;padding:12px 12px 22px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-x:auto;">
+            <div id="storyEmojiTabs" style="display:flex;gap:6px;overflow-x:auto;"></div>
+            <button id="storyEmojiCloseBtn" type="button" style="background:rgba(255,255,255,0.12);border:0;color:#fff;border-radius:999px;width:30px;height:30px;cursor:pointer;flex:0 0 auto;">✕</button>
+          </div>
+          <div id="storyEmojiGrid" style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;overflow-y:auto;max-height:40vh;"></div>
+        </div>
+      </div>
+
+      <!-- 3-dot Menu Sheet -->
       <div id="storyMenuSheet" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:99999;align-items:flex-end;">
-        <div style="width:100%;background:#18181b;color:#fff;border-radius:18px 18px 0 0;padding:14px 12px 24px;display:flex;flex-direction:column;gap:6px;">
+        <div style="width:100%;background:#18181b;color:#fff;border-radius:18px 18px 0 0;padding:14px 12px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;">
           <button type="button" data-menu="create" style="text-align:left;padding:12px;border:0;background:rgba(255,255,255,0.06);color:#fff;border-radius:10px;font-size:14px;cursor:pointer;">Create a story</button>
           <button type="button" data-menu="share" style="text-align:left;padding:12px;border:0;background:rgba(255,255,255,0.06);color:#fff;border-radius:10px;font-size:14px;cursor:pointer;">Share this story</button>
           <button type="button" data-menu="copy" style="text-align:left;padding:12px;border:0;background:rgba(255,255,255,0.06);color:#fff;border-radius:10px;font-size:14px;cursor:pointer;">Copy link</button>
@@ -726,32 +851,80 @@
       openStoryMenu();
     });
 
+    overlay.querySelector('#storyViewsBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const story = getCurrentStory();
+      if (story && isOwnStory(story)) openViewersSheet(story);
+    });
+
     overlay.querySelector('#storyLikeBtn').addEventListener('click', async (e) => {
       e.stopPropagation();
       const story = getCurrentStory();
       if (story) await toggleStoryLike(story);
     });
 
-    overlay.querySelector('#storyViewsBox').addEventListener('click', (e) => {
+    overlay.querySelectorAll('[data-quick-emoji]').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const story = getCurrentStory();
+        const emoji = btn.getAttribute('data-quick-emoji');
+        if (story && emoji) await sendStoryReactionOrReply(story, emoji, true);
+      });
+    });
+
+    overlay.querySelector('#storyEmojiPickerBtn').addEventListener('click', (e) => {
       e.stopPropagation();
+      openEmojiPicker();
+    });
+
+    const replyInput = overlay.querySelector('#storyReplyInput');
+    replyInput.addEventListener('focus', () => pauseStoryTimer());
+    replyInput.addEventListener('blur', () => {
+      if (!state.menuOpen && !state.viewersSheetOpen && !state.emojiPickerOpen) resumeStoryTimer();
+    });
+
+    const sendReply = async () => {
+      const text = replyInput.value.trim();
       const story = getCurrentStory();
-      if (!story || !isOwnStory(story)) return;
-      const names = (story.viewers || []).map((v) => v.name || v.id).filter(Boolean);
-      const text = names.length ? 'देखा: ' + names.slice(0, 15).join(', ') : 'कुल व्यूज़: ' + formatCompactCount(story.viewsCount || 0);
-      showToast(text);
+      if (!text || !story) return;
+      replyInput.value = '';
+      await sendStoryReactionOrReply(story, text, false);
+      resumeStoryTimer();
+    };
+    overlay.querySelector('#storyReplySendBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      sendReply();
+    });
+    replyInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendReply();
+      }
     });
 
     overlay.querySelector('#storyMediaStage').addEventListener('click', (e) => {
-      if (state.menuOpen) return;
+      if (state.menuOpen || state.viewersSheetOpen || state.emojiPickerOpen) return;
       const rect = overlay.getBoundingClientRect();
       const x = e.clientX - rect.left;
       if (x < rect.width * 0.3) prevStory();
       else nextStory();
     });
 
-    const sheet = overlay.querySelector('#storyMenuSheet');
-    sheet.addEventListener('click', (e) => {
-      if (e.target === sheet) {
+    const viewersSheet = overlay.querySelector('#storyViewersSheet');
+    viewersSheet.addEventListener('click', (e) => {
+      if (e.target === viewersSheet) closeViewersSheet();
+    });
+    overlay.querySelector('#storyViewersCloseBtn').addEventListener('click', closeViewersSheet);
+
+    const emojiSheet = overlay.querySelector('#storyEmojiSheet');
+    emojiSheet.addEventListener('click', (e) => {
+      if (e.target === emojiSheet) closeEmojiPicker();
+    });
+    overlay.querySelector('#storyEmojiCloseBtn').addEventListener('click', closeEmojiPicker);
+
+    const menuSheet = overlay.querySelector('#storyMenuSheet');
+    menuSheet.addEventListener('click', (e) => {
+      if (e.target === menuSheet) {
         closeStoryMenu();
         return;
       }
@@ -761,6 +934,114 @@
     });
 
     return overlay;
+  }
+
+  function openViewersSheet(story) {
+    const overlay = ensureViewerDom();
+    const sheet = overlay.querySelector('#storyViewersSheet');
+    const panel = overlay.querySelector('#storyViewersPanel');
+    const title = overlay.querySelector('#storyViewersTitle');
+    const list = overlay.querySelector('#storyViewersList');
+
+    const viewers = Array.isArray(story.viewers) ? story.viewers.map(normalizeViewerEntry) : [];
+    const total = Math.max(Number(story.viewsCount) || 0, viewers.length);
+    title.textContent = 'Viewed by (' + formatCompactCount(total) + ')';
+
+    if (!viewers.length) {
+      list.innerHTML = `<div style="padding:14px;text-align:center;color:#94a3b8;font-size:13px;">अभी किसी का नाम दर्ज नहीं है (कुल व्यूज़: ${formatCompactCount(total)})</div>`;
+    } else {
+      list.innerHTML = viewers
+        .map((v) => `
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,0.06);">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              ${
+                v.avatar
+                  ? `<img src="${escapeAttr(v.avatar)}" alt="" style="width:34px;height:34px;border-radius:999px;object-fit:cover;background:#27272a;">`
+                  : `<span style="width:34px;height:34px;border-radius:999px;background:#0284c7;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;">${escapeHtml(v.name.slice(0, 1).toUpperCase())}</span>`
+              }
+              <span style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(v.name)}</span>
+            </div>
+            <span style="font-size:11px;color:#a1a1aa;">${escapeHtml(formatRelativeTime(v.viewedAt))}</span>
+          </div>
+        `)
+        .join('');
+    }
+
+    state.viewersSheetOpen = true;
+    pauseStoryTimer();
+    sheet.style.display = 'flex';
+    requestAnimationFrame(() => {
+      panel.style.transform = 'translateY(0)';
+    });
+  }
+
+  function closeViewersSheet() {
+    const overlay = document.getElementById('storyViewerOverlay');
+    if (!overlay) return;
+    const sheet = overlay.querySelector('#storyViewersSheet');
+    const panel = overlay.querySelector('#storyViewersPanel');
+    if (panel) panel.style.transform = 'translateY(100%)';
+    setTimeout(() => {
+      if (sheet) sheet.style.display = 'none';
+    }, 200);
+    state.viewersSheetOpen = false;
+    if (state.viewerOpen && !state.menuOpen && !state.emojiPickerOpen) resumeStoryTimer();
+  }
+
+  function renderEmojiPicker() {
+    const overlay = ensureViewerDom();
+    const tabsEl = overlay.querySelector('#storyEmojiTabs');
+    const gridEl = overlay.querySelector('#storyEmojiGrid');
+    const cats = Object.keys(EMOJI_CATEGORIES);
+
+    tabsEl.innerHTML = cats
+      .map((cat) => {
+        const active = cat === state.activeEmojiCategory;
+        return `<button type="button" data-emoji-cat="${escapeAttr(cat)}" style="padding:6px 10px;border-radius:999px;border:0;font-size:12px;cursor:pointer;flex:0 0 auto;background:${active ? '#38bdf8' : 'rgba(255,255,255,0.1)'};color:${active ? '#08121c' : '#fff'};font-weight:600;">${escapeHtml(cat)}</button>`;
+      })
+      .join('');
+
+    tabsEl.querySelectorAll('[data-emoji-cat]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.activeEmojiCategory = btn.getAttribute('data-emoji-cat');
+        renderEmojiPicker();
+      });
+    });
+
+    const emojis = EMOJI_CATEGORIES[state.activeEmojiCategory] || QUICK_EMOJIS;
+    gridEl.innerHTML = emojis
+      .map((em) => `<button type="button" data-pick-emoji="${em}" style="background:rgba(255,255,255,0.06);border:0;border-radius:10px;height:42px;font-size:22px;cursor:pointer;">${em}</button>`)
+      .join('');
+
+    gridEl.querySelectorAll('[data-pick-emoji]').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const em = btn.getAttribute('data-pick-emoji');
+        const input = overlay.querySelector('#storyReplyInput');
+        if (input) input.value = (input.value || '') + em;
+        const story = getCurrentStory();
+        closeEmojiPicker();
+        if (story && em) await sendStoryReactionOrReply(story, em, true);
+      });
+    });
+  }
+
+  function openEmojiPicker() {
+    const overlay = ensureViewerDom();
+    state.emojiPickerOpen = true;
+    pauseStoryTimer();
+    renderEmojiPicker();
+    overlay.querySelector('#storyEmojiSheet').style.display = 'flex';
+  }
+
+  function closeEmojiPicker() {
+    const overlay = document.getElementById('storyViewerOverlay');
+    if (!overlay) return;
+    const sheet = overlay.querySelector('#storyEmojiSheet');
+    if (sheet) sheet.style.display = 'none';
+    state.emojiPickerOpen = false;
+    if (state.viewerOpen && !state.menuOpen && !state.viewersSheetOpen) resumeStoryTimer();
   }
 
   function getCurrentStory() {
@@ -786,7 +1067,7 @@
     const sheet = overlay.querySelector('#storyMenuSheet');
     if (sheet) sheet.style.display = 'none';
     state.menuOpen = false;
-    if (state.viewerOpen) resumeStoryTimer();
+    if (state.viewerOpen && !state.viewersSheetOpen && !state.emojiPickerOpen) resumeStoryTimer();
   }
 
   async function handleMenuAction(action) {
@@ -859,12 +1140,13 @@
     const avatar = overlay.querySelector('#storyAuthorAvatar');
     const nameEl = overlay.querySelector('#storyAuthorName');
     const timeEl = overlay.querySelector('#storyTimeAgo');
-    const viewsBox = overlay.querySelector('#storyViewsBox');
+    const viewsBtn = overlay.querySelector('#storyViewsBtn');
+    const replyRow = overlay.querySelector('#storyReplyRow');
     const likeIcon = overlay.querySelector('#storyLikeIcon');
     const likeCount = overlay.querySelector('#storyLikeCount');
 
     nameEl.textContent = (group && group.isOwn) ? 'Your story' : (story.authorName || '2friend founder');
-    timeEl.textContent = formatHoursAgo(story.createdAt);
+    timeEl.textContent = formatRelativeTime(story.createdAt);
 
     if (story.avatarUrl) {
       avatar.src = story.avatarUrl;
@@ -875,11 +1157,14 @@
     }
 
     if (isOwnStory(story)) {
-      viewsBox.style.display = 'inline-flex';
-      viewsBox.textContent = '👁 ' + formatCompactCount(story.viewsCount || 0) + ' views';
+      viewsBtn.style.display = 'inline-flex';
+      const totalViews = Math.max(Number(story.viewsCount) || 0, (story.viewers || []).length);
+      viewsBtn.textContent = '👁 ' + formatCompactCount(totalViews) + ' views';
+      replyRow.style.display = 'none';
     } else {
-      viewsBox.style.display = 'none';
-      viewsBox.textContent = '';
+      viewsBtn.style.display = 'none';
+      viewsBtn.textContent = '';
+      replyRow.style.display = 'flex';
     }
 
     likeIcon.textContent = story.liked ? '♥' : '♡';
@@ -921,7 +1206,7 @@
   }
 
   function resumeStoryTimer() {
-    if (!state.viewerOpen || state.menuOpen) return;
+    if (!state.viewerOpen || state.menuOpen || state.viewersSheetOpen || state.emojiPickerOpen) return;
     state.isPaused = false;
     const stage = document.getElementById('storyMediaStage');
     const vid = stage && stage.querySelector('video');
@@ -937,7 +1222,7 @@
     state.startedAt = performance.now();
 
     const tick = (now) => {
-      if (!state.viewerOpen || state.isPaused || state.menuOpen) return;
+      if (!state.viewerOpen || state.isPaused || state.menuOpen || state.viewersSheetOpen || state.emojiPickerOpen) return;
       const elapsed = now - state.startedAt;
       const pct = Math.min(100, (elapsed / state.durationMs) * 100);
       const bar = document.querySelector('#storyProgressRow [data-prog="' + state.activeStoryIndex + '"]');
@@ -950,6 +1235,10 @@
       state.rafId = requestAnimationFrame(tick);
     };
     state.rafId = requestAnimationFrame(tick);
+  }
+
+  function renderMediaFallback(stage, msg) {
+    stage.innerHTML = `<div style="padding:18px 22px;border-radius:14px;background:rgba(255,255,255,0.08);color:#e2e8f0;font-size:13px;text-align:center;">${escapeHtml(msg)}</div>`;
   }
 
   async function showActiveStory() {
@@ -973,7 +1262,10 @@
     const stage = overlay.querySelector('#storyMediaStage');
     stage.innerHTML = '';
 
-    if (story.isVideo) {
+    if (!story.mediaUrl) {
+      renderMediaFallback(stage, 'स्टोरी मीडिया उपलब्ध नहीं है।');
+      startProgressLoop(5000);
+    } else if (story.isVideo) {
       const vid = document.createElement('video');
       vid.src = story.mediaUrl;
       vid.playsInline = true;
@@ -981,6 +1273,7 @@
       vid.controls = false;
       vid.muted = false;
       vid.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000;';
+      vid.addEventListener('error', () => renderMediaFallback(stage, 'वीडियो लोड नहीं हो सका।'));
       vid.addEventListener('loadedmetadata', () => {
         const dur = Number.isFinite(vid.duration) && vid.duration > 0
           ? Math.min(30000, vid.duration * 1000)
@@ -999,6 +1292,7 @@
       img.src = story.mediaUrl;
       img.alt = '';
       img.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000;';
+      img.addEventListener('error', () => renderMediaFallback(stage, 'फ़ोटो लोड नहीं हो सकी।'));
       stage.appendChild(img);
       startProgressLoop(6500);
     }
@@ -1014,6 +1308,8 @@
     state.activeStoryIndex = Math.max(0, Math.min(storyIndex, group.items.length - 1));
     state.viewerOpen = true;
     state.menuOpen = false;
+    state.viewersSheetOpen = false;
+    state.emojiPickerOpen = false;
     state.isPaused = false;
 
     lockHomeFeedPlayback('story_open');
@@ -1025,7 +1321,6 @@
   function nextStory() {
     const group = state.groups[state.activeGroupIndex];
     if (!group) return closeStoryViewer();
-
     if (state.activeStoryIndex + 1 < group.items.length) {
       state.activeStoryIndex += 1;
       showActiveStory();
@@ -1060,12 +1355,16 @@
     clearTimers();
     state.viewerOpen = false;
     state.menuOpen = false;
+    state.viewersSheetOpen = false;
+    state.emojiPickerOpen = false;
     state.isPaused = false;
 
     const overlay = document.getElementById('storyViewerOverlay');
     if (overlay) {
-      const sheet = overlay.querySelector('#storyMenuSheet');
-      if (sheet) sheet.style.display = 'none';
+      ['#storyMenuSheet', '#storyViewersSheet', '#storyEmojiSheet'].forEach((sel) => {
+        const el = overlay.querySelector(sel);
+        if (el) el.style.display = 'none';
+      });
       const stage = overlay.querySelector('#storyMediaStage');
       if (stage) stage.innerHTML = '';
       overlay.style.display = 'none';
