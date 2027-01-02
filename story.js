@@ -166,6 +166,9 @@
       clean === 'to friend founder' ||
       clean === 'टू फ्रेंड फाउंडर' ||
       clean === 'founder' ||
+      clean === 'sanchi rawat' ||
+      clean === 'verender rawat' ||
+      clean === 'verender singh rawat' ||
       uid === 'founder' ||
       uid === '2friend_founder'
     ) {
@@ -192,8 +195,16 @@
   function getCurrentDisplayName() {
     const user = getAuthUser();
     const uid = user && user.uid ? String(user.uid) : '';
+    const rawName = (user && user.displayName) ? String(user.displayName).trim() : '';
+    const email = (user && user.email) ? String(user.email).trim().toLowerCase() : '';
     const founderUid = String(window.FOUNDER_UID || '').trim();
-    if (!uid || (founderUid && uid === founderUid)) {
+
+    if (
+      !uid ||
+      (founderUid && uid === founderUid) ||
+      email === 'sanchirawat786@gmail.com' ||
+      isFounderIdentity(rawName, uid)
+    ) {
       return FOUNDER_NAME;
     }
     if (typeof window.resolvePublicDisplayName === 'function') {
@@ -204,11 +215,11 @@
         }
       } catch (_) {}
     }
-    if (user && user.displayName && String(user.displayName).trim()) {
-      return normalizeUserName(user.displayName, uid);
+    if (rawName) {
+      return normalizeUserName(rawName, uid);
     }
-    if (user && user.email) {
-      return String(user.email).split('@')[0];
+    if (email) {
+      return email.split('@')[0];
     }
     return '2friend user';
   }
@@ -346,7 +357,7 @@
       return { id: 'viewer', name: '2friend user', avatar: '', viewedAt: Date.now() };
     }
     const rawName = String(v.name || v.viewerName || v.displayName || v.userName || '').trim();
-    const cleanName = (!rawName || rawName.toLowerCase() === 'user') ? '2friend user' : rawName;
+    const cleanName = (!rawName || rawName.toLowerCase() === 'user') ? '2friend user' : normalizeUserName(rawName, v.id || v.uid);
     return {
       id: String(v.id || v.viewerId || v.uid || cleanName),
       name: cleanName,
@@ -848,11 +859,12 @@
         showToast('स्टोरी शेयर हो गई।');
       } else {
         writeLocalStory(localStory);
-        showToast('स्टोरी लोकल में सेव हुई; सर्वर सिंक बाद में होगा।');
+        showToast('अपलोड फेल (HTTP ' + res.status + ') — लोकल में सेव हुई।');
       }
-    } catch (_) {
+    } catch (err) {
       writeLocalStory(localStory);
-      showToast('ऑफ़लाइन/नेटवर्क कारण से स्टोरी लोकल में सेव हुई।');
+      const reason = (err && err.message) ? String(err.message).slice(0, 40) : 'नेटवर्क एरर';
+      showToast('लोकल में सेव हुई (' + reason + ')।');
     } finally {
       state.isUploading = false;
       await loadStories();
