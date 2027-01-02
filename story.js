@@ -209,7 +209,7 @@
     }
     if (typeof window.resolvePublicDisplayName === 'function') {
       try {
-        const resolved = String(window.resolvePublicDisplayName() || '').trim();
+        const resolved = String(window.resolvePublicDisplayName(rawName, user) || '').trim();
         if (resolved && resolved.toLowerCase() !== 'user') {
           return normalizeUserName(resolved, uid);
         }
@@ -289,9 +289,9 @@
   }
 
   function showToast(msg) {
-    if (typeof window.showToast === 'function' && window.showToast !== showToast) {
+    if (typeof window.showAppToast === 'function') {
       try {
-        window.showToast(msg);
+        window.showAppToast(msg);
         return;
       } catch (_) {}
     }
@@ -322,7 +322,7 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(() => {
       toast.style.opacity = '0';
-    }, 2400);
+    }, 3200);
   }
 
   /* ================= STORY STORAGE & NORMALIZATION ================= */
@@ -332,6 +332,11 @@
     return /^https?:\/\//i.test(clean) && !clean.startsWith('blob:');
   }
 
+  function isPlayableStoryMediaUrl(url) {
+    const clean = String(url || '').trim();
+    return /^https?:\/\//i.test(clean) || /^blob:/i.test(clean);
+  }
+
   function readLocalStories() {
     const now = Date.now();
     const list = loadJsonMap(LOCAL_STORIES_KEY);
@@ -339,7 +344,7 @@
     const valid = items.filter((s) => {
       const created = Number(s.createdAt || s.created_at || 0);
       const url = s.mediaUrl || s.media_url || s.videoUrl || s.video_url || s.url || '';
-      return created > 0 && now - created < STORY_TTL_MS && isValidRemoteMediaUrl(url);
+      return created > 0 && now - created < STORY_TTL_MS && isPlayableStoryMediaUrl(url);
     });
     if (valid.length !== items.length) {
       saveJsonMap(LOCAL_STORIES_KEY, { items: valid });
@@ -348,7 +353,7 @@
   }
 
   function writeLocalStory(story) {
-    if (!story || !isValidRemoteMediaUrl(story.mediaUrl)) return;
+    if (!story || !isPlayableStoryMediaUrl(story.mediaUrl)) return;
     const current = readLocalStories().filter((x) => x.id !== story.id);
     current.unshift(story);
     saveJsonMap(LOCAL_STORIES_KEY, { items: current.slice(0, 60) });
@@ -427,7 +432,7 @@
 
   function groupStories(stories) {
     const now = Date.now();
-    const active = stories.filter((s) => isValidRemoteMediaUrl(s.mediaUrl) && now - s.createdAt < STORY_TTL_MS);
+    const active = stories.filter((s) => isPlayableStoryMediaUrl(s.mediaUrl) && now - s.createdAt < STORY_TTL_MS);
     const map = new Map();
 
     for (const st of active) {
@@ -685,7 +690,8 @@
       if (state.isUploading || !state.draftFile) return;
       const caption = (modal.querySelector('#storyDraftCaption')?.value || '').trim();
       const file = state.draftFile;
-      await uploadStoryFile(file, caption);
+      const previewUrl = state.draftPreviewUrl;
+      await uploadStoryFile(file, caption, previewUrl);
       closeStoryDraft();
     };
 
@@ -749,9 +755,6 @@
   function closeStoryDraft() {
     const modal = document.getElementById('storyDraftModal');
     if (modal) modal.style.display = 'none';
-    if (state.draftPreviewUrl) {
-      try { URL.revokeObjectURL(state.draftPreviewUrl); } catch (_) {}
-    }
     state.draftFile = null;
     state.draftPreviewUrl = '';
     state.draftIsVideo = false;
@@ -797,7 +800,7 @@
     }
   }
 
-  async function uploadStoryFile(file, captionText) {
+  async function uploadStoryFile(file, captionText, fallbackPreviewUrl = '') {
     if (!file) return;
     if (file.size > MAX_STORY_BYTES) {
       unlockHomeFeedPlayback();
@@ -817,6 +820,7 @@
     const caption = String(captionText || '').trim();
     const isVideo = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
     const avatarUrl = founderUpload ? getFounderAvatarUrl() : String((user && user.photoURL) || '');
+    const localBlobUrl = isPlayableStoryMediaUrl(fallbackPreviewUrl) ? fallbackPreviewUrl : URL.createObjectURL(file);
 
     try {
       const formData = new FormData();
@@ -834,17 +838,29 @@
         body: formData
       });
 
+      const rawText = await res.text().catch(() => '');
+      let data = {};
+      try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
+
       if (!res.ok) {
-        showToast('अपलोड फेल (HTTP ' + res.status + ')। कृपया दोबारा कोशिश करें।');
+        const errMsg = data.error || data.message || rawText.slice(0, 80) || ('HTTP ' + res.status);
+        showToast('अपलोड फेल (' + errMsg + ')। लोकल प्रीव्यू दिखाया जा रहा है।');
+        writeLocalStory(normalizeStoryItem({
+          id: 'local_st_' + Date.now(),
+          ownerId: actorId,
+          authorUid: (user && user.uid) || actorId,
+          authorName,
+          caption,
+          avatarUrl,
+          mediaUrl: localBlobUrl,
+          isVideo,
+          createdAt: Date.now()
+        }));
         return;
       }
 
-      const data = await res.json().catch(() => ({}));
       const rawUrl = String(data.mediaUrl || data.media_url || data.url || '').trim();
-      if (!isValidRemoteMediaUrl(rawUrl)) {
-        showToast('सर्वर से सही मीडिया URL नहीं मिला। स्टोरी सेव नहीं हुई।');
-        return;
-      }
+      const finalUrl = isValidRemoteMediaUrl(rawUrl) ? rawUrl : localBlobUrl;
 
       const saved = normalizeStoryItem({
         ...data,
@@ -854,7 +870,7 @@
         authorName: founderUpload ? FOUNDER_NAME : (data.authorName || authorName),
         caption: data.caption || caption,
         avatarUrl: founderUpload ? (getFounderAvatarUrl() || avatarUrl) : (data.avatarUrl || avatarUrl),
-        mediaUrl: rawUrl,
+        mediaUrl: finalUrl,
         isVideo,
         createdAt: Number(data.createdAt || data.created_at || Date.now()),
         likesCount: 0,
@@ -864,10 +880,21 @@
       });
 
       writeLocalStory(saved);
-      showToast('स्टोरी शेयर हो गई।');
+      showToast(isValidRemoteMediaUrl(rawUrl) ? 'स्टोरी शेयर हो गई।' : 'स्टोरी लोकल में दिख रही है (सर्वर URL नहीं मिला)।');
     } catch (err) {
-      const reason = (err && err.message) ? String(err.message).slice(0, 40) : 'नेटवर्क एरर';
-      showToast('अपलोड फेल (' + reason + ')। लोकल में सेव नहीं किया गया।');
+      const reason = (err && err.message) ? String(err.message).slice(0, 45) : 'नेटवर्क एरर';
+      showToast('अपलोड फेल (' + reason + ')। लोकल प्रीव्यू सेव किया गया।');
+      writeLocalStory(normalizeStoryItem({
+        id: 'local_st_' + Date.now(),
+        ownerId: actorId,
+        authorUid: (user && user.uid) || actorId,
+        authorName,
+        caption,
+        avatarUrl,
+        mediaUrl: localBlobUrl,
+        isVideo,
+        createdAt: Date.now()
+      }));
     } finally {
       state.isUploading = false;
       await loadStories();
@@ -920,7 +947,7 @@
   function renderAvatarCircle(group, latest, ringColor, label) {
     const founderAvatar = group.isFounder ? getFounderAvatarUrl() : '';
     const customAvatar = (!String(group.avatarUrl || '').startsWith('blob:') ? group.avatarUrl : '');
-    const mediaThumb = (latest && !latest.isVideo && isValidRemoteMediaUrl(latest.mediaUrl) ? latest.mediaUrl : '');
+    const mediaThumb = (latest && !latest.isVideo && isPlayableStoryMediaUrl(latest.mediaUrl) ? latest.mediaUrl : '');
     const avatarSrc = founderAvatar || customAvatar || mediaThumb;
 
     if (avatarSrc) {
@@ -1535,7 +1562,7 @@
     const stage = overlay.querySelector('#storyMediaStage');
     stage.innerHTML = '';
 
-    if (!isValidRemoteMediaUrl(story.mediaUrl)) {
+    if (!isPlayableStoryMediaUrl(story.mediaUrl)) {
       renderMediaFallback(stage, 'यह स्टोरी मीडिया उपलब्ध नहीं है।');
       startProgressLoop(4500);
     } else if (story.isVideo) {
@@ -1648,6 +1675,7 @@
 
   /* ================= GLOBAL EXPORTS ================= */
 
+  window.initStories = loadStories;
   window.loadStories = loadStories;
   window.renderStoriesBar = renderStoriesBar;
   window.openStoryPicker = openStoryPicker;
