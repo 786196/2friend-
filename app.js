@@ -1,7 +1,7 @@
 // ==========================================
 // 2friend — app.js (story.js extracted)
 // Load core.js and story.js BEFORE app.js in index.html
-// Complete patched version with safe guards
+// Complete patched version with safe upload/reset guards
 // ==========================================
 
 let safetyTarget = { reelId: "", author: "" };
@@ -9,6 +9,7 @@ let viewingProfileUser = null;
 let isFeedFullscreenMode = false;
 let selectedUploadAudioMixMode = "both";
 let appAuthListenerBound = false;
+let lastVideoFileInputEl = null;
 
 const ROYALTY_FREE_CATALOG = {
   none: { label: "Original Audio (Copyright-Free)", type: "none" },
@@ -534,10 +535,20 @@ async function uploadVideo(file, audioMeta = {}) {
   const firebaseUser = window.firebaseAuth && window.firebaseAuth.currentUser;
   if (!firebaseUser) throw new Error("वीडियो अपलोड करने से पहले Google से लॉगिन करें।");
   const headers = {};
-  try { const token = await firebaseUser.getIdToken(true); if (!token) throw new Error("Firebase ID token नहीं मिला।"); headers["Authorization"] = "Bearer " + token; } catch (e) { throw new Error("लॉगिन सत्यापन नहीं हो पाया। कृपया दोबारा Google लॉगिन करें।"); }
+  try {
+    const token = await firebaseUser.getIdToken(true);
+    if (!token) throw new Error("Firebase ID token नहीं मिला।");
+    headers["Authorization"] = "Bearer " + token;
+  } catch (e) {
+    throw new Error("लॉगिन सत्यापन नहीं हो पाया। कृपया दोबारा Google लॉगिन करें।");
+  }
   const res = await fetch(`${API_BASE}/api/upload-video`, { method: "POST", headers, body: formData });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok || payload.ok === false) throw new Error(payload.error || `Upload error: ${res.status}`);
+  const rawText = await res.text().catch(() => "");
+  let payload = {};
+  try { payload = rawText ? JSON.parse(rawText) : {}; } catch (e) {}
+  if (!res.ok || payload.ok === false) {
+    throw new Error(payload.error || payload.message || rawText.slice(0, 140) || `Upload error: HTTP ${res.status}`);
+  }
   return payload;
 }
 
@@ -868,56 +879,186 @@ async function loadSavedVideosFromLocalDB() {
   try { const db = await openVideoDB(); return new Promise((resolve) => { const req = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll(); req.onsuccess = () => resolve(req.result || []); req.onerror = () => resolve([]); }); } catch (err) { return []; }
 }
 
-function validateSelectedVideo(input) {
-  const file = input.files[0]; if (!file) return;
-  const feedback = document.getElementById("uploadFeedback"), publishBtn = document.getElementById("publishBtn"), previewBox = document.getElementById("uploadPreviewBox"), previewVid = document.getElementById("uploadPreviewVideo"), durBadge = document.getElementById("uploadDurationBadge");
-  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
-    pendingVideoFile = null; input.value = ""; if (previewBox) previewBox.style.display = "none";
-    feedback.style.color = "#f87171"; feedback.innerText = `❌ वीडियो ${MAX_UPLOAD_SIZE_MB} MB से बड़ा है। कृपया छोटा वीडियो चुनें।`; publishBtn.disabled = true; return;
+function resetUploadFormState(keepBlobAlive = false) {
+  const captionEl = document.getElementById("videoCaptionInput");
+  const fileNameEl = document.getElementById("selectedFileName");
+  const previewBox = document.getElementById("uploadPreviewBox");
+  const previewVid = document.getElementById("uploadPreviewVideo");
+  const trackSelect = document.getElementById("royaltyFreeTrackSelect");
+  const publishBtn = document.getElementById("publishBtn");
+
+  if (!keepBlobAlive && pendingVideoURL) {
+    try { URL.revokeObjectURL(pendingVideoURL); } catch (e) {}
   }
-  if (pendingVideoURL) { URL.revokeObjectURL(pendingVideoURL); pendingVideoURL = null; }
-  const objectUrl = URL.createObjectURL(file); pendingVideoURL = objectUrl; pendingVideoFile = file;
-  document.getElementById("selectedFileName").innerText = file.name;
+  pendingVideoFile = null;
+  pendingVideoURL = null;
+
+  if (lastVideoFileInputEl) {
+    try { lastVideoFileInputEl.value = ""; } catch (e) {}
+  }
+  if (captionEl) captionEl.value = "";
+  if (fileNameEl) fileNameEl.innerText = "मोबाइल से वीडियो चुनें";
+  if (previewVid) {
+    try {
+      previewVid.pause();
+      previewVid.removeAttribute("src");
+      previewVid.load();
+    } catch (e) {}
+  }
+  if (previewBox) previewBox.style.display = "none";
+  if (trackSelect) {
+    trackSelect.value = "none";
+    onRoyaltyFreeTrackChange();
+  }
+  if (publishBtn) publishBtn.disabled = false;
+}
+
+function validateSelectedVideo(input) {
+  if (!input || !input.files || !input.files[0]) return;
+  lastVideoFileInputEl = input;
+  const file = input.files[0];
+  const feedback = document.getElementById("uploadFeedback");
+  const publishBtn = document.getElementById("publishBtn");
+  const previewBox = document.getElementById("uploadPreviewBox");
+  const previewVid = document.getElementById("uploadPreviewVideo");
+  const durBadge = document.getElementById("uploadDurationBadge");
+
+  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+    pendingVideoFile = null;
+    try { input.value = ""; } catch (e) {}
+    if (previewBox) previewBox.style.display = "none";
+    if (feedback) {
+      feedback.style.color = "#f87171";
+      feedback.innerText = `❌ वीडियो ${MAX_UPLOAD_SIZE_MB} MB से बड़ा है। कृपया छोटा वीडियो चुनें।`;
+    }
+    if (publishBtn) publishBtn.disabled = true;
+    return;
+  }
+
+  if (pendingVideoURL) {
+    try { URL.revokeObjectURL(pendingVideoURL); } catch (e) {}
+    pendingVideoURL = null;
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  pendingVideoURL = objectUrl;
+  pendingVideoFile = file;
+
+  const fileNameEl = document.getElementById("selectedFileName");
+  if (fileNameEl) fileNameEl.innerText = file.name;
+
   if (previewBox && previewVid) {
-    previewBox.style.display = "flex"; previewVid.src = objectUrl; previewVid.muted = false; previewVid.load();
+    previewBox.style.display = "flex";
+    previewVid.src = objectUrl;
+    previewVid.muted = false;
+    previewVid.playsInline = true;
+    previewVid.load();
     previewVid.onloadedmetadata = () => {
       const rawDur = previewVid.duration || 0;
       if (durBadge) durBadge.textContent = formatVideoTime(Math.min(rawDur, MAX_VIDEO_DURATION_SEC));
-      feedback.style.color = rawDur > MAX_VIDEO_DURATION_SEC ? "#facc15" : "#4ade80";
-      feedback.innerText = rawDur > MAX_VIDEO_DURATION_SEC ? "⏱️ वीडियो 60s से लंबा है — प्लेबैक व अपलोड 60 सेकंड पर सेट होगा।" : "✅ वीडियो तैयार है (480p / 720p / 1080p • 50 MB तक सपोर्टेड)।";
-      publishBtn.disabled = false;
+      if (feedback) {
+        feedback.style.color = rawDur > MAX_VIDEO_DURATION_SEC ? "#facc15" : "#4ade80";
+        feedback.innerText = rawDur > MAX_VIDEO_DURATION_SEC
+          ? "⏱️ वीडियो 60s से लंबा है — प्लेबैक व अपलोड 60 सेकंड पर सेट होगा।"
+          : "✅ वीडियो तैयार है (480p / 720p / 1080p • 50 MB तक सपोर्टेड)।";
+      }
+      if (publishBtn) publishBtn.disabled = false;
     };
-    previewVid.ontimeupdate = () => { if (previewVid.currentTime >= MAX_VIDEO_DURATION_SEC) { previewVid.pause(); previewVid.currentTime = 0; } };
+    previewVid.onerror = () => {
+      if (feedback) {
+        feedback.style.color = "#facc15";
+        feedback.innerText = "⚠️ प्रीव्यू लोड नहीं हुआ, लेकिन आप फिर भी अपलोड करने की कोशिश कर सकते हैं।";
+      }
+      if (publishBtn) publishBtn.disabled = false;
+    };
+    previewVid.ontimeupdate = () => {
+      if (previewVid.currentTime >= MAX_VIDEO_DURATION_SEC) {
+        previewVid.pause();
+        previewVid.currentTime = 0;
+      }
+    };
   }
-  publishBtn.disabled = false;
+  if (publishBtn) publishBtn.disabled = false;
 }
 
 async function publishVideoToFeed() {
-  if (!pendingVideoFile) return;
+  if (!pendingVideoFile) {
+    showAppToast("कृपया पहले कोई वीडियो चुनें।");
+    return;
+  }
   stopRoyaltyFreeAudio();
-  const caption = document.getElementById("videoCaptionInput").value.trim() || "2friend Reel #2friend", trackSelect = document.getElementById("royaltyFreeTrackSelect"), selectedTrack = trackSelect ? trackSelect.value : "none", feedback = document.getElementById("uploadFeedback"), publishBtn = document.getElementById("publishBtn");
-  publishBtn.disabled = true; feedback.style.color = "#4ade80"; feedback.innerText = "⏳ Cloudflare R2 पर वीडियो अपलोड हो रहा है...";
-  const publicAuthor = resolvePublicDisplayName(loggedInUser), previewEl = document.getElementById("uploadPreviewVideo"), measuredDuration = (previewEl && isFinite(previewEl.duration) && previewEl.duration > 0) ? Math.min(Math.round(previewEl.duration), MAX_VIDEO_DURATION_SEC) : MAX_VIDEO_DURATION_SEC;
-  let finalVideoSrc = pendingVideoURL, uploadedReelId = "", uploadedToServer = false;
+  const captionEl = document.getElementById("videoCaptionInput");
+  const caption = (captionEl ? captionEl.value.trim() : "") || "2friend Reel #2friend";
+  const trackSelect = document.getElementById("royaltyFreeTrackSelect");
+  const selectedTrack = trackSelect ? trackSelect.value : "none";
+  const feedback = document.getElementById("uploadFeedback");
+  const publishBtn = document.getElementById("publishBtn");
+
+  if (publishBtn) publishBtn.disabled = true;
+  if (feedback) {
+    feedback.style.color = "#4ade80";
+    feedback.innerText = "⏳ Cloudflare R2 पर वीडियो अपलोड हो रहा है...";
+  }
+
+  const publicAuthor = resolvePublicDisplayName(loggedInUser);
+  const previewEl = document.getElementById("uploadPreviewVideo");
+  const measuredDuration = (previewEl && isFinite(previewEl.duration) && previewEl.duration > 0)
+    ? Math.min(Math.round(previewEl.duration), MAX_VIDEO_DURATION_SEC)
+    : MAX_VIDEO_DURATION_SEC;
+
+  const fileToUpload = pendingVideoFile;
+  const localObjectUrl = pendingVideoURL || URL.createObjectURL(fileToUpload);
+  let finalVideoSrc = localObjectUrl;
+  let uploadedReelId = "";
+  let uploadedToServer = false;
+
   try {
-    const uploadRes = await uploadVideo(pendingVideoFile, { caption, duration_sec: measuredDuration, resolution: "auto", audioTrack: selectedTrack, audioMode: selectedUploadAudioMixMode });
+    const uploadRes = await uploadVideo(fileToUpload, {
+      caption,
+      duration_sec: measuredDuration,
+      resolution: "auto",
+      audioTrack: selectedTrack,
+      audioMode: selectedUploadAudioMixMode
+    });
     const serverUrl = resolvePlayableVideoUrl(uploadRes.url || uploadRes.videoUrl || uploadRes.r2Url || "");
     if (serverUrl) finalVideoSrc = serverUrl;
     uploadedReelId = String(uploadRes.id || uploadRes.reelId || uploadRes.videoId || "");
-    if (uploadedReelId) { loadedRemoteReelIds.add(uploadedReelId); uploadedToServer = true; }
-    invalidateServerFeedCache(); feedback.innerText = "✅ Cloudflare R2 और D1 में सेव हो गया!";
-  } catch (err) { feedback.style.color = "#facc15"; feedback.innerText = `⚠️ वीडियो क्लाउड पर अपलोड नहीं हुआ। यह केवल इस डिवाइस में सेव है। कारण: ${String(err?.message || "अज्ञात त्रुटि").slice(0, 180)}`; }
-  if (!uploadedToServer) {
-    await saveVideoToLocalDB(pendingVideoFile, caption, publicAuthor, selectedTrack, selectedUploadAudioMixMode);
+    if (uploadedReelId) {
+      loadedRemoteReelIds.add(uploadedReelId);
+      uploadedToServer = true;
+    }
+    invalidateServerFeedCache();
+    if (feedback) {
+      feedback.style.color = "#4ade80";
+      feedback.innerText = "✅ Cloudflare R2 और D1 में सेव हो गया!";
+    }
+  } catch (err) {
+    if (feedback) {
+      feedback.style.color = "#facc15";
+      feedback.innerText = `⚠️ वीडियो क्लाउड पर अपलोड नहीं हुआ। यह केवल इस डिवाइस में सेव है। कारण: ${String(err?.message || "अज्ञात त्रुटि").slice(0, 180)}`;
+    }
+  } finally {
+    if (publishBtn) publishBtn.disabled = false;
   }
-  appendVideoSlideToFeed(finalVideoSrc, caption, publicAuthor, true, { reelId: uploadedReelId || ("local-" + Date.now()), audioTrack: selectedTrack, audioMode: selectedUploadAudioMixMode });
+
+  if (!uploadedToServer) {
+    await saveVideoToLocalDB(fileToUpload, caption, publicAuthor, selectedTrack, selectedUploadAudioMixMode);
+  }
+
+  appendVideoSlideToFeed(finalVideoSrc, caption, publicAuthor, true, {
+    reelId: uploadedReelId || ("local-" + Date.now()),
+    audioTrack: selectedTrack,
+    audioMode: selectedUploadAudioMixMode
+  });
   renderProfileScreenForUser(viewingProfileUser || loggedInUser);
-  pendingVideoFile = null; pendingVideoURL = null; document.getElementById("videoCaptionInput").value = ""; document.getElementById("selectedFileName").innerText = "मोबाइल से वीडियो चुनें";
-  const previewBox = document.getElementById("uploadPreviewBox"), previewVid = document.getElementById("uploadPreviewVideo");
-  if (previewVid) { previewVid.pause(); previewVid.removeAttribute("src"); } if (previewBox) previewBox.style.display = "none";
-  if (trackSelect) { trackSelect.value = "none"; onRoyaltyFreeTrackChange(); }
+
+  // If uploaded to server, we can safely revoke the temporary blob URL;
+  // otherwise keep it alive so the newly appended local slide plays properly.
+  resetUploadFormState(!uploadedToServer);
+
   navigateTab("home", document.querySelectorAll(".nav-tab")[0]);
-  const feed = document.getElementById("reelsFeedContainer"); if (feed) feed.scrollTop = 0;
+  const feed = document.getElementById("reelsFeedContainer");
+  if (feed) feed.scrollTop = 0;
   syncFeedPlaybackOnScroll();
 }
 
