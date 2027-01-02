@@ -1,5 +1,6 @@
 // ==========================================
 // 2friend — app-social.js (Extracted Social Module)
+// Load AFTER core.js in index.html
 // ==========================================
 
 const TF_SOCIAL_API_BASE =
@@ -57,15 +58,21 @@ function tfSocialViewingUser() {
   return window.viewingProfileUser || tfSocialCurrentUser();
 }
 
-function resolvePublicDisplayName(raw) {
+function tfSocialResolveName(raw) {
+  if (typeof window.resolvePublicDisplayName === "function") {
+    return window.resolvePublicDisplayName(raw);
+  }
   const s = String(raw || "").trim();
   if (!s) return "User";
   if (s.toLowerCase().includes("founder")) return "2friend founder";
   return s;
 }
 
-function isFounderAccount(name) {
-  return resolvePublicDisplayName(name).toLowerCase() === "2friend founder";
+function tfSocialIsFounder(name) {
+  if (typeof isFounderAccount === "function") {
+    return isFounderAccount(name);
+  }
+  return tfSocialResolveName(name).toLowerCase() === "2friend founder";
 }
 
 function tfSocialToast(msg) {
@@ -95,31 +102,31 @@ function applyRepoLogoFallback() {
 
 function getFollowingSet(userName = tfSocialCurrentUser()) {
   const all = tfSocialRead(TF_FOLLOWING_KEY, {});
-  const key = resolvePublicDisplayName(userName || "User");
+  const key = tfSocialResolveName(userName || "User");
   const list = Array.isArray(all[key]) ? all[key] : [];
-  return new Set(list.map(resolvePublicDisplayName));
+  return new Set(list.map(tfSocialResolveName));
 }
 
 function saveFollowingSet(set, userName = tfSocialCurrentUser()) {
   const all = tfSocialRead(TF_FOLLOWING_KEY, {});
-  const key = resolvePublicDisplayName(userName || "User");
+  const key = tfSocialResolveName(userName || "User");
   all[key] = Array.from(set);
   tfSocialWrite(TF_FOLLOWING_KEY, all);
 }
 
 function isFollowingUser(targetAuthor) {
-  const target = resolvePublicDisplayName(targetAuthor || "");
+  const target = tfSocialResolveName(targetAuthor || "");
   if (!target) return false;
   return getFollowingSet(tfSocialCurrentUser()).has(target);
 }
 
 function getFollowerCountForAuthor(targetAuthor) {
-  const target = resolvePublicDisplayName(targetAuthor || "");
+  const target = tfSocialResolveName(targetAuthor || "");
   if (!target) return 0;
   const all = tfSocialRead(TF_FOLLOWING_KEY, {});
   let count = 0;
   Object.values(all || {}).forEach((list) => {
-    if (Array.isArray(list) && list.map(resolvePublicDisplayName).includes(target)) {
+    if (Array.isArray(list) && list.map(tfSocialResolveName).includes(target)) {
       count++;
     }
   });
@@ -134,17 +141,17 @@ function applyFollowButtonUI(btn, following) {
 }
 
 function syncAllFollowButtonsForAuthor(targetAuthor, following, serverFollowersCount = null) {
-  const target = resolvePublicDisplayName(targetAuthor || "");
-  const me = resolvePublicDisplayName(tfSocialCurrentUser());
+  const target = tfSocialResolveName(targetAuthor || "");
+  const me = tfSocialResolveName(tfSocialCurrentUser());
 
   document.querySelectorAll("#reelsFeedContainer .reel-slide").forEach((slide) => {
-    if (resolvePublicDisplayName(slide.dataset.author || "") === target) {
+    if (tfSocialResolveName(slide.dataset.author || "") === target) {
       const btn = slide.querySelector(".follow-chip");
       if (btn) applyFollowButtonUI(btn, following);
     }
   });
 
-  const activeOwner = resolvePublicDisplayName(tfSocialViewingUser());
+  const activeOwner = tfSocialResolveName(tfSocialViewingUser());
   const profileFollowBtn = document.getElementById("profileFollowBtn");
   if (profileFollowBtn && activeOwner === target && target !== me) {
     applyFollowButtonUI(profileFollowBtn, following);
@@ -164,8 +171,8 @@ function syncAllFollowButtonsForAuthor(targetAuthor, following, serverFollowersC
 }
 
 function toggleFollow(btnEl, targetAuthor) {
-  const me = resolvePublicDisplayName(tfSocialCurrentUser());
-  const target = resolvePublicDisplayName(targetAuthor || "");
+  const me = tfSocialResolveName(tfSocialCurrentUser());
+  const target = tfSocialResolveName(targetAuthor || "");
   if (!target || target === me) return false;
 
   const set = getFollowingSet(me);
@@ -193,13 +200,20 @@ function toggleFollow(btnEl, targetAuthor) {
   return nextFollowing;
 }
 
-function getPersistedLikeState(reelId, userName = tfSocialCurrentUser()) {
+function tfSocialGetLikeState(reelId, userName = tfSocialCurrentUser()) {
+  if (typeof window.getPersistedLikeState === "function") {
+    return window.getPersistedLikeState(reelId, userName);
+  }
   const all = tfSocialRead(TF_LIKES_KEY, {});
   const byReel = all && all[String(reelId)] ? all[String(reelId)] : {};
   return byReel && byReel[String(userName || "User")] ? byReel[String(userName || "User")] : null;
 }
 
-function savePersistedLikeState(reelId, userName, liked, count) {
+function tfSocialSaveLikeState(reelId, userName, liked, count) {
+  if (typeof window.savePersistedLikeState === "function") {
+    window.savePersistedLikeState(reelId, userName, liked, count);
+    return;
+  }
   const all = tfSocialRead(TF_LIKES_KEY, {});
   const key = String(reelId || "");
   if (!key) return;
@@ -253,7 +267,7 @@ function mergeReelComments(serverComments, localComments) {
 
 function getUserAvatarDataUrl(userName) {
   try {
-    return localStorage.getItem("2friend_avatar_" + resolvePublicDisplayName(userName || "User")) || "";
+    return localStorage.getItem("2friend_avatar_" + tfSocialResolveName(userName || "User")) || "";
   } catch (e) {
     return "";
   }
@@ -261,7 +275,7 @@ function getUserAvatarDataUrl(userName) {
 
 function renderProfileAvatarContent(container, userName) {
   if (!container) return;
-  const name = resolvePublicDisplayName(userName || "User");
+  const name = tfSocialResolveName(userName || "User");
   const photo = getUserAvatarDataUrl(name);
   container.innerHTML = "";
   if (photo) {
@@ -271,7 +285,7 @@ function renderProfileAvatarContent(container, userName) {
     img.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;";
     container.appendChild(img);
   } else {
-    container.textContent = isFounderAccount(name) ? "2F" : (name.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
+    container.textContent = tfSocialIsFounder(name) ? "2F" : (name.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
   }
 }
 
@@ -282,11 +296,11 @@ function makeReelAvatar(userName) {
   if (photo) {
     const img = document.createElement("img");
     img.src = photo;
-    img.alt = resolvePublicDisplayName(userName);
+    img.alt = tfSocialResolveName(userName);
     avatar.appendChild(img);
   } else {
-    const name = resolvePublicDisplayName(userName || "User");
-    avatar.textContent = isFounderAccount(name) ? "2F" : (name.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
+    const name = tfSocialResolveName(userName || "User");
+    avatar.textContent = tfSocialIsFounder(name) ? "2F" : (name.replace(/^@/, "").slice(0, 2).toUpperCase() || "U");
   }
   return avatar;
 }
@@ -310,7 +324,7 @@ function toggleUserSettingsDrawer() {
   const isOpen = drawer.style.display === "flex";
   drawer.style.display = isOpen ? "none" : "flex";
   if (!isOpen) {
-    const founder = isFounderAccount(tfSocialCurrentUser());
+    const founder = tfSocialIsFounder(tfSocialCurrentUser());
     drawer.querySelectorAll("[data-founder-hide='true'], .logout-btn, .delete-account-btn").forEach((el) => {
       el.style.display = founder ? "none" : "";
     });
@@ -334,7 +348,7 @@ function openBlockedUsersModal() {
       const row = document.createElement("div");
       row.style.cssText = "display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #262626;";
       const nameSpan = document.createElement("span");
-      nameSpan.textContent = resolvePublicDisplayName(u);
+      nameSpan.textContent = tfSocialResolveName(u);
       const unbBtn = document.createElement("button");
       unbBtn.textContent = "Unblock";
       unbBtn.style.cssText = "background:#1f2937; color:#fff; border:1px solid #374151; padding:4px 10px; border-radius:6px; font-size:11px; cursor:pointer;";
@@ -357,10 +371,10 @@ function closeBlockedUsersModal() {
 }
 
 function canDeleteOwnVideo(videoItem) {
-  const currentUser = resolvePublicDisplayName(tfSocialCurrentUser());
+  const currentUser = tfSocialResolveName(tfSocialCurrentUser());
   if (!currentUser || currentUser === "User") return false;
-  if (isFounderAccount(currentUser)) return true;
-  const owner = resolvePublicDisplayName(
+  if (tfSocialIsFounder(currentUser)) return true;
+  const owner = tfSocialResolveName(
     videoItem?.display_name || videoItem?.author || videoItem?.user || videoItem?.username || ""
   );
   return Boolean(owner && owner === currentUser);
@@ -407,7 +421,7 @@ async function deleteOwnVideo(videoItem) {
 
   const videoId = String(videoItem.id || videoItem.reelId || videoItem.videoId || "");
   const r2Key = String(videoItem.r2_key || videoItem.r2Key || videoItem.key || "");
-  const actor = resolvePublicDisplayName(tfSocialCurrentUser());
+  const actor = tfSocialResolveName(tfSocialCurrentUser());
 
   try {
     let res;
