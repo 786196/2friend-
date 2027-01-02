@@ -162,6 +162,143 @@ export async function handleMediaRoutes(ctxData) {
     return json({ ok: true, stories, count: stories.length }, 200, cors);
   }
 
+  // UPLOAD STORY (REST alias matching frontend story.js)
+  if (path === "/api/stories" && method === "POST") {
+    const denied = requireUser();
+    if (denied) return denied;
+    if (!env.VIDEOS_BUCKET) {
+      return json({ error: "R2 binding VIDEOS_BUCKET missing" }, 500, cors);
+    }
+    if (!(request.headers.get("Content-Type") || "").includes("multipart/form-data")) {
+      return json({ error: "Expected multipart/form-data" }, 400, cors);
+    }
+
+    const f = await request.formData();
+    const file = f.get("story") || f.get("video") || f.get("image") || f.get("file");
+    if (!file || typeof file.arrayBuffer !== "function") {
+      return json({ error: "Media file required" }, 400, cors);
+    }
+    if (file.size < 1 || file.size > 50 * 1024 * 1024) {
+      return json({ error: "File must be 1 byte to 50 MB" }, 413, cors);
+    }
+
+    const mime = String(file.type || "").toLowerCase();
+    if (
+      mime &&
+      !mime.startsWith("video/") &&
+      !mime.startsWith("image/") &&
+      mime !== "application/octet-stream"
+    ) {
+      return json({ error: "Unsupported media format" }, 415, cors);
+    }
+
+    const verifiedName = await resolveVerifiedUserName(env.DB, uid, actorName);
+    const id = "sty_" + Date.now() + "_" + crypto.randomUUID().replace(/-/g, "");
+    const ext = guessMediaExtension(file.name, mime);
+    const key = "stories/" + id + "." + ext;
+    const media = `${url.origin}/media/${encodeMediaPath(key)}`;
+    const now = Date.now();
+    const expiresAt = now + STORY_TTL_MS;
+    const rawDur = Number(f.get("duration_sec") || f.get("duration") || 0);
+    const dur = Number.isFinite(rawDur) && rawDur > 0 ? Math.min(Math.floor(rawDur), 60) : 0;
+    const caption = cleanText(f.get("caption") || f.get("description") || f.get("title") || "", 500);
+    const resolution = cleanText(f.get("resolution") || "auto", 20) || "auto";
+    const contentType = mime.startsWith("video/") || mime.startsWith("image/")
+      ? mime
+      : (["jpg", "jpeg", "png", "webp"].includes(ext) ? `image/${ext === "jpg" ? "jpeg" : ext}` : "video/mp4");
+
+    await env.VIDEOS_BUCKET.put(key, await file.arrayBuffer(), {
+      httpMetadata: { contentType, cacheControl: "no-store" }
+    });
+
+    try {
+      await env.DB.prepare(
+        "INSERT INTO stories(id,user_id,username,display_name,caption,r2_key,media_url,duration_sec,resolution,created_at,expires_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)"
+      ).bind(
+        id, uid, verifiedName, verifiedName, caption, key, media, dur,
+        resolution, now, expiresAt
+      ).run();
+    } catch (e) {
+      await env.VIDEOS_BUCKET.delete(key);
+      throw e;
+    }
+
+    return json({
+      ok: true,
+      id,
+      is_story: true,
+      author: verifiedName,
+      url: media,
+      media_url: media,
+      video_url: media,
+      expires_at: expiresAt
+    }, 201, cors);
+  }
+
+  // DELETE STORY BY ID (REST alias matching frontend story.js)
+  const storyDeleteMatch = path.match(/^\/api\/stories\/([^/]+)$/);
+  if (storyDeleteMatch && method === "DELETE") {
+    const denied = requireUser();
+    if (denied) return denied;
+    const id = cleanText(decodeURIComponent(storyDeleteMatch[1]), 160);
+    if (!id) return json({ error: "id required" }, 400, cors);
+
+    const row = await env.DB.prepare(
+      "SELECT id,user_id,r2_key FROM stories WHERE id=?1"
+    ).bind(id).first();
+
+    if (!row) return json({ error: "Not found" }, 404, cors);
+    if (row.user_id !== uid && !isAdmin()) {
+      return json({ error: "Forbidden" }, 403, cors);
+    }
+    if (row.r2_key && (!row.r2_key.startsWith("stories/") || row.r2_key.includes(".."))) {
+      return json({ error: "Invalid storage key" }, 400, cors);
+    }
+
+    await env.DB.prepare("DELETE FROM stories WHERE id=?1").bind(id).run();
+    if (row.r2_key && env.VIDEOS_BUCKET) {
+      await env.VIDEOS_BUCKET.delete(row.r2_key);
+      ctx.waitUntil(
+        caches.default.delete(
+          new Request(`${url.origin}/media/${encodeMediaPath(row.r2_key)}`)
+        )
+      );
+    }
+    return json({ ok: true, deleted_id: id }, 200, cors);
+  }
+
+  // STORY INTERACTIONS (view / like / reply)
+  const storyActionMatch = path.match(/^\/api\/stories\/([^/]+)\/(view|like|reply)$/);
+  if (storyActionMatch && method === "POST") {
+    const storyId = cleanText(decodeURIComponent(storyActionMatch[1]), 160);
+    const action = storyActionMatch[2];
+    const b = await body();
+    const actorId = uid || cleanText(b.viewerId || b.actorId || b.senderId || "guest", 128);
+    const actorName = normalizeDisplayName(b.viewerName || b.senderName || actorName || FOUNDER_NAME) || FOUNDER_NAME;
+
+    if (action === "reply") {
+      const msg = cleanText(b.message || b.text || "", 500);
+      if (!msg) return json({ error: "Message required" }, 400, cors);
+      const story = await env.DB.prepare("SELECT user_id FROM stories WHERE id=?1").bind(storyId).first();
+      if (story && story.user_id && story.user_id !== actorId) {
+        await env.DB.prepare(
+          "INSERT INTO notifications(id,recipient_id,type,video_id,actor_id,actor_name,message,created_at,is_read) VALUES(?1,?2,'story_reply',?3,?4,?5,?6,?7,0)"
+        ).bind(
+          "ntf_" + crypto.randomUUID(),
+          story.user_id,
+          storyId,
+          actorId,
+          actorName,
+          `${actorName}: ${msg}`,
+          Date.now()
+        ).run();
+      }
+      return json({ ok: true, story_id: storyId }, 200, cors);
+    }
+
+    return json({ ok: true, story_id: storyId, action, actor_id: actorId }, 200, cors);
+  }
+
   // UPLOAD STORY / VIDEO
   if (
     (path === "/api/upload-story" && method === "POST") ||
