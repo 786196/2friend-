@@ -1,4 +1,4 @@
-/* 2friend story.js — complete story module (slide-up viewers sheet, full emoji picker, lock & privacy) */
+/* 2friend story.js — complete, single-file story module */
 (function () {
   'use strict';
 
@@ -165,6 +165,10 @@
       return String(user.email).split('@')[0];
     }
     return '2friend founder';
+  }
+
+  function isCurrentUserFounder() {
+    return getCurrentDisplayName().trim().toLowerCase() === '2friend founder';
   }
 
   function isOwnStory(story) {
@@ -363,14 +367,26 @@
       g.items.push(st);
     }
 
-    const groups = Array.from(map.values()).map((g) => {
-      g.items.sort((a, b) => a.createdAt - b.createdAt);
-      return g;
-    });
+    const viewerIsFounder = isCurrentUserFounder();
+    const groups = Array.from(map.values())
+      .map((g) => {
+        g.items.sort((a, b) => a.createdAt - b.createdAt);
+        return g;
+      })
+      .filter((g) => {
+        const author = String(g.authorName || '').trim().toLowerCase();
+        if (author === '2friend founder') return true;
+        if (viewerIsFounder) return true;
+        return true;
+      });
 
     groups.sort((a, b) => {
+      const aFounder = String(a.authorName || '').trim().toLowerCase() === '2friend founder';
+      const bFounder = String(b.authorName || '').trim().toLowerCase() === '2friend founder';
       if (a.isOwn && !b.isOwn) return -1;
       if (!a.isOwn && b.isOwn) return 1;
+      if (aFounder && !bFounder) return -1;
+      if (!aFounder && bFounder) return 1;
       const aLatest = a.items[a.items.length - 1]?.createdAt || 0;
       const bLatest = b.items[b.items.length - 1]?.createdAt || 0;
       return bLatest - aLatest;
@@ -503,8 +519,8 @@
 
     if (isEmojiReaction) {
       story.likesCount = (Number(story.likesCount) || 0) + 1;
-      state.likesMap[story.id] = { liked: true, count: story.likesCount };
       story.liked = true;
+      state.likesMap[story.id] = { liked: true, count: story.likesCount };
       saveJsonMap(LOCAL_STORY_LIKES_KEY, state.likesMap);
       updateViewerMeta(story);
     }
@@ -697,7 +713,7 @@
       const latest = group.items[group.items.length - 1];
       const ringColor = group.isOwn ? '#22c55e' : '#ec4899';
       const label = group.isOwn ? 'Your story' : (group.authorName || '2friend founder');
-      const thumb = group.avatarUrl || (latest && !latest.isVideo ? latest.mediaUrl : '');
+      const thumb = group.avatarUrl || (latest && !latest.isVideo && !String(latest.mediaUrl || '').startsWith('blob:') ? latest.mediaUrl : '');
 
       parts.push(`
         <button type="button" class="story-tile" data-group-index="${gIdx}" style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:#fff;cursor:pointer;flex:0 0 auto;width:64px;box-sizing:border-box;">
@@ -770,24 +786,26 @@
     ).join('');
 
     overlay.innerHTML = `
-      <div id="storyProgressRow" style="display:flex;gap:4px;padding:10px 10px 6px;position:relative;z-index:4;width:100%;box-sizing:border-box;"></div>
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 12px;position:relative;z-index:4;width:100%;box-sizing:border-box;">
-        <div style="display:flex;align-items:center;gap:10px;min-width:0;max-width:70%;">
-          <img id="storyAuthorAvatar" src="" alt="" style="width:36px;height:36px;border-radius:999px;object-fit:cover;background:#222;flex:0 0 auto;">
-          <div style="display:flex;flex-direction:column;line-height:1.2;min-width:0;">
-            <span id="storyAuthorName" style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
-            <span id="storyTimeAgo" style="font-size:11px;opacity:0.8;"></span>
+      <div id="storyTopChrome" style="position:relative;z-index:6;width:100%;box-sizing:border-box;background:linear-gradient(to bottom,rgba(0,0,0,0.72),transparent);">
+        <div id="storyProgressRow" style="display:flex;gap:4px;padding:10px 10px 6px;width:100%;box-sizing:border-box;"></div>
+        <div id="storyHeaderBar" style="display:flex;align-items:center;justify-content:space-between;padding:4px 12px 10px;width:100%;box-sizing:border-box;">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;max-width:72%;">
+            <img id="storyAuthorAvatar" src="" alt="" style="width:36px;height:36px;border-radius:999px;object-fit:cover;background:#222;flex:0 0 auto;">
+            <div style="display:flex;flex-direction:column;line-height:1.2;min-width:0;">
+              <span id="storyAuthorName" style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+              <span id="storyTimeAgo" style="font-size:11px;opacity:0.8;"></span>
+            </div>
           </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto;">
-          <button id="storyMenuBtn" type="button" aria-label="More options" style="width:34px;height:34px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:18px;cursor:pointer;">•••</button>
-          <button id="storyCloseBtn" type="button" aria-label="Close" style="width:34px;height:34px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:18px;cursor:pointer;">✕</button>
+          <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto;">
+            <button id="storyMenuBtn" type="button" aria-label="More options" style="width:34px;height:34px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:18px;cursor:pointer;">•••</button>
+            <button id="storyCloseBtn" type="button" aria-label="Close" style="width:34px;height:34px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:18px;cursor:pointer;">✕</button>
+          </div>
         </div>
       </div>
 
       <div id="storyMediaStage" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;z-index:1;"></div>
 
-      <div style="position:relative;z-index:4;padding:10px 12px 20px;display:flex;flex-direction:column;gap:8px;width:100%;box-sizing:border-box;background:linear-gradient(to top,rgba(0,0,0,0.82),transparent);">
+      <div id="storyBottomChrome" style="position:relative;z-index:6;padding:10px 12px 20px;display:flex;flex-direction:column;gap:8px;width:100%;box-sizing:border-box;background:linear-gradient(to top,rgba(0,0,0,0.84),transparent);">
         <div id="storyQuickEmojis" style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;">${quickButtons}</div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <button id="storyViewsBtn" type="button" style="display:none;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:13px;font-weight:600;cursor:pointer;"></button>
@@ -796,14 +814,13 @@
             <input id="storyReplyInput" type="text" placeholder="रिप्लाई या इमोजी लिखें..." style="flex:1;min-width:0;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(0,0,0,0.45);color:#fff;padding:0 12px;font-size:13px;outline:none;box-sizing:border-box;">
             <button id="storyReplySendBtn" type="button" style="height:36px;padding:0 12px;border-radius:999px;border:0;background:#38bdf8;color:#08121c;font-weight:700;font-size:12px;cursor:pointer;flex:0 0 auto;">भेजें</button>
           </div>
-          <button id="storyLikeBtn" type="button" style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:13px;font-weight:600;cursor:pointer;flex:0 0 auto;">
+          <button id="storyLikeBtn" type="button" style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:999px;border:0;background:rgba(255,255,255,0.16);color:#fff;font-size:13px;font-weight:600;cursor:pointer;flex:0 0 auto;">
             <span id="storyLikeIcon">♡</span>
             <span id="storyLikeCount">0</span>
           </button>
         </div>
       </div>
 
-      <!-- Slide-up Viewers Sheet (Owner only) -->
       <div id="storyViewersSheet" style="position:fixed;inset:0;background:rgba(0,0,0,0.58);z-index:99998;display:none;align-items:flex-end;">
         <div id="storyViewersPanel" style="width:100%;max-height:62vh;background:#18181b;color:#fff;border-radius:20px 20px 0 0;padding:12px 14px 24px;box-sizing:border-box;transform:translateY(100%);transition:transform 0.24s ease;display:flex;flex-direction:column;gap:10px;">
           <div style="width:42px;height:4px;border-radius:999px;background:rgba(255,255,255,0.28);margin:0 auto;"></div>
@@ -815,7 +832,6 @@
         </div>
       </div>
 
-      <!-- Full Emoji Picker Sheet -->
       <div id="storyEmojiSheet" style="position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:99998;display:none;align-items:flex-end;">
         <div style="width:100%;max-height:58vh;background:#18181b;color:#fff;border-radius:20px 20px 0 0;padding:12px 12px 22px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-x:auto;">
@@ -826,7 +842,6 @@
         </div>
       </div>
 
-      <!-- 3-dot Menu Sheet -->
       <div id="storyMenuSheet" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:99999;align-items:flex-end;">
         <div style="width:100%;background:#18181b;color:#fff;border-radius:18px 18px 0 0;padding:14px 12px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;">
           <button type="button" data-menu="create" style="text-align:left;padding:12px;border:0;background:rgba(255,255,255,0.06);color:#fff;border-radius:10px;font-size:14px;cursor:pointer;">Create a story</button>
@@ -1141,6 +1156,7 @@
     const nameEl = overlay.querySelector('#storyAuthorName');
     const timeEl = overlay.querySelector('#storyTimeAgo');
     const viewsBtn = overlay.querySelector('#storyViewsBtn');
+    const quickEmojis = overlay.querySelector('#storyQuickEmojis');
     const replyRow = overlay.querySelector('#storyReplyRow');
     const likeIcon = overlay.querySelector('#storyLikeIcon');
     const likeCount = overlay.querySelector('#storyLikeCount');
@@ -1148,7 +1164,7 @@
     nameEl.textContent = (group && group.isOwn) ? 'Your story' : (story.authorName || '2friend founder');
     timeEl.textContent = formatRelativeTime(story.createdAt);
 
-    if (story.avatarUrl) {
+    if (story.avatarUrl && !String(story.avatarUrl).startsWith('blob:')) {
       avatar.src = story.avatarUrl;
       avatar.style.display = 'block';
     } else {
@@ -1156,15 +1172,18 @@
       avatar.style.display = 'none';
     }
 
-    if (isOwnStory(story)) {
+    const own = isOwnStory(story);
+    if (own) {
       viewsBtn.style.display = 'inline-flex';
       const totalViews = Math.max(Number(story.viewsCount) || 0, (story.viewers || []).length);
       viewsBtn.textContent = '👁 ' + formatCompactCount(totalViews) + ' views';
-      replyRow.style.display = 'none';
+      if (quickEmojis) quickEmojis.style.display = 'none';
+      if (replyRow) replyRow.style.display = 'none';
     } else {
       viewsBtn.style.display = 'none';
       viewsBtn.textContent = '';
-      replyRow.style.display = 'flex';
+      if (quickEmojis) quickEmojis.style.display = 'flex';
+      if (replyRow) replyRow.style.display = 'flex';
     }
 
     likeIcon.textContent = story.liked ? '♥' : '♡';
@@ -1238,7 +1257,7 @@
   }
 
   function renderMediaFallback(stage, msg) {
-    stage.innerHTML = `<div style="padding:18px 22px;border-radius:14px;background:rgba(255,255,255,0.08);color:#e2e8f0;font-size:13px;text-align:center;">${escapeHtml(msg)}</div>`;
+    stage.innerHTML = `<div style="padding:16px 20px;border-radius:14px;background:rgba(255,255,255,0.09);color:#e2e8f0;font-size:13px;text-align:center;">${escapeHtml(msg)}</div>`;
   }
 
   async function showActiveStory() {
@@ -1262,9 +1281,10 @@
     const stage = overlay.querySelector('#storyMediaStage');
     stage.innerHTML = '';
 
-    if (!story.mediaUrl) {
-      renderMediaFallback(stage, 'स्टोरी मीडिया उपलब्ध नहीं है।');
-      startProgressLoop(5000);
+    const isStaleBlob = typeof story.mediaUrl === 'string' && story.mediaUrl.startsWith('blob:') && !isOwnStory(story);
+    if (!story.mediaUrl || isStaleBlob) {
+      renderMediaFallback(stage, 'यह स्टोरी मीडिया उपलब्ध नहीं है।');
+      startProgressLoop(4500);
     } else if (story.isVideo) {
       const vid = document.createElement('video');
       vid.src = story.mediaUrl;
